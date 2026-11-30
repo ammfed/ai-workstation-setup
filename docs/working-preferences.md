@@ -44,7 +44,7 @@ only when you choose for yourself; going ahead with the first screen takes its d
 answers file still sets any key it names either way.
 
 With the `firstmate` target, the module also writes Firstmate's `config/brief-include.md`, which
-Firstmate appends to every worker brief. It holds what applies: the room-to-work lines from `PREFS_OWNERSHIP`, the house style with
+Firstmate appends to every worker brief. It holds what applies: the room-to-work lines from `PREFS_OWNERSHIP`, the finishing-work lines (keep going through ordinary obstacles, stop only when nothing can move) from `PREFS_MODEL_GUIDE`, the house style with
 `PREFS_WRITING_STYLE=ste` (for what workers write to Firstmate, never the deliverable), the
 vault-first line (sessions get it from the second-brain rules file instead) when second-brain runs or its saved vault folder
 exists and agents have access, naming only the routes it installs, the helper-model rule from

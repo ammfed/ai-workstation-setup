@@ -125,6 +125,16 @@ export function renderBriefInclude(get, { checkerPath, privateRules, tastePreset
         'List every change in your report, small ones too, and put any change to how an existing feature behaves on its own line, so the reviewer can find it without reading the whole diff.',
     ]),
   );
+  // The worker's side of the long-task brief rule in running-workers (PREFS_MODEL_GUIDE): keep going
+  // through ordinary obstacles and stop only where nothing can move.
+  parts.push(
+    bullets('Finishing work', [
+      get('PREFS_MODEL_GUIDE') &&
+        'Do not stop while you still owe work the brief asked for. Work through ordinary obstacles (errors, timeouts, locked files, empty results, failing tools): diagnose them, then wait and retry, fix the request, or use another tool. Retrying a call that is safe to repeat needs no approval.',
+      get('PREFS_MODEL_GUIDE') &&
+        'Stop only when nothing can move without firstmate or the user, or when a blocker was put there on purpose. Then say plainly what you found. This does not remove the need for a go-ahead on risky or destructive actions.',
+    ]),
+  );
   parts.push(bullets('Past decisions', [vaultRule(vault)]));
   parts.push(bullets('Helper models', [namedHelperRule(get), delegateRule(get)]));
   parts.push(bullets('Building', [get('PREFS_KUN') && KUN_RULE, get('PREFS_TEST_FIRST') && TEST_FIRST_RULE, get('PREFS_GLOSSARY_ADR') && GLOSSARY_RULE]));

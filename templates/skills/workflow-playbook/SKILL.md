@@ -149,6 +149,11 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
    - Plans show the order of the work, never days, hours or estimates. This is about plans only. The journey showcase in rule 1.5 records hours already spent, so it stays.
 
    Why: each of these is easy to forget until it blocks a launch, and a date moved by an agent hides the slip the owner needs to see. A client has no agents, so a handover that only the agents could run leaves the client with software nobody can keep going.
+7. **Hold the stages that depend on a source still being checked.**
+   - When a stage's source is still being verified or redone (for example a meeting transcript), hold every stage that depends on it.
+   - Finish and verify the source, have the owner check it, then refine and align every dependent item with a change list, and only then go on to the next stage.
+
+   Why: a stage built on a source that is still changing has to be redone, and dependent items that are not realigned drift apart.
 
 ## 2. Lead the way
 
