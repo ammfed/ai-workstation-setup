@@ -81,6 +81,13 @@ function delegateRule(get) {
   }`;
 }
 
+// The image model the user picked for generated images. Shared by the skill and the worker brief.
+function imageModelRule(get) {
+  const model = String(get('PREFS_IMAGE_MODEL') || '').trim();
+  if (!model) return '';
+  return `Where a task needs generated images (posters, slides, scenes, illustrations), use \`${model}\` unless the user names another model for that task. Read its prompting guide first and write prompts the way it says. Brand files never go to the image model; logos are added locally.`;
+}
+
 const bullets = (title, lines) => {
   const kept = lines.filter(Boolean);
   return kept.length ? `## ${title}\n\n${kept.map((l) => `- ${l}`).join('\n')}\n` : '';
@@ -125,8 +132,18 @@ export function renderBriefInclude(get, { checkerPath, privateRules, tastePreset
         'List every change in your report, small ones too, and put any change to how an existing feature behaves on its own line, so the reviewer can find it without reading the whole diff.',
     ]),
   );
+  // The worker's side of the long-task brief rule in running-workers (PREFS_MODEL_GUIDE): keep going
+  // through ordinary obstacles and stop only where nothing can move.
+  parts.push(
+    bullets('Finishing work', [
+      get('PREFS_MODEL_GUIDE') &&
+        'Do not stop while you still owe work the brief asked for. Work through ordinary obstacles (errors, timeouts, locked files, empty results, failing tools): diagnose them, then wait and retry, fix the request, or use another tool. Retrying a call that is safe to repeat needs no approval.',
+      get('PREFS_MODEL_GUIDE') &&
+        'Stop only when nothing can move without firstmate or the user, or when a blocker was put there on purpose. Then say plainly what you found. This does not remove the need for a go-ahead on risky or destructive actions.',
+    ]),
+  );
   parts.push(bullets('Past decisions', [vaultRule(vault)]));
-  parts.push(bullets('Helper models', [namedHelperRule(get), delegateRule(get)]));
+  parts.push(bullets('Helper models', [namedHelperRule(get), delegateRule(get), imageModelRule(get)]));
   parts.push(bullets('Building', [get('PREFS_KUN') && KUN_RULE, get('PREFS_TEST_FIRST') && TEST_FIRST_RULE, get('PREFS_GLOSSARY_ADR') && GLOSSARY_RULE]));
   const checker = checkerPath && (/\s/.test(checkerPath) ? JSON.stringify(checkerPath) : checkerPath);
   // Workers run the checks their brief names, so the playbook's fresh reviewer (rule 4.7) is named here too.
@@ -392,6 +409,8 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
       'When a fact is confirmed (a name, a date, a figure, a link), write the fact itself, never a placeholder for it. Keep a placeholder only for a fact that is still open, and list it as open.',
     get('PREFS_NATURAL_TRANSLATION') &&
       'When writing in another language, write it the way a native speaker in that field would, with the terms they actually use. Never translate literally from English.',
+    get('PREFS_NATURAL_TRANSLATION') &&
+      'Text that an audience fills in, such as a form, uses neutral wording in every language, never direct address. A form in two languages is one form with a language switch, a plain title and a short description.',
     get('PREFS_WRITING_PRINCIPLES') && 'Lead with the real point.',
     get('PREFS_WRITING_PRINCIPLES') && 'Give each strong claim its reason or evidence, and state uncertainty plainly.',
     get('PREFS_WRITING_PRINCIPLES') && 'No corporate filler, and no hedging that hides the actual view.',
@@ -546,6 +565,8 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
       "Every brief names the phase skill or skills the work needs, taken from the workflow-playbook's phase table, and tells the worker to load them before starting. A worker loads a phase skill only when its brief names it.",
     get('PREFS_FLEET_WORKFLOW') && 'Work that can run in parallel goes to separate workers in separate worktrees.',
     get('PREFS_FLEET_WORKFLOW') &&
+      'A task that takes time goes to a worker or a helper, not the main conversation. The main session stays on talking with the user and relays outcomes, links and decisions.',
+    get('PREFS_FLEET_WORKFLOW') &&
       "When the user must type in an agent's window, name the window by the labels the user sees on screen (for example the workspace and tab names), never by internal ids, and give the exact words to type.",
     get('PREFS_FLEET_WORKFLOW') && 'Each worker lands its work by opening a pull request and watching its checks until they are green. Merging follows the merge rule in working-preferences.md.',
     get('PREFS_FLEET_WORKFLOW') && 'Decisions go to the user only at genuine forks. Act on work that nothing blocks.',
@@ -603,6 +624,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     get('PREFS_PUBLIC_REPOS') && 'Pull request text in a public repository is a short plain summary that names no private people, clients, projects or internal tooling.',
     get('PREFS_PUBLIC_REPOS') && 'In a public repository, run the privacy scan before every push; a hit blocks the push.',
     habits && 'When asked to have something ready by a time, keep every normal check and work in dependency order. Never skip a check, a review or an approval to go faster.',
+    habits && 'Never give a time estimate for when work lands. Say what it waits on instead.',
   ]);
 
   // models-and-research
@@ -630,10 +652,13 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     routing !== 'none' && 'Use a stronger model or a higher effort than these rules pick only when the user names it for a task.',
     get('PREFS_QUOTA') && 'Treat subscription limits as scarce. Check them with `quota-axi` before heavy or parallel work, and take the cheapest path that still answers.',
     get('PREFS_QUOTA') && 'Pause heavy work near a limit and say so.',
+    get('PREFS_QUOTA') &&
+      'When work pauses on a limit or cooldown (a usage window, a provider balance, a rate limit), schedule its resume in the same turn, so it restarts by itself when the limit lifts, and say when.',
     habits &&
       'When a rule changes, change it in its one home; every other file holds only a pointer to it (workflow-playbook rule 9.4).',
     namedHelperRule(get),
     delegateRule(get),
+    imageModelRule(get),
   ]);
   // Only with the capable routing: the other routings pick models by their own rows, which this table would contradict.
   if (routing === 'capable') {

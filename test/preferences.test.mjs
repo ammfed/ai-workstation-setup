@@ -201,6 +201,26 @@ test('the explicit merge rule lets only paperwork merge on green checks, and onl
   assert.doesNotMatch(sectionOf((await renderHomes({ PREFS_MERGE: 'green' })).core, 'Safety'), /The one exception: paperwork/);
 });
 
+test('worker briefs carry the finishing-work lines with the long-task brief rule, and lose them with it', async () => {
+  const ctx = await answer();
+  const finishing = sectionOf(renderBriefInclude((key) => ctx.get(key)), 'Finishing work');
+  assert.match(finishing, /Do not stop while you still owe work the brief asked for\./);
+  assert.match(finishing, /Stop only when nothing can move without firstmate or the user/);
+  assert.match((await renderHomes())['running-workers'], /In a brief for a long task, name the only stops you want/);
+  assert.doesNotMatch(renderBriefInclude((key) => (key === 'PREFS_MODEL_GUIDE' ? false : ctx.get(key))), /Finishing work|still owe work/);
+});
+
+test('the image model answer writes one rule into the models skill and worker briefs, and an empty answer writes none', async () => {
+  const on = await answer({ PREFS_IMAGE_MODEL: 'example/image-model' });
+  const rule = /Where a task needs generated images \(posters, slides, scenes, illustrations\), use `example\/image-model` unless the user names another model/;
+  assert.match((await renderHomes({ PREFS_IMAGE_MODEL: 'example/image-model' }))['models-and-research'], rule);
+  assert.match(sectionOf(renderBriefInclude((key) => on.get(key)), 'Helper models'), rule);
+  const off = await answer();
+  assert.equal(off.get('PREFS_IMAGE_MODEL'), '');
+  assert.doesNotMatch(await render(), /generated images/);
+  assert.doesNotMatch(renderBriefInclude((key) => off.get(key)), /generated images/);
+});
+
 test('the /kun rule is on by default, in sessions and worker briefs, and can be turned off', async () => {
   const building = sectionOf((await renderHomes()).core, 'Before you start');
   assert.match(building, /At the start of real work \(a feature, a bug, a refactor, a plan, research or an explainer\), run \/kun once/);

@@ -61,6 +61,7 @@ or later.
 | backpass, which turns past sessions into rule suggestions | backpass | `BACKPASS_MODEL` | `claude-opus-5-5` (`gpt-5.5` on Codex); a dotted Claude id such as `claude-opus-5.5` is read as `claude-opus-5-5` |
 | Research model for the bulk-reading CLI | preferences | `PREFS_DELEGATE_MODEL` | `gemini-3.8-flash-medium` for agy |
 | Model for the same work after a Gemini quota error | preferences | `PREFS_DELEGATE_FALLBACK_MODEL` | `claude-sonnet-4-6` for agy |
+| Image model for generated images | preferences | `PREFS_IMAGE_MODEL` | empty (none) |
 
 Claude Code's own `effortLevel` no longer reaches Opus 5.5 and newer models; they take
 their level from `modelSettings`, which is what `CLAUDE_MODEL_EFFORTS` writes. Set both, so

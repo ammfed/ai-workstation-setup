@@ -325,6 +325,12 @@ export default {
       default: (ctx) => (String(ctx.get('PREFS_DELEGATE_RETRIEVAL')).trim() === 'agy' ? 'claude-sonnet-4-6' : ''),
       when: (ctx) => Boolean(String(ctx.get('PREFS_DELEGATE_MODEL') || '').trim()),
     },
+    {
+      key: 'PREFS_IMAGE_MODEL',
+      type: 'text',
+      message: 'Models: the model agents use for generated images, such as posters or slides (empty for none)',
+      default: '',
+    },
 
     // Research
     {
