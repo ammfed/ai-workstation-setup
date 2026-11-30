@@ -210,6 +210,17 @@ test('worker briefs carry the finishing-work lines with the long-task brief rule
   assert.doesNotMatch(renderBriefInclude((key) => (key === 'PREFS_MODEL_GUIDE' ? false : ctx.get(key))), /Finishing work|still owe work/);
 });
 
+test('the image model answer writes one rule into the models skill and worker briefs, and an empty answer writes none', async () => {
+  const on = await answer({ PREFS_IMAGE_MODEL: 'example/image-model' });
+  const rule = /Where a task needs generated images \(posters, slides, scenes, illustrations\), use `example\/image-model` unless the user names another model/;
+  assert.match((await renderHomes({ PREFS_IMAGE_MODEL: 'example/image-model' }))['models-and-research'], rule);
+  assert.match(sectionOf(renderBriefInclude((key) => on.get(key)), 'Helper models'), rule);
+  const off = await answer();
+  assert.equal(off.get('PREFS_IMAGE_MODEL'), '');
+  assert.doesNotMatch(await render(), /generated images/);
+  assert.doesNotMatch(renderBriefInclude((key) => off.get(key)), /generated images/);
+});
+
 test('the /kun rule is on by default, in sessions and worker briefs, and can be turned off', async () => {
   const building = sectionOf((await renderHomes()).core, 'Before you start');
   assert.match(building, /At the start of real work \(a feature, a bug, a refactor, a plan, research or an explainer\), run \/kun once/);

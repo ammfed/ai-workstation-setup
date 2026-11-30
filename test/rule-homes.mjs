@@ -12,7 +12,7 @@ export const PLAYBOOK_HOMES = ['SKILL.md', 'building.md', 'checkpoints.md'];
 
 // Every preference answered so that the most rules are written: each yes-or-no question yes
 // (the taste preset aside), the Simplified Technical English style, and a helper CLI.
-export const ALL_ON = { PREFS_WRITING_STYLE: 'ste', PREFS_DELEGATE_RETRIEVAL: 'agy', PREFS_TASTE_PRESET: 'no' };
+export const ALL_ON = { PREFS_WRITING_STYLE: 'ste', PREFS_DELEGATE_RETRIEVAL: 'agy', PREFS_TASTE_PRESET: 'no', PREFS_IMAGE_MODEL: 'example-image-model' };
 
 const WFO = 'writing-for-others';
 const STATUS = 'status-and-away';
@@ -31,6 +31,7 @@ export const RULE_HOMES = [
   row('Anything that goes to other people', WFO, ['is written as the user, in their professional voice', 'Leave out agent and tooling labels']),
   row('When a fact is confirmed, write the fact itself', WFO, ['When a fact is confirmed (a name, a date, a figure, a link), write the fact itself']),
   row('When writing in another language', WFO),
+  row('Text that an audience fills in, such as a form', WFO),
   row('Writing for other people leads with the real point', WFO, ['Lead with the real point.', 'Give each strong claim its reason or evidence', 'No corporate filler']),
   row('Before building a deck or document', WFO, ['agree its one-sentence point', 'draft it as plain paragraphs']),
   row('House style for everything written to the user', 'core'),
@@ -138,6 +139,7 @@ export const RULE_HOMES = [
   row('When several review pages are in progress', PAGES, ['hold the links until all open work is done', 'check the pages against each other']),
 
   // Working with a fleet
+  row('A task that takes time goes to a worker or a helper', WORKERS),
   row('Dispatch: give each worker a brief', WORKERS, ['Give each worker a brief that names the goal', 'separate workers in separate worktrees', 'Every brief names the phase skill']),
   row('Supervise: workers report a status line', STATUS, ['Workers report a status line only at phase changes', 'Read the live state (status files, session lists)']),
   row('Before calling any work in progress', STATUS, ['check its live state first', 'After each merge, check the queue', 'Raise any wait longer than 30 minutes']),
@@ -195,6 +197,8 @@ export const RULE_HOMES = [
   row('Treat subscription limits as scarce', MODELS, ['Treat subscription limits as scarce', 'Pause heavy work near a limit']),
   row('Name the model of every helper', MODELS),
   row('Hand retrieval-heavy work', MODELS),
+  row('When work pauses on a limit or cooldown', MODELS),
+  row('Where a task needs generated images', MODELS),
   row('When a rule changes, change it in its one home', MODELS),
 
   // Research
@@ -221,5 +225,6 @@ export const RULE_HOMES = [
   row('A statement is a claim until something shows it.', 'core'),
   row('When the user says a record is outdated', 'core'),
   row('When asked to have something ready by a time', WORKERS),
+  row('Never give a time estimate for when work lands', WORKERS),
   row('Say plainly when something was reasoned about', 'core'),
 ];
