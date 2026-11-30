@@ -972,7 +972,8 @@ async function runFirstmate(f, extra = {}) {
   });
   ctx.beginModule('firstmate');
   ctx.ensureTool = async () => {};
-  ctx.run = () => {};
+  ctx.ran = [];
+  ctx.run = (cmd) => ctx.ran.push(cmd);
   for (const q of firstmate.questions) if (!q.when || q.when(ctx)) await ctx.ask(q);
   await capture(() => firstmate.install(ctx));
   return ctx;
@@ -980,6 +981,59 @@ async function runFirstmate(f, extra = {}) {
 
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const settingsOf = (where) => path.join(where, '.claude', 'settings.local.json');
+
+test('the firstmate module writes only into the second-mate homes FIRSTMATE_MATE_HOMES names, and never touches one left out', { skip: !unix }, async () => {
+  const f = firstmateFixture();
+  const ctx = await runFirstmate(f, { FIRSTMATE_MATE_HOMES: 'mate-linked', FIRSTMATE_STOW_REMINDER: 'yes', FIRSTMATE_WEEKLY_ITEM: 'yes' });
+  assert.deepEqual(ctx.record.failures, []);
+  assert.deepEqual(fs.readdirSync(f.standalone), ['.fm-secondmate-home'], 'the home left out gets no settings, backlog or anything else');
+  assert.ok(ctx.record.skips.some((s) => s.includes(`${f.standalone} is not in FIRSTMATE_MATE_HOMES`)));
+  assert.ok(fs.existsSync(settingsOf(f.linked)), 'the chosen home gets its stow reminder');
+  assert.ok(ctx.ran.some((cmd) => cmd.includes('tasks-axi add') && cmd.includes(f.linked)), 'and its weekly item');
+  assert.ok(!ctx.ran.some((cmd) => cmd.includes(f.standalone)), 'no command names the home left out');
+  // "all", the default, keeps every registered home; "none" touches none.
+  assert.equal((await runFirstmate(firstmateFixture())).get('FIRSTMATE_MATE_HOMES'), 'all');
+  const g = firstmateFixture();
+  const none = await runFirstmate(g, { FIRSTMATE_MATE_HOMES: 'none', FIRSTMATE_WEEKLY_ITEM: 'yes' });
+  for (const m of [g.standalone, g.linked]) assert.ok(!none.ran.some((cmd) => cmd.includes(m)), m);
+});
+
+test('a retired file that a settings file of any home still registers as a hook is kept, as the stow gate was', { skip: !unix }, async () => {
+  const f = firstmateFixture();
+  const claude = path.join(f.home, '.claude');
+  const saved = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = claude;
+  try {
+    const ctx = new Context({
+      platform: { ...detectPlatform(), os: 'linux', shell: 'bash', home: f.home },
+      dryRun: false,
+      interactive: false,
+      answers: new Map(Object.entries({ FIRSTMATE_DIR: f.dir, FIRSTMATE_HOME: f.ops })),
+      prompter: null,
+      repoRoot,
+    });
+    ctx.beginModule('claude-code');
+    const gate = path.join(claude, 'hooks', 'stow-gate.mjs');
+    await capture(() => ctx.writeFile(gate, '// the stow gate\n'));
+    // Only a second-mate home, not the user's own settings, still registers it (the 30 Nov case).
+    fs.mkdirSync(path.join(f.standalone, '.claude'), { recursive: true });
+    const hook = { hooks: { PreToolUse: [{ hooks: [{ type: 'command', command: `node "${gate}" 150000` }] }] } };
+    fs.writeFileSync(settingsOf(f.standalone), JSON.stringify(hook));
+    let removed;
+    await capture(() => (removed = ctx.removeShipped(gate, 'retired')));
+    assert.equal(removed, false);
+    assert.ok(fs.existsSync(gate), 'a registered hook file stays');
+    assert.ok(ctx.record.todos.some((t) => t.includes('still a hook in') && t.includes(settingsOf(f.standalone))));
+    // The same file with no registration left goes, as before.
+    fs.writeFileSync(settingsOf(f.standalone), JSON.stringify({ hooks: {} }));
+    await capture(() => (removed = ctx.removeShipped(gate, 'retired')));
+    assert.equal(removed, true);
+    assert.ok(!fs.existsSync(gate));
+  } finally {
+    if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = saved;
+  }
+});
 
 test('isLinkedWorktree tells a git worktree from a main checkout and a plain folder', { skip: !unix }, () => {
   const f = firstmateFixture();

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Skip } from '../../lib/context.mjs';
 import { claudeDir, removeHook, setHook } from '../../lib/claude.mjs';
+import { pickHomes, registeredHomes } from '../../lib/firstmate-homes.mjs';
 import { TOOLS, versionCheck } from '../agent-clis/tools.mjs';
 import { reminderTokens } from '../claude-code/module.mjs';
 
@@ -89,18 +90,9 @@ export function secondmateDefault(dispatch, harness) {
   return dispatch === 'capable' && harness === 'claude' ? 'claude claude-opus-5-5 medium' : 'default';
 }
 
-// Local second-mate homes from the primary's data/secondmates.md: "(home: <path>; ...)" per
-// route, skipping remote routes (host:), whose homes live on another machine. The format is
-// owned by the secondmate-provisioning skill in the firstmate clone.
-export function localSecondmateHomes(registry) {
-  const homes = [];
-  for (const line of String(registry || '').split('\n')) {
-    if (!line.startsWith('- ') || /\(host:/.test(line)) continue;
-    const m = line.match(/\(home: ([^;)]+)[;)]/);
-    if (m) homes.push(m[1].trim());
-  }
-  return homes;
-}
+// The registry parser and the home choice live in lib/firstmate-homes.mjs, shared with the
+// preferences module and the hook guard.
+export { localSecondmateHomes, pickHomes } from '../../lib/firstmate-homes.mjs';
 
 // Schema: "Watched tool updates" in firstmate's docs/configuration.md. The axi tools
 // announce a newer release through their own `update --check`.
@@ -329,6 +321,12 @@ export default {
       default: true,
     },
     {
+      key: 'FIRSTMATE_MATE_HOMES',
+      type: 'text',
+      message: 'Second-mate homes this setup may write into: all, none, or a comma-separated list of home folder names (a home left out is never touched)',
+      default: 'all',
+    },
+    {
       key: 'FIRSTMATE_WEEKLY_ITEM',
       type: 'confirm',
       message: 'Keep one standing weekly improvement item in each home backlog (a backlog item held until each Monday, no timer)?',
@@ -376,8 +374,9 @@ export default {
       await ctx.step('FM_HOME', () => ctx.removeUserEnv('FM_HOME'));
     }
     // Second mates are found in the registry, so a re-run after adding one covers it too.
-    const registry = path.join(opsHome, 'data', 'secondmates.md');
-    const mates = fs.existsSync(registry) ? localSecondmateHomes(fs.readFileSync(registry, 'utf8')) : [];
+    // Only the homes the person chose (FIRSTMATE_MATE_HOMES); a home left out is never touched.
+    const { chosen: mates, left } = pickHomes(registeredHomes(opsHome), ctx.get('FIRSTMATE_MATE_HOMES'));
+    for (const mate of left) ctx.skip(`${mate} is not in FIRSTMATE_MATE_HOMES; left untouched`);
     const mateStep = (label, mate, fn) =>
       ctx.step(`${label} ${path.basename(mate)}`, () => {
         if (!fs.existsSync(path.join(mate, '.fm-secondmate-home'))) throw new Skip(`${mate} is not a second-mate home (no .fm-secondmate-home)`);

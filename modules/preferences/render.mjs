@@ -727,6 +727,14 @@ export function renderPreferences(get, opts = {}) {
   return `# Working preferences\n\n${HEADER}\n\n${[...sections, ...closingSections(opts)].join('\n\n')}\n`;
 }
 
+// A frontmatter value as YAML reads it: plain when that is safe, double-quoted (JSON escaping is
+// valid YAML) when it holds ": ", " #" or starts with a character YAML treats as syntax.
+// An unquoted "rules: documents" is a nested mapping to a strict parser such as the skills CLI.
+export function yamlScalar(text) {
+  const s = String(text);
+  return /: |\s#|^[\s\-?:,\[\]{}#&*!|>'"%@`]|\s$/.test(s) ? JSON.stringify(s) : s;
+}
+
 // The on-demand skills as { name: SKILL.md text }, only those that have rules.
 export function renderPreferenceSkills(get, opts = {}) {
   const homes = placeRules(get, opts);
@@ -735,7 +743,7 @@ export function renderPreferenceSkills(get, opts = {}) {
     if (!homes[name]) continue;
     out[name] = `---
 name: ${name}
-description: ${skill.description}
+description: ${yamlScalar(skill.description)}
 ---
 
 # ${skill.title}

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { Skip } from '../../lib/context.mjs';
 import { claudeDir } from '../../lib/claude.mjs';
 import { PRIVATE_HEADINGS, PRIVATE_RULES_DEFAULT, parsePrivateRules } from './private-rules.mjs';
-import { localSecondmateHomes } from '../firstmate/module.mjs';
+import { pickHomes, registeredHomes } from '../../lib/firstmate-homes.mjs';
 import { briefCopies, mergeBriefBlock, renderBriefInclude, renderCaptain, renderCaptainShared, renderPreferenceSkills, renderPreferences } from './render.mjs';
 
 // Writes how you want your agents to work (status format, tone, decisions, review
@@ -424,8 +424,9 @@ export default {
       if (brief) await ctx.step('firstmate worker briefs', () => ctx.writeFile(path.join(home, 'config', 'brief-include.md'), brief, { onConflict: 'ask' }));
       // Each second-mate home reads only its own include, so the same lines go there as a marked
       // block around which the home's own lines stay. Homes come from the main home's registry.
-      const registry = path.join(home, 'data', 'secondmates.md');
-      const mates = fs.existsSync(registry) ? localSecondmateHomes(fs.readFileSync(registry, 'utf8')) : [];
+      // Only the homes the person chose in the firstmate module (FIRSTMATE_MATE_HOMES); the rest stay untouched.
+      const { chosen: mates, left } = pickHomes(registeredHomes(home), ctx.get('FIRSTMATE_MATE_HOMES') ?? ctx.answers.get('FIRSTMATE_MATE_HOMES'));
+      for (const mate of brief ? left : []) ctx.skip(`${mate} is not in FIRSTMATE_MATE_HOMES; its worker brief was left untouched`);
       for (const mate of brief ? mates : []) {
         await ctx.step(`firstmate worker briefs ${path.basename(mate)}`, () => {
           if (!fs.existsSync(path.join(mate, '.fm-secondmate-home'))) throw new Skip(`${mate} is not a second-mate home (no .fm-secondmate-home)`);
