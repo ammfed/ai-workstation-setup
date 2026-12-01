@@ -972,6 +972,9 @@ async function runFirstmate(f, extra = {}) {
   });
   ctx.beginModule('firstmate');
   ctx.ensureTool = async () => {};
+  // CI runners have no tasks-axi; the weekly item step only needs it on PATH.
+  const has = ctx.has.bind(ctx);
+  ctx.has = (tool) => tool === 'tasks-axi' || has(tool);
   ctx.ran = [];
   ctx.run = (cmd) => ctx.ran.push(cmd);
   for (const q of firstmate.questions) if (!q.when || q.when(ctx)) await ctx.ask(q);
