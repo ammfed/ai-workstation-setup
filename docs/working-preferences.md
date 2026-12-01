@@ -54,7 +54,7 @@ Everywhere and Workers lines. Nothing applies, nothing is written. The split doe
 
 Firstmate reads that file only in the home it belongs to, so the module also writes the same
 lines into `config/brief-include.md` of every local second-mate home listed in the main home's
-`data/secondmates.md` (a home without its `.fm-secondmate-home` marker is skipped). There the
+`data/secondmates.md` that `FIRSTMATE_MATE_HOMES` allows (a home left out, or one without its `.fm-secondmate-home` marker, is skipped). There the
 lines go in a block between two `ai-workstation-setup` comment markers: lines the home wrote
 itself stay around the block, a re-run replaces only the block, and a dry run lists each file.
 Outside the block, a section on a generated topic is dropped, so the block is its one copy: its

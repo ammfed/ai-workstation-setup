@@ -221,6 +221,20 @@ test('the image model answer writes one rule into the models skill and worker br
   assert.doesNotMatch(renderBriefInclude((key) => off.get(key)), /generated images/);
 });
 
+test('every preference skill has frontmatter a strict YAML reader parses: a description with ": " is double-quoted', async () => {
+  const homes = await renderHomes();
+  for (const name of ['running-workers', 'writing-for-others']) assert.ok(homes[name], name);
+  for (const [name, text] of Object.entries(homes)) {
+    if (name === 'core') continue;
+    const line = text.split('\n').find((l) => l.startsWith('description: '));
+    const value = line.slice('description: '.length);
+    if (value.startsWith('"')) assert.equal(JSON.parse(value), PREFERENCE_SKILLS[name].description, name);
+    else assert.doesNotMatch(value, /: |\s#/, `${name}: a plain description must not hold ": "`);
+  }
+  assert.match(homes['writing-for-others'], /^description: "The user's rules for anything written for other people: documents/m);
+  assert.match(homes['running-workers'], /^description: "/m);
+});
+
 test('the /kun rule is on by default, in sessions and worker briefs, and can be turned off', async () => {
   const building = sectionOf((await renderHomes()).core, 'Before you start');
   assert.match(building, /At the start of real work \(a feature, a bug, a refactor, a plan, research or an explainer\), run \/kun once/);
