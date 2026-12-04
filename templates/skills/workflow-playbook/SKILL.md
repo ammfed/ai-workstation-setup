@@ -78,6 +78,8 @@ Why: one supervisor that checks every phase against the same method catches drif
 | teach (owner starts it) | The owner asks to learn a new skill or concept |
 | composio-cli | The work needs an outside app the owner has connected, such as email, a calendar or a tracker |
 | motion-designer | A video plan or review that needs motion decisions: timing, easing, staging and follow-through, used beside the video tool (video.md, stage 1, rule 4) |
+| setup-matt-pocock-skills (owner starts it) | Once per repo, before the first issue: set up its issue tracker, triage labels and domain docs |
+| triage | An issue needs its next state: needs-triage, needs-info, ready-for-agent, ready-for-human or wontfix |
 | diagnosing-bugs | A bug or a slowdown whose cause is unknown: find and prove the cause before the fix (the bug path below) |
 | retro (owner starts it) | After a session that went badly or slowly: look back at it and change the agent's environment (signposts, automated checks, rules). It reads writing-for-agents first |
 | shot-prompts | Writing or repairing a prompt for an AI video model (film.md, stage 5) |

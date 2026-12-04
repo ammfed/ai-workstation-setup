@@ -398,6 +398,19 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     'Say plainly when something was reasoned about rather than tested.',
   ]);
 
+  const issues = get('PREFS_ISSUES');
+  const homeRepo = get('PREFS_HOME_REPO');
+  add('core', 'Tracking work', [
+    issues && 'GitHub Issues is the record of work. A task, a bug or a plan lives in an issue, not only in a chat or a backlog file.',
+    issues &&
+      `A code repo keeps its own issues. Everything else goes to the Home Repo${homeRepo ? ` (\`${homeRepo}\`)` : ''} with a \`project:<name>\` label. Its AGENTS.md points to every other repo.`,
+    issues && "The user's items from a team repo go to the private Home Repo as issues with a link to the team item, never into the team repo.",
+    issues && "The agent supervisor's backlog keeps only running jobs, each linked to its issue.",
+    issues && 'A team tracker (such as ClickUp) is a reporting view, updated from the issues. A personal planner holds personal plans and day reminders only.',
+    issues &&
+      'While the user is away, agents take only issues the user labelled ready-for-agent or approved through to-tickets. Pull requests wait for the user.',
+  ]);
+
   add('core', 'Before you start', [get('PREFS_KUN') && KUN_RULE, get('PREFS_GLOSSARY_ADR') && GLOSSARY_RULE]);
 
   // writing-for-others

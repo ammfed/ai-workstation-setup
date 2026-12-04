@@ -227,4 +227,11 @@ export const RULE_HOMES = [
   row('When asked to have something ready by a time', WORKERS),
   row('Never give a time estimate for when work lands', WORKERS),
   row('Say plainly when something was reasoned about', 'core'),
+  // Tracking work (PREFS_ISSUES)
+  row('GitHub Issues is the record of work.', 'core'),
+  row('A code repo keeps its own issues.', 'core'),
+  row("The user's items from a team repo go to the private Home Repo", 'core'),
+  row("The agent supervisor's backlog keeps only running jobs", 'core'),
+  row('A team tracker (such as ClickUp) is a reporting view', 'core'),
+  row('While the user is away, agents take only issues the user labelled ready-for-agent', 'core'),
 ];

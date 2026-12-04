@@ -40,6 +40,12 @@ const SKILLS = [
   { value: 'to-spec', repo: 'mattpocock/skills', label: 'to-spec - turn the current conversation into a spec in your issue tracker' },
   { value: 'to-tickets', repo: 'mattpocock/skills', label: 'to-tickets - break a plan or spec into tickets with their blocking edges' },
   { value: 'to-questionnaire', repo: 'mattpocock/skills', label: 'to-questionnaire - turn an open decision into a questionnaire' },
+  {
+    value: 'setup-matt-pocock-skills',
+    repo: 'mattpocock/skills',
+    label: 'setup-matt-pocock-skills - once per repo, set up its issue tracker, triage labels and domain docs for these skills. Only you can start it, by typing /setup-matt-pocock-skills',
+  },
+  { value: 'triage', repo: 'mattpocock/skills', label: 'triage - move issues through needs-triage, needs-info, ready-for-agent, ready-for-human and wontfix' },
   { value: 'diagnosing-bugs', repo: 'mattpocock/skills', label: 'diagnosing-bugs - find the cause of a hard bug or a slowdown before fixing it' },
   {
     value: 'wayfinder',
@@ -148,7 +154,7 @@ async function tallied(ctx, tally, label, fn) {
 export default {
   name: 'skills',
   title: 'Agent skills',
-  description: 'Claude Code skills, downloaded from their upstreams: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, diagnosing-bugs, wayfinder, find-docs, no-mistakes, stow, retro, workflow-playbook, motion-designer, composio-cli',
+  description: 'Claude Code skills, downloaded from their upstreams: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, setup-matt-pocock-skills, triage, diagnosing-bugs, wayfinder, find-docs, no-mistakes, stow, retro, workflow-playbook, motion-designer, composio-cli',
   order: 50,
   group: 'assistant',
   summary: 'skills for planning and test-first coding',
