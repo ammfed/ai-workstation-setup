@@ -18,6 +18,7 @@ import { Context, detectPlatform } from '../lib/context.mjs';
 import firstmate from '../modules/firstmate/module.mjs';
 import preferences from '../modules/preferences/module.mjs';
 import { parsePrivateRules } from '../modules/preferences/private-rules.mjs';
+import { LABELS, githubRepo } from '../modules/preferences/home-repo.mjs';
 import { BRIEF_BLOCK_END, BRIEF_BLOCK_START, OWNERSHIP_SENTENCE, PREFERENCE_SKILLS, briefCopies, mergeBriefBlock, renderBriefInclude, renderCaptain, renderCaptainShared, renderPreferenceSkills, renderPreferences } from '../modules/preferences/render.mjs';
 import { ALL_ON, PLAYBOOK_HOMES, RULE_HOMES } from './rule-homes.mjs';
 
@@ -1442,5 +1443,83 @@ test('the answered-pages check marks answered pages from the Lavish state file a
     assert.match(empty.stdout, /no review pages to report/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('tracking work is off by default; on, the core file says where issues go and names the Home Repo', async () => {
+  assert.equal((await answer()).get('PREFS_ISSUES'), false);
+  assert.doesNotMatch(await render(), /Tracking work|Home Repo/);
+  const core = (await renderHomes({ PREFS_ISSUES: 'yes', PREFS_HOME_REPO: path.join(os.tmpdir(), 'home-repo') })).core;
+  const section = sectionOf(core, 'Tracking work');
+  assert.ok(section.includes(`Home Repo (\`${path.join(os.tmpdir(), 'home-repo')}\`) with a \`project:<name>\` label`));
+  assert.match(section, /backlog keeps only running jobs, each linked to its issue/);
+  assert.match(section, /ready-for-agent or approved through to-tickets\. Pull requests wait for the user\./);
+  assert.doesNotMatch((await renderHomes({ PREFS_ISSUES: 'yes' })).core, /Home Repo \(/, 'no path without a Home Repo answer');
+});
+
+test('githubRepo reads owner/name from https and ssh remotes only', () => {
+  assert.equal(githubRepo('https://github.com/someone/home.git'), 'someone/home');
+  assert.equal(githubRepo('ssh://github.com/someone/home'), 'someone/home');
+  assert.equal(githubRepo('https://gitlab.com/someone/home.git'), null);
+  assert.equal(githubRepo(null), null);
+});
+
+const git = (dir, ...args) => assert.equal(spawnSync('git', ['-C', dir, ...args]).status, 0, `git ${args.join(' ')}`);
+
+test('the Home Repo gets only its missing files, upstream seeds from the installed setup skill, and a second run changes nothing', { skip: process.platform === 'win32' }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const seeds = path.join(home, '.claude', 'skills', 'setup-matt-pocock-skills');
+    fs.mkdirSync(seeds, { recursive: true });
+    for (const f of ['issue-tracker-github.md', 'triage-labels.md', 'domain.md']) fs.writeFileSync(path.join(seeds, f), `seed ${f}\n`);
+    const repo = path.join(home, 'repos', 'dotfiles');
+    const code = path.join(home, 'repos', 'app');
+    for (const d of [repo, code]) fs.mkdirSync(d, { recursive: true });
+    git(repo, 'init', '-q');
+    git(code, 'init', '-q');
+    git(code, 'remote', 'add', 'origin', path.join(home, 'remote', 'app.git'));
+    fs.writeFileSync(path.join(repo, 'CLAUDE.md'), 'my own\n');
+    const given = { PREFS_PRIVATE_RULES: '', PREFS_ISSUES: 'yes', PREFS_HOME_REPO: repo, PREFS_OTHER_REPOS: `${code}, ${repo}`, PREFS_HOME_REPO_GITHUB: 'no' };
+    const { out, ctx } = await installInto(home, given);
+    assert.equal(ctx.record.failures.length, 0, out);
+    const agents = fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8');
+    assert.ok(agents.includes(`- app (a code repo): ${code}. Clone from ${path.join(home, 'remote', 'app.git')} if missing.`), agents);
+    assert.doesNotMatch(agents, /- dotfiles \(/, 'the Home Repo does not point to itself');
+    assert.match(agents, /## Where issues go[\s\S]*## Agent skills\n\n### Issue tracker[\s\S]*### Triage labels[\s\S]*### Domain docs/);
+    assert.equal(fs.readFileSync(path.join(repo, 'CLAUDE.md'), 'utf8'), 'my own\n', 'a file already there is kept');
+    assert.match(fs.readFileSync(path.join(repo, 'GLOSSARY.md'), 'utf8'), /## Open questions/);
+    assert.equal(fs.readFileSync(path.join(repo, 'docs', 'agents', 'issue-tracker.md'), 'utf8'), 'seed issue-tracker-github.md\n');
+    assert.equal(fs.readFileSync(path.join(repo, 'docs', 'agents', 'triage-labels.md'), 'utf8'), 'seed triage-labels.md\n');
+    assert.doesNotMatch(out, /gh (label|repo) create/, 'no GitHub write without PREFS_HOME_REPO_GITHUB');
+    const again = (await installInto(home, given)).out;
+    assert.doesNotMatch(again, /\bwrote\b/, again);
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('a Home Repo folder that is not a git repo is skipped without GitHub writes, and with them a dry run shows the repo and every label', { skip: process.platform === 'win32' }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const repo = path.join(home, 'new-home');
+    const off = await installInto(home, { PREFS_PRIVATE_RULES: '', PREFS_ISSUES: 'yes', PREFS_HOME_REPO: repo, PREFS_HOME_REPO_GITHUB: 'no' });
+    assert.match(off.out, /is not a git repo, and GitHub writes are off/);
+    assert.equal(fs.existsSync(repo), false);
+
+    const answers = new Map(Object.entries({ PREFS_TARGETS: 'claude', PREFS_PRIVATE_RULES: '', PREFS_ISSUES: 'yes', PREFS_HOME_REPO: repo, PREFS_HOME_REPO_GITHUB: 'yes' }));
+    const ctx = new Context({ platform: { ...detectPlatform(), home }, dryRun: true, interactive: false, answers, prompter: null, repoRoot });
+    ctx.beginModule('preferences');
+    for (const q of preferences.questions) if (!q.when || q.when(ctx)) await ctx.ask(q);
+    const out = await capture(() => preferences.install(ctx));
+    assert.match(out, /would run: git init/);
+    assert.match(out, /would run: gh repo create new-home --private --source/);
+    for (const [name] of LABELS) assert.ok(out.includes(`gh label create "${name}" --force`), name);
+    assert.equal(fs.existsSync(repo), false, 'a dry run writes nothing');
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+    fs.rmSync(home, { recursive: true, force: true });
   }
 });

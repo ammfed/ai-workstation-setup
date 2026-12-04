@@ -4,6 +4,7 @@ import { Skip } from '../../lib/context.mjs';
 import { claudeDir } from '../../lib/claude.mjs';
 import { PRIVATE_HEADINGS, PRIVATE_RULES_DEFAULT, parsePrivateRules } from './private-rules.mjs';
 import { pickHomes, registeredHomes } from '../../lib/firstmate-homes.mjs';
+import { setupHomeRepo } from './home-repo.mjs';
 import { briefCopies, mergeBriefBlock, renderBriefInclude, renderCaptain, renderCaptainShared, renderPreferenceSkills, renderPreferences } from './render.mjs';
 
 // Writes how you want your agents to work (status format, tone, decisions, review
@@ -371,6 +372,29 @@ export default {
     yes('PREFS_PRIVATE_STAYS_LOCAL', 'Safety: private chats and anything captured from your own sessions never go to an outside model?'),
     yes('PREFS_PUBLIC_REPOS', 'Safety: in public repositories, a no-reply commit identity, no email trailers, pull request text naming nothing private, and a privacy scan before each push?'),
 
+    // Tracking work in GitHub Issues with a private Home Repo (optional, off by default)
+    yes('PREFS_ISSUES', 'Tracking work: keep work in GitHub Issues, code repos in their own and everything else in one private Home Repo (works with the triage and setup-matt-pocock-skills skills)?', {
+      default: false,
+    }),
+    {
+      key: 'PREFS_HOME_REPO',
+      type: 'text',
+      path: true,
+      message: 'Tracking work: the local folder of your Home Repo, best an existing private repo such as your dotfiles or config repo (a new folder becomes a new private repo; empty: rules only)',
+      default: '',
+      when: (ctx) => ctx.get('PREFS_ISSUES'),
+    },
+    {
+      key: 'PREFS_OTHER_REPOS',
+      type: 'text',
+      message: 'Tracking work: the local folders of your other repos, separated by commas, for one pointer line each in the Home Repo (empty for none)',
+      default: '',
+      when: (ctx) => Boolean(ctx.get('PREFS_HOME_REPO')),
+    },
+    yes('PREFS_HOME_REPO_GITHUB', 'Tracking work: write to GitHub for the Home Repo (create it as a private repo when it has none, and add the triage, type and priority labels)?', {
+      when: (ctx) => Boolean(ctx.get('PREFS_HOME_REPO')),
+    }),
+
     // The optional taste preset (templates/preferences/taste-preset.md), off unless you turn it on
     yes('PREFS_TASTE_PRESET', "Taste: add the template author's taste preset (screen taste and review habits, written as generic rules)?", { default: false }),
 
@@ -441,6 +465,11 @@ export default {
       // data/captain-shared.md in the main home is copied read-only into every second-mate home.
       const shared = renderCaptainShared(privateRules);
       if (shared) await ctx.step('firstmate second mates', () => ctx.writeFile(path.join(home, 'data', 'captain-shared.md'), shared, { onConflict: 'ask' }));
+    }
+    const home = ctx.get('PREFS_ISSUES') && ctx.get('PREFS_HOME_REPO');
+    if (home) {
+      const others = String(ctx.get('PREFS_OTHER_REPOS') ?? '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => ctx.path(s));
+      await setupHomeRepo(ctx, { dir: home, others, github: ctx.get('PREFS_HOME_REPO_GITHUB') });
     }
     ctx.info('edit the written file any time; re-running asks before replacing your edits (and keeps a backup)');
   },

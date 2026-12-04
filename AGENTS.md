@@ -20,6 +20,7 @@ A public, cross-platform installer template. `install.sh` (Linux, macOS, WSL) an
 - Tracked files are the shared template. A person's own material is gitignored (`answers.env`, `local/`, secrets; see `.gitignore`).
 - Everything the installer writes lives outside the clone. `ctx.normalize` refuses a `path` answer inside it.
 - Never make a module write into the repo or read personal data from a tracked file.
+- The optional Home Repo setup (`PREFS_ISSUES`, `modules/preferences/home-repo.mjs`) writes into a repo of the person's own: it adds only missing files, takes upstream text from the installed skill at run time, and writes to GitHub only on `PREFS_HOME_REPO_GITHUB`.
 
 ## Module contract
 
