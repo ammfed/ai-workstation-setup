@@ -408,7 +408,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     issues && "The agent supervisor's backlog keeps only running jobs, each linked to its issue.",
     issues && 'A team tracker (such as ClickUp) is a reporting view, updated from the issues. A personal planner holds personal plans and day reminders only.',
     issues &&
-      'While the user is away, agents take only issues the user labelled ready-for-agent or approved through to-tickets. Pull requests wait for the user.',
+      'While the user is away, agents take only issues the user labelled ready-for-agent or approved through to-tickets. Pull requests wait for the user (paperwork under rule 2.8 aside).',
   ]);
 
   add('core', 'Before you start', [get('PREFS_KUN') && KUN_RULE, get('PREFS_GLOSSARY_ADR') && GLOSSARY_RULE]);
@@ -609,7 +609,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
         '1 Plan: write the idea down, judge fit and timing, and say so in one line. If the effort takes more than one session, start the map that workflow-playbook rule 2.1 describes, without being asked, and show it. When the user types /wayfinder, wayfinder tracks the map as tickets. ' +
         '2 Decide: settle the open decisions in rounds of questions and record the answers (grilling, with domain-modeling for the glossary and decision records). ' +
         '3 Prototype: write a spec that names the test seams, with a throwaway prototype when the look or flow needs judging, and get it approved before building (prototype). Only the user starts to-spec, by typing /to-spec; until then open its skill file and follow it as the procedure. ' +
-        '4 Breakdown: cut a spec too big for one change into tickets with their blocking edges. Only the user starts to-tickets, by typing /to-tickets; until then open its skill file and follow it as the procedure, with the fleet\'s work queue as the tracker. ' +
+        `4 Breakdown: cut a spec too big for one change into tickets with their blocking edges. Only the user starts to-tickets, by typing /to-tickets; until then open its skill file and follow it as the procedure, with ${issues ? 'the issues (Tracking work)' : "the fleet's work queue"} as the tracker. ` +
         '5 Build: one builder builds the whole spec test-first (tdd, codebase-design). ' +
         '6 Ship: validate, open a pull request, and merge once approved (no-mistakes).',
     get('PREFS_ROUTE') &&

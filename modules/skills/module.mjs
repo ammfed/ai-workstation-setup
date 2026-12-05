@@ -45,7 +45,7 @@ const SKILLS = [
     repo: 'mattpocock/skills',
     label: 'setup-matt-pocock-skills - once per repo, set up its issue tracker, triage labels and domain docs for these skills. Only you can start it, by typing /setup-matt-pocock-skills',
   },
-  { value: 'triage', repo: 'mattpocock/skills', label: 'triage - move issues through needs-triage, needs-info, ready-for-agent, ready-for-human and wontfix' },
+  { value: 'triage', repo: 'mattpocock/skills', label: 'triage - move issues through needs-triage, needs-info, ready-for-agent, ready-for-human and wontfix. Only you can start it, by typing /triage' },
   { value: 'diagnosing-bugs', repo: 'mattpocock/skills', label: 'diagnosing-bugs - find the cause of a hard bug or a slowdown before fixing it' },
   {
     value: 'wayfinder',

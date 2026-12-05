@@ -33,7 +33,7 @@ Phases 2 to 4 are the early phases. They run before anything is built, and the e
 
 Why: a spec written before real users try the prototype builds the owner's guess of their journey, and an agent walking the prototype as a user cannot show what a real user does.
 
-**Skills only the owner can start.** wayfinder, to-spec, to-tickets, to-questionnaire and teach start only when the owner types `/wayfinder`, `/to-spec`, `/to-tickets`, `/to-questionnaire` or `/teach`. Until then the coordinator opens the skill's file and follows it as the procedure, and the fleet's work queue is the tracker.
+**Skills only the owner can start.** wayfinder, to-spec, to-tickets, to-questionnaire, teach, triage, setup-matt-pocock-skills and retro start only when the owner types `/wayfinder`, `/to-spec`, `/to-tickets`, `/to-questionnaire`, `/teach`, `/triage`, `/setup-matt-pocock-skills` or `/retro`. Until then the coordinator opens the skill's file and follows it as the procedure. The tracker for every item is the one the owner's working preferences name (Tracking work), or the fleet's work queue when they name none.
 
 Why: a phase that waits for a skill no agent can start stalls with nobody doing it.
 
@@ -78,8 +78,8 @@ Why: one supervisor that checks every phase against the same method catches drif
 | teach (owner starts it) | The owner asks to learn a new skill or concept |
 | composio-cli | The work needs an outside app the owner has connected, such as email, a calendar or a tracker |
 | motion-designer | A video plan or review that needs motion decisions: timing, easing, staging and follow-through, used beside the video tool (video.md, stage 1, rule 4) |
-| setup-matt-pocock-skills (owner starts it) | Once per repo, before the first issue: set up its issue tracker, triage labels and domain docs |
-| triage | An issue needs its next state: needs-triage, needs-info, ready-for-agent, ready-for-human or wontfix |
+| setup-matt-pocock-skills (owner starts it) | Once per repo, before the first issue: set up its issue tracker, issue labels and domain docs |
+| triage (owner starts it) | An issue needs its next state: needs-triage, needs-info, ready-for-agent, ready-for-human or wontfix |
 | diagnosing-bugs | A bug or a slowdown whose cause is unknown: find and prove the cause before the fix (the bug path below) |
 | retro (owner starts it) | After a session that went badly or slowly: look back at it and change the agent's environment (signposts, automated checks, rules). It reads writing-for-agents first |
 | shot-prompts | Writing or repairing a prompt for an AI video model (film.md, stage 5) |
@@ -180,7 +180,7 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
 
    Why: the owner always knows what comes next without asking, and a step count gives a number but does not say what to do.
 4. **Queue the whole path at the start.**
-   - When the map is drawn (phase 1), write every phase of the chosen path as an item in the work queue, each with what blocks it, not only the first one.
+   - When the map is drawn (phase 1), write every phase of the chosen path as an item in the tracker (see "Skills only the owner can start"), each with what blocks it, not only the first one.
    - Add the research items of rule 3.6 and the fixed items of rule 1.6 as soon as they are known.
 
    Why: a queue that holds only the next item stops when that item ends, and the work waits for someone to remember the rest.
@@ -376,7 +376,6 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
 3. **A round reaches the owner one question at a time.**
    - What a round asks follows the grilling rule in working-preferences.md (Decisions).
    - How it reaches the owner is separate: one question or one card at a time, each with a recommendation, worded so that "yes" takes the recommendation. Put what is already settled first.
-   - In chat, use the question tool, never a numbered list of questions.
    - On a page, the round is one page from the card template, its cards shown one at a time, with one send at the end.
 
    Why: a list of questions makes the owner hunt for the one to answer, and a round that asks what is not yet answerable wastes a turn.
@@ -435,7 +434,7 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
 1. **Save the owner's words when they say them.**
    - Keep one record of rulings with the owner's words, the date and the status. The newest ruling wins, and replaced rulings are marked.
    - Every brief carries the active rulings.
-   - Save the session's lessons before the context is compacted, every time, and tell the owner when that is done.
+   - Before every compaction, save the way rule 9.3 says, and tell the owner when that is done.
 
    Why: a rebuild that forgets one ruling repeats the mistake that ruling fixed, and a compaction without a save loses what the owner taught.
 2. **Status the owner can act on.**

@@ -604,6 +604,12 @@ test('the route names each skill only the user can start only with the note that
   }
 });
 
+test('with Tracking work on, the route names the issues as the tracker instead of the work queue', async () => {
+  const building = sectionOf((await renderHomes({ PREFS_ROUTE: 'yes', PREFS_ISSUES: 'yes' }))['running-workers'], 'Building something new');
+  assert.ok(building.includes('follow it as the procedure, with the issues (Tracking work) as the tracker.'));
+  assert.ok(!building.includes('work queue'));
+});
+
 test('preparing the next stage while a review page waits is the user\'s choice, off by default', async () => {
   const line = 'While waiting, prepare the next stage, but do not start it before approval.';
   const off = sectionOf((await renderHomes())['review-pages'], 'Opening and sending');
@@ -1453,7 +1459,7 @@ test('tracking work is off by default; on, the core file says where issues go an
   const section = sectionOf(core, 'Tracking work');
   assert.ok(section.includes(`Home Repo (\`${path.join(os.tmpdir(), 'home-repo')}\`) with a \`project:<name>\` label`));
   assert.match(section, /backlog keeps only running jobs, each linked to its issue/);
-  assert.match(section, /ready-for-agent or approved through to-tickets\. Pull requests wait for the user\./);
+  assert.match(section, /ready-for-agent or approved through to-tickets\. Pull requests wait for the user \(paperwork under rule 2\.8 aside\)\./);
   assert.doesNotMatch((await renderHomes({ PREFS_ISSUES: 'yes' })).core, /Home Repo \(/, 'no path without a Home Repo answer');
 });
 
