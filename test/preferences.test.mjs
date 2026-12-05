@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import vm from 'node:vm';
 import { Context, detectPlatform } from '../lib/context.mjs';
 import firstmate from '../modules/firstmate/module.mjs';
@@ -1611,7 +1611,7 @@ test('the rules check lists correction notes no rule file holds, long rule files
     assert.match(run('--since', '2025-12-01', '--offline').stdout, /^2 not held/m, 'an earlier day counts the older note too');
     assert.equal(run('--since', 'yesterday').status, 2);
 
-    const { kunBehind } = await import(RULES_CHECK);
+    const { kunBehind } = await import(pathToFileURL(RULES_CHECK).href);
     const pin = path.join(home, '.config/ai-workstation-setup/kun/pin.json');
     const answer = (status, body) => async () => ({ ok: status === 200, status, json: async () => body });
     assert.equal((await kunBehind(pin, { fetchImpl: answer(200, { ahead_by: 3 }) })).ahead, 3);
