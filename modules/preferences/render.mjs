@@ -408,7 +408,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     issues && "The agent supervisor's backlog keeps only running jobs, each linked to its issue.",
     issues && 'A team tracker (such as ClickUp) is a reporting view, updated from the issues. A personal planner holds personal plans and day reminders only.',
     issues &&
-      'While the user is away, agents take only issues the user labelled ready-for-agent or approved through to-tickets. Pull requests wait for the user.',
+      'While the user is away, agents take only issues the user labelled ready-for-agent or approved through to-tickets. Pull requests wait for the user (paperwork under rule 2.8 aside).',
   ]);
 
   add('core', 'Before you start', [get('PREFS_KUN') && KUN_RULE, get('PREFS_GLOSSARY_ADR') && GLOSSARY_RULE]);

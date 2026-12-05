@@ -1459,7 +1459,7 @@ test('tracking work is off by default; on, the core file says where issues go an
   const section = sectionOf(core, 'Tracking work');
   assert.ok(section.includes(`Home Repo (\`${path.join(os.tmpdir(), 'home-repo')}\`) with a \`project:<name>\` label`));
   assert.match(section, /backlog keeps only running jobs, each linked to its issue/);
-  assert.match(section, /ready-for-agent or approved through to-tickets\. Pull requests wait for the user\./);
+  assert.match(section, /ready-for-agent or approved through to-tickets\. Pull requests wait for the user \(paperwork under rule 2\.8 aside\)\./);
   assert.doesNotMatch((await renderHomes({ PREFS_ISSUES: 'yes' })).core, /Home Repo \(/, 'no path without a Home Repo answer');
 });
 
