@@ -12,8 +12,10 @@
   - a small uppercase eyebrow, then a large title and one-line intro across the full page width;
   - a "Waiting on a click, not a decision" strip under the intro for things you only have to
     press (a merge, a sign-in), kept apart from real decisions;
-  - one card at a time, labelled like "D-1 · 1 of 4", with a progress fill;
-  - the canvas and the card sit side by side, never stacked (below 720px wide they stack);
+  - one card at a time, labelled like "D-1 · 1 of 4"; above the cards a count and a fill show the
+    decisions made so far ("1 of 3 decided"), not the card number;
+  - the canvas and the card sit side by side, never stacked (below 720px wide they stack); each
+    keeps its own height, so the picture frame does not stretch to a long card;
   - the canvas shows the current card: every option gets a button, so you can flip between
     every option's preview, and the canvas follows the option you select;
   - a card with no options (a report, plan or explainer step) has a Next button instead;
@@ -21,7 +23,8 @@
     the previous card with its pick and note filled in, and a changed answer replaces the old one;
   - a short "why" stays closed until opened;
   - a card can end with one short "Based on" line that names the types of sources behind it;
-  - answers are queued, shown in a one-screen recap, then sent together;
+  - answers are queued, shown in a one-screen recap grouped as "Not the recommendation",
+    "As recommended" and "No recommendation", then sent together;
   - every pick, note and answer is saved as you go and comes back after a reload (Lavish reloads
     the page when its file changes); Send clears the saved draft. Leave the #draft block as it is;
   - a banner says when no agent is listening (the page was opened without lavish-axi);
@@ -93,7 +96,7 @@ h1{font-size:clamp(34px,4vw,52px);font-weight:800;line-height:1.1;letter-spacing
 .progress{display:flex;justify-content:flex-end;color:var(--muted);font-size:13px;margin-top:22px}
 .bar{height:6px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:6px}
 .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
-.main{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;margin-top:16px}
+.main{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start;gap:20px;margin-top:16px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:24px;min-width:0}
 .canvas{min-height:460px;display:flex;flex-direction:column;gap:14px}
 .canvas h2{font-size:24px;font-weight:700;margin:0}
@@ -126,6 +129,7 @@ button.primary:disabled{opacity:.4;cursor:not-allowed}
 button.secondary{font:inherit;font-weight:500;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px 18px;margin-top:12px;cursor:pointer}
 button.secondary:focus-visible,button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .recap li{margin:4px 0}
+.recap-group{font-size:12px;color:var(--muted);margin:14px 0 2px}
 .headline{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:6px 0}
 .headline .num{font-size:40px;font-weight:800;line-height:1;color:var(--accent-deep);white-space:nowrap}
 .headline .cap{color:var(--muted)}
@@ -677,8 +681,11 @@ function goBack() {
 
 function drawCard() {
   const n = Math.min(index + 1, CARDS.length);
-  $('count').textContent = `${n} of ${CARDS.length}`;
-  $('fill').style.width = `${(100 * index) / CARDS.length}%`;
+  // The count above the cards is the decisions made; a page with only content cards counts cards.
+  const total = decisions().length;
+  const done = total ? answers.length : Math.min(index, CARDS.length);
+  $('count').textContent = total ? `${done} of ${total} decided` : `${n} of ${CARDS.length}`;
+  $('fill').style.width = `${(100 * done) / (total || CARDS.length)}%`;
   const c = CARDS[index];
   if (!c) return drawRecap();
   const label = `<p class="label">${c.label ? `${esc(c.label)} · ` : ''}${n} of ${CARDS.length}</p>`;
@@ -732,8 +739,16 @@ function drawRecap() {
     $('back')?.addEventListener('click', goBack);
     return;
   }
+  // Grouped so the answers that differ from the recommendation are read first.
+  const recOf = (a) => CARDS.find((k) => k.id === a.id)?.rec;
+  const groups = [
+    ['Not the recommendation', answers.filter((a) => recOf(a) && recOf(a) !== a.value)],
+    ['As recommended', answers.filter((a) => recOf(a) === a.value)],
+    ['No recommendation', answers.filter((a) => !recOf(a))],
+  ].filter(([, list]) => list.length);
+  const item = (a) => `<li><b>${esc(a.title)}:</b> ${esc(a.label)}${a.note ? ` (${esc(a.note)})` : ''}</li>`;
   $('card').innerHTML = `<h2>Your answers</h2>
-    <ul class="recap">${answers.map((a) => `<li><b>${esc(a.title)}:</b> ${esc(a.label)}${a.note ? ` (${esc(a.note)})` : ''}</li>`).join('')}</ul>
+    ${groups.map(([name, list]) => `<h3 class="label recap-group">${name} (${list.length})</h3><ul class="recap">${list.map(item).join('')}</ul>`).join('')}
     <div class="nav">${backButton()}<button type="button" class="primary" id="send">Send answers</button></div>`;
   $('back')?.addEventListener('click', goBack);
   $('send').addEventListener('click', () => {

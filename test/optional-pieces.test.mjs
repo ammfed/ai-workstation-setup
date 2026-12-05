@@ -19,8 +19,8 @@ import { installSkill, setHook, settingsPath } from '../lib/claude.mjs';
 import { cswapThreshold, researchBrowserPort } from '../modules/agent-clis/module.mjs';
 import { createHash } from 'node:crypto';
 import { PATCH_MARKER, PRISTINE_SHA256, earlierOfficeNamesHelper, mergePixelSettings, patchPixelAgents, patchPixelCli, planPixelPatch } from '../modules/agent-clis/pixel-agents.mjs';
-import { PR_MERGE_RULES, registerContextReminder, reminderTokens } from '../modules/claude-code/module.mjs';
-import backpass from '../modules/backpass/module.mjs';
+import { GIT_HOOK_NAMES, GITLEAKS, PR_MERGE_RULES, registerContextReminder, reminderTokens } from '../modules/claude-code/module.mjs';
+import backpass, { scheduledCrontab } from '../modules/backpass/module.mjs';
 import { cloneRootDirs, listCloneRoots } from '../templates/backpass/bin/backpass-gate.mjs';
 import { MARKITDOWN_SPEC, findOpenWhisprAppImage, installMarkitdown, lavishUnits, openGuardSeconds } from '../modules/extras/module.mjs';
 import firstmate, { WEEKLY_ITEM, hasWeeklyItem, isLinkedWorktree, nextMonday, stowTokens } from '../modules/firstmate/module.mjs';
@@ -662,10 +662,11 @@ test('picking workflow-playbook installs kun with it, once, even when kun is unt
   const without = skillsDryRun(`SKILLS=tdd,workflow-playbook\nSKILLS_OFFERED=${offered}\n`);
   assert.equal(without.code, 0, without.out);
   assert.match(without.out, /would install: tdd, workflow-playbook, kun \(for workflow-playbook\)\n/);
-  assert.equal(without.out.match(/skills add kunchenguid\/kun --skill kun /g)?.length, 1, without.out);
+  assert.equal(without.out.match(/skills add kunchenguid\/kun#6c43e629927e2d2387ece67af6b200dc481db600 --skill kun /g)?.length, 1, without.out);
+  assert.match(without.out, /would download Kun's ENTRY\.md, TOOLS\.md, OPINIONS\.md, VOICE\.md at 6c43e62 to /, 'a pinned kun brought by the playbook gets its pinned copy too');
   const withKun = skillsDryRun(`SKILLS=kun,workflow-playbook\nSKILLS_OFFERED=${offered}\n`);
   assert.match(withKun.out, /would install: kun, workflow-playbook\n/);
-  assert.equal(withKun.out.match(/skills add kunchenguid\/kun --skill kun /g)?.length, 1, withKun.out);
+  assert.equal(withKun.out.match(/skills add kunchenguid\/kun#6c43e629927e2d2387ece67af6b200dc481db600 --skill kun /g)?.length, 1, withKun.out);
   const alone = skillsDryRun(`SKILLS=tdd\nSKILLS_OFFERED=${offered}\n`);
   assert.doesNotMatch(alone.out, /kunchenguid\/kun /);
 });
@@ -1646,4 +1647,102 @@ test('markitdown installs one pinned, Office-only spec through uv or pipx, with 
   await spec.install.default({ dryRun: false, platform: { simulated: false }, has: (n) => n === 'uv', run: (c) => ran.push(c) });
   assert.deepEqual(ran, [`uv tool install '${MARKITDOWN_SPEC}'`]);
   assert.throws(() => spec.install.default({ dryRun: false, platform: {}, has: () => false, run() {} }), Skip);
+});
+
+test('backpass: answering none takes away the schedule an earlier run added, and a crontab already right is left alone', () => {
+  const line = '*/30 * * * * node gate.mjs --scheduled >/dev/null 2>&1 # ai-workstation-setup backpass';
+  const other = '0 5 * * * unrelated';
+  assert.equal(scheduledCrontab(`${other}\n${line}\n`, null), `${other}\n`, 'none removes only the backpass line');
+  assert.equal(scheduledCrontab(`${other}\n`, null), null, 'no backpass line: nothing is rewritten');
+  assert.equal(scheduledCrontab(`${other}\n`, line), `${other}\n${line}\n`, '30m adds the line');
+  assert.equal(scheduledCrontab(`${other}\n${line}\n`, line), null, 'already there: nothing is rewritten');
+  assert.equal(scheduledCrontab(`${other}\n${line.replace('gate', 'old')}\n`, line), `${other}\n${line}\n`, 'an older line is replaced');
+});
+
+// Runs the shipped git guard once, as Claude Code would before a Bash call; '' when allowed.
+function gitGuardReply(command, tool = 'Bash') {
+  const script = path.join(repoRoot, 'templates', 'claude-code', 'bin', 'git-guard.mjs');
+  const r = spawnSync(process.execPath, [script], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command } }), encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  if (!r.stdout) return '';
+  const out = JSON.parse(r.stdout).hookSpecificOutput;
+  assert.equal(out.permissionDecision, 'deny');
+  return out.permissionDecisionReason;
+}
+
+test('the git guard blocks force-push, hard reset, clean and deleting a branch, and nothing else', () => {
+  const blocked = [
+    'git push --force', 'git push -f origin main', 'git push origin +main', 'git push --force-with-lease=main:abc origin main', 'git push --mirror',
+    'git push origin --delete old', 'git push origin :old', 'git reset --hard', 'git -C /tmp/x reset --hard HEAD~1', 'git clean -fdx', 'git clean',
+    'git branch -D topic', 'git branch -d topic', 'git branch --delete topic', 'cd x && git push -f', 'sh -c "git push -f"', "bash -lc 'git reset --hard'",
+    'git branch --merged | xargs -n 1 git branch -d', 'FOO=1 git push -f', 'sudo git clean -fd', 'echo $(git reset --hard)', 'git -c core.x=y push --force', 'eval git push -f',
+  ];
+  for (const c of blocked) assert.match(gitGuardReply(c), /^Git guard: blocked, because .*give the user the exact command to run themselves\.$/, c);
+  const allowed = [
+    'git push', 'git push -u origin fm/topic', 'git push --follow-tags', 'git commit -m "never git reset --hard or git push -f"', 'git reset HEAD~1',
+    'git reset --soft HEAD~1', 'git clean -n', 'git clean -nd', 'git clean --dry-run', 'git branch -a', 'git branch -m old new', 'git stash',
+    'git checkout -- .', 'git log --format="%H -f"', 'git fetch --prune', 'echo git', 'gh-axi pr view 3',
+  ];
+  for (const c of allowed) assert.equal(gitGuardReply(c), '', c);
+  assert.equal(gitGuardReply('git push -f', 'Edit'), '', 'only the Bash tool is read');
+  const r = spawnSync(process.execPath, [path.join(repoRoot, 'templates', 'claude-code', 'bin', 'git-guard.mjs')], { input: 'not json', encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, '', 'an unreadable payload allows the call');
+});
+
+test('the git guard and the secret scan are off unless the person says yes, and on they register the hook and the hooks folder', () => {
+  const run = (text) => {
+    const home = tempHome();
+    const answers = path.join(home, 'answers.env');
+    fs.writeFileSync(answers, text);
+    const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude') };
+    const r = spawnSync(process.execPath, [path.join(repoRoot, 'lib', 'installer.mjs'), '--dry-run', '--yes', '--modules', 'claude-code', '--answers', answers], { encoding: 'utf8', env });
+    return { home, out: r.stdout + r.stderr };
+  };
+  const off = run('');
+  assert.doesNotMatch(off.out, /would (write|update).*git-guard|gitleaks|core\.hooksPath/, off.out);
+  const on = run('CLAUDE_GIT_GUARD=yes\nCLAUDE_SECRET_SCAN=yes\n');
+  assert.match(on.out, /PreToolUse hook git-guard\.mjs/, on.out);
+  assert.ok(on.out.includes(`would write ${path.join(on.home, '.claude', 'hooks', 'git-guard.mjs')}`), on.out);
+  for (const name of ['pre-commit', 'pre-push', 'commit-msg']) assert.ok(on.out.includes(`would write ${path.join(on.home, '.config', 'ai-workstation-setup', 'git-hooks', name)}`), name);
+  assert.match(on.out, /git config --global core\.hooksPath/);
+  assert.match(fs.readFileSync(path.join(repoRoot, 'answers.example.env'), 'utf8'), /^CLAUDE_GIT_GUARD=no$[\s\S]*^CLAUDE_SECRET_SCAN=no$/m);
+  assert.equal(GITLEAKS.check.cmd, 'gitleaks version');
+  assert.ok(GITLEAKS.check.expect.test('8.30.1'));
+  assert.deepEqual(GITLEAKS.install.windows, { pkg: { winget: 'Gitleaks.Gitleaks' } });
+  assert.deepEqual(GITLEAKS.install.macos, { pkg: { brew: 'gitleaks' } });
+});
+
+test('the global pre-commit hook stops a commit gitleaks flags and runs the repository\'s own hooks', { skip: !unix }, () => {
+  const home = tempHome();
+  const hooks = path.join(home, 'git-hooks');
+  fs.mkdirSync(hooks);
+  for (const name of GIT_HOOK_NAMES) {
+    fs.copyFileSync(path.join(repoRoot, 'templates', 'claude-code', 'git-hook.sh'), path.join(hooks, name));
+    fs.chmodSync(path.join(hooks, name), 0o755);
+  }
+  // A stand-in gitleaks: it fails when the staged change holds the word LEAK, as the real one does on a secret.
+  const bin = path.join(home, 'bin');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'gitleaks'), '#!/bin/sh\necho "gitleaks $*" >> "$HOME/gitleaks-calls"\nif git diff --cached | grep -q LEAK; then exit 1; fi\nexit 0\n', { mode: 0o755 });
+  const global = path.join(home, 'gitconfig');
+  fs.writeFileSync(global, `[core]\n\thooksPath = ${hooks}\n[user]\n\tname = tester\n\temail = ${['tester', 'example.invalid'].join('@')}\n`);
+  const env = { ...process.env, HOME: home, GIT_CONFIG_GLOBAL: global, GIT_CONFIG_NOSYSTEM: '1', PATH: `${bin}${path.delimiter}${process.env.PATH}` };
+  const repo = path.join(home, 'repo');
+  const git = (...args) => spawnSync('git', ['-C', repo, ...args], { encoding: 'utf8', env });
+  spawnSync('git', ['init', '-q', repo], { env });
+  fs.writeFileSync(path.join(repo, '.git', 'hooks', 'commit-msg'), '#!/bin/sh\necho own >> "$HOME/own-hook-ran"\n', { mode: 0o755 });
+
+  fs.writeFileSync(path.join(repo, 'a.txt'), 'hello\n');
+  git('add', 'a.txt');
+  assert.equal(git('commit', '-q', '-m', 'clean').status, 0);
+  assert.match(fs.readFileSync(path.join(home, 'gitleaks-calls'), 'utf8'), /^gitleaks git --pre-commit --redact --staged --verbose$/m);
+  assert.equal(fs.readFileSync(path.join(home, 'own-hook-ran'), 'utf8').trim(), 'own', "the repository's own commit-msg hook still runs");
+
+  fs.writeFileSync(path.join(repo, 'b.txt'), 'LEAK\n');
+  git('add', 'b.txt');
+  const stopped = git('commit', '-q', '-m', 'leak');
+  assert.notEqual(stopped.status, 0, 'a flagged commit is stopped');
+  assert.match(stopped.stderr, /Secret scan: gitleaks found what looks like a secret/);
+  assert.equal(git('rev-list', '--count', 'HEAD').stdout.trim(), '1');
 });

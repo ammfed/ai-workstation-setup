@@ -3,8 +3,9 @@
 //
 // Every step is plain scripting: fast-forward clean repos, report watched repos that are
 // behind, run the vault's own ingest on new raw files, run a tool-update check, compare
-// recorded versions with the folder or repo that holds them, and read (never write) ClickUp
-// and TickTick to compare them with what you expect. A model is called only to explain a NEW
+// recorded versions with the folder or repo that holds them, list review-page answers nobody
+// collected and backlog items held past their date, and read (never write) ClickUp and TickTick
+// to compare them with what you expect. A model is called only to explain a NEW
 // drift item a step could not settle itself (at most model.maxCalls per run), so a quiet day
 // makes no model call at all. Every model call is counted in the log and the report.
 //
@@ -642,7 +643,24 @@ function reviewPages(spec) {
     answered = lines(r.out).map((line) => /^(.+?),(open|feedback),"?https?:[^",]*"?,([1-9]\d*),[^,]*$/.exec(line)).filter(Boolean).map((m) => m[1]);
   }
   if (!answered.length) return;
-  notes.push(`review pages: ${answered.length} answered and not collected (the agent that made each page collects its answer): ${sample(answered)}`);
+  add('attention', 'review:answered', `review pages: ${answered.length} answered and not collected (the agent that made each page collects its answer): ${sample(answered)}`, { track: 'text' });
+}
+
+// ---------------------------------------------------------------- backlogs
+
+// Read-only: open items in a Firstmate backlog (the tasks-axi format) whose hold date has passed.
+// A standing item such as the weekly improvement pass comes back only by its hold date, and
+// nothing runs it when that date passes unnoticed.
+function backlog(file) {
+  const target = expandHome(file);
+  if (!fs.existsSync(target)) return log(`note backlog: ${tilde(target)} not found`);
+  const today = stamp(Date.now()).slice(0, 10);
+  for (const line of fs.readFileSync(target, 'utf8').split('\n')) {
+    const m = /^- \[ \] (\S+) - .*\(hold-until: (\d{4}-\d\d-\d\d)\)/.exec(line);
+    if (m && m[2] < today) {
+      add('attention', `backlog:${target}:${m[1]}`, `backlog: ${m[1]} in ${tilde(target)} was held until ${m[2]}, a date that has passed; run it or hold it again`);
+    }
+  }
 }
 
 // ---------------------------------------------------------------- commands and versions
@@ -935,6 +953,7 @@ function run() {
     soft('vault use', () => vaultUse(config.vault));
   }
   if (config.reviewPages) soft('review pages', () => reviewPages(config.reviewPages));
+  for (const f of config.backlogs || []) soft('backlog', () => backlog(f));
   for (const c of config.commands || []) check(c.name || 'command', () => command(c));
   for (const v of config.versions || []) check(v.name || 'version', () => version(v));
   if (config.clickup) check('clickup', () => clickup(config.clickup));

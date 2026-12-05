@@ -292,6 +292,15 @@ test('the installer takes the vault run command and limit from the answers', asy
   assert.equal(blank.limit, 50);
 });
 
+test('the backlogs checked are the Firstmate home and each second-mate home in its registry, and none without a home', async () => {
+  const home = path.join(tmp, `fm-home${++n}`);
+  const mate = path.join(tmp, `mate-home${n}`);
+  fs.mkdirSync(path.join(home, 'data'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'data', 'secondmates.md'), `- design (home: ${mate}; projects: x)\n- far (host: box; home: /elsewhere)\n`);
+  assert.deepEqual((await configFor({ FIRSTMATE_HOME: home })).backlogs, [path.join(home, 'data', 'backlog.md'), path.join(mate, 'data', 'backlog.md')]);
+  assert.equal((await configFor({})).backlogs, undefined);
+});
+
 test('no vault step is written when the vault question is answered no', async () => {
   assert.equal((await configFor({ DAILY_SYNC_VAULT: 'no' })).vault, undefined);
 });
@@ -856,7 +865,7 @@ test('an unsynced system clock is one plain note', () => {
   assert.doesNotMatch(synced.latest(), /clock:/);
 });
 
-test('review pages answered and not collected are listed in one line, and the step never polls', () => {
+test('review pages answered and not collected are one needs-you line, and the step never polls', () => {
   // Without the answered-pages check: the plain lavish-axi list, where a pending count above 0 is an answer.
   const list = [
     'sessions[4]{file,status,url,pending_prompts,listener}:',
@@ -870,9 +879,11 @@ test('review pages answered and not collected are listed in one line, and the st
   const j = job({ reviewPages: { check: path.join(tmp, 'no-such-check.mjs'), run: node('lavish.cjs') } });
   assert.equal(j.run().code, 0);
   const report = j.latest();
-  assert.match(report, /\nreview pages: 2 answered and not collected .*: \/work\/b\/page\.html, \/work\/c\/page\.html$/);
+  assert.match(report, /\nNeeds you:\n- review pages: 2 answered and not collected .*: \/work\/b\/page\.html, \/work\/c\/page\.html\n/);
   assert.doesNotMatch(report, /\/work\/[ad]\//);
-  assert.deepEqual(j.notified(), [], 'the line alone sends nothing');
+  assert.equal(j.notified().length, 1, 'answers nobody collected are sent, so they are not left waiting');
+  j.run();
+  assert.equal(j.notified().length, 1, 'the same answers are not sent again the next day');
   assert.equal(fs.readFileSync(seen, 'utf8').trim(), '', 'only the plain listing is run, never a poll');
 
   // With the check: its JSON, so a page ended with Send & End counts too, and a collected one does not.
@@ -885,7 +896,7 @@ test('review pages answered and not collected are listed in one line, and the st
   fs.writeFileSync(check, `import fs from 'node:fs'; fs.appendFileSync(${JSON.stringify(seen)}, process.argv.slice(2).join(' ') + '\\n'); console.log(${JSON.stringify(JSON.stringify(pages))});`);
   const checked = job({ reviewPages: { check, days: 3, run: node('lavish.cjs') } });
   assert.equal(checked.run().code, 0);
-  assert.match(checked.latest(), /\nreview pages: 1 answered and not collected .*: \/work\/e\/page\.html$/);
+  assert.match(checked.latest(), /\n- review pages: 1 answered and not collected .*: \/work\/e\/page\.html\n/);
   assert.equal(fs.readFileSync(seen, 'utf8').trim(), '--json --days 3', 'the check runs read-only, and the list is not run');
 
   // Nothing answered, or a listing that fails: the report stays quiet.
@@ -896,4 +907,25 @@ test('review pages answered and not collected are listed in one line, and the st
   const broken = job({ reviewPages: { run: 'exit 3' } });
   assert.equal(broken.run().code, 0, 'a failed listing is never a failed run');
   assert.doesNotMatch(broken.latest(), /FAILED/);
+});
+
+test('backlog items held past their date are listed under Needs you; held ones, closed ones and missing files are not', () => {
+  const file = path.join(tmp, `backlog${++n}.md`);
+  const day = (offset) => new Date(Date.now() + offset * 24 * HOUR_MS).toISOString().slice(0, 10);
+  fs.writeFileSync(
+    file,
+    [
+      '# Backlog',
+      `- [ ] weekly-improvement - Weekly improvement pass (kind: task) (since 2026-01-01) (hold: weekly pass) (hold-kind: future) (hold-until: ${day(-4)})`,
+      `- [ ] later - Not due yet (kind: task) (hold: wait) (hold-kind: future) (hold-until: ${day(3)})`,
+      `- [x] done-one - Closed long ago (kind: task) (hold-until: ${day(-30)})`,
+      '- [ ] plain - No hold at all (kind: task)',
+    ].join('\n'),
+  );
+  const j = job({ backlogs: [file, path.join(tmp, 'no-such-backlog.md')] });
+  assert.equal(j.run().code, 0, 'a missing backlog is never a failed run');
+  const report = j.latest();
+  assert.match(report, new RegExp(`\\n- backlog: weekly-improvement in .*backlog\\d+\\.md was held until ${day(-4)}, a date that has passed; run it or hold it again`));
+  assert.doesNotMatch(report, /later|done-one|plain|FAILED/);
+  assert.equal(j.notified().length, 1);
 });

@@ -168,7 +168,7 @@ These hold for screen work too. Follow them where they live; they are not repeat
 - Stage gates, comments are not agreement, each stage names its inputs: playbook section 1.
 - Requirements are the backbone, every research counts, show the evidence: playbook section 3.
 - Every decision and every change to look or experience goes on a review page first: playbook rule 4.1.
-- Ask one question at a time with a recommendation, and only about taste, intent, risk, money or people: playbook section 5.
+- Ask with a recommendation, and only about taste, intent, risk, money or people: playbook section 5.
 - Plain words, readable at 13, specialist terms explained where they appear: playbook section 6 and checks W1 and W2.
 - Plans show order, never dates or estimates, unless the owner asks for estimates; then give ranges: playbook rule 1.6.
 - Fewest steps, one frame on every view, no points or streaks, AI work marked as a suggestion, counts never averages: `principles/checks.md`.

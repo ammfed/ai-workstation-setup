@@ -61,20 +61,21 @@ test('the defaults ask through both the question tool and card pages, and grill 
   assert.equal(ctx.get('PREFS_GRILL'), 'every');
   const homes = await renderHomes();
   const decisions = sectionOf(homes.core, 'Decisions');
-  assert.match(decisions, /Ask quick questions with the question tool, one at a time, with a preview on every option and a recommendation\. Put larger or visual decisions on a Lavish decision-card page\./);
+  assert.match(decisions, /Ask quick questions, yes-or-no ones too, with the question tool: a preview on every option, a recommendation, and the open questions in one call \(up to four\)\./);
+  assert.doesNotMatch(decisions, /plain chat/, 'a yes-or-no question goes through the tool too');
   assert.match(decisions, /Every round of questions to the user runs the grilling method/);
   assert.match(decisions, /Keep it balanced\. When the intent and the request are clear enough, go ahead without asking\./);
   assert.match(homes['writing-for-others'], /becomes a short questionnaire for that person/);
   assert.match(sectionOf(homes['review-pages'], 'Opening and sending'), /--no-open/, 'card-page rules still apply with both');
 });
 
-test('grilling asks through the question tool, one question at a time, when the question tool is in use', async () => {
+test('grilling asks through the question tool by the decisions rule, with no line of its own that asks one at a time', async () => {
   const decisions = async (given) => sectionOf((await renderHomes(given)).core, 'Decisions');
-  const line = /When grilling, ask through the question tool, one question at a time\./;
-  assert.match(await decisions({}), line, 'on by default');
-  assert.match(await decisions({ PREFS_DECISIONS: 'tool', PREFS_GRILL: 'gaps' }), line);
-  assert.doesNotMatch(await decisions({ PREFS_DECISIONS: 'chat' }), line);
-  assert.doesNotMatch(await decisions({ PREFS_GRILL: 'off' }), line);
+  for (const given of [{}, { PREFS_DECISIONS: 'tool', PREFS_GRILL: 'gaps' }]) {
+    const text = await decisions(given);
+    assert.match(text, /the open questions in one call \(up to four\)/);
+    assert.doesNotMatch(text, /one question at a time/);
+  }
 });
 
 test('the default status is a headline, a progress chart, action items, what is at risk and the links', async () => {
@@ -249,6 +250,16 @@ test('the /kun rule is on by default, in sessions and worker briefs, and can be 
   assert.doesNotMatch(renderBriefInclude((key) => (key === 'PREFS_KUN' ? false : ctx.get(key))), /\/kun/);
 });
 
+test('with the pinned Kun copy, sessions and worker briefs read Kun from it and never run the pull script', async () => {
+  const kunPath = path.join(os.tmpdir(), 'kun');
+  const building = sectionOf((await renderHomes({}, { cardsPath: CARDS, kunPath })).core, 'Before you start');
+  assert.ok(building.includes(`read Kun's ENTRY.md in \`${kunPath}\` once`), building);
+  assert.match(building, /pinned to a reviewed version, so do not run the kun skill's pull script/);
+  assert.doesNotMatch(building, /run \/kun once/);
+  const ctx = await answer({ PREFS_TARGETS: 'claude,firstmate' });
+  assert.ok(renderBriefInclude((key) => ctx.get(key), { kunPath }).includes(`Kun's ENTRY.md in \`${kunPath}\``));
+});
+
 test('the vault-first line goes to the worker brief only, and names bin/search only when second-brain installed it', async () => {
   const ctx = await answer({ PREFS_TARGETS: 'claude,firstmate' });
   const get = (key) => ctx.get(key);
@@ -363,7 +374,7 @@ test('planning effort is checked, and the agent decides process questions from t
   assert.match(models, /check the effort level the agent doing it actually runs at\./);
   assert.match(models, /An agent on a lower effort than these rules pick hands that work to a worker at that effort/);
   assert.doesNotMatch(await render({ PREFS_MODEL_ROUTING: 'economical' }), /hands that work to a worker at that effort/);
-  assert.match(sectionOf(homes.core, 'Decisions'), /For a process or tooling question the user cannot answer, read the primary source/);
+  assert.match(sectionOf(homes['models-and-research'], 'Research'), /For a process or tooling question the user cannot answer, read the primary source/);
   assert.doesNotMatch(await render({ PREFS_AUTONOMY: 'ask' }), /read the primary source/);
 });
 
@@ -442,7 +453,8 @@ test('the build cap is 3 by default, can be switched off, and one rule says a ne
 test('the core file stays short: 41 rules or fewer, under 80 lines and about 2,000 tokens, plain bullets under a few headings, and a pointer to each skill', async () => {
   const vault = { path: path.join(os.tmpdir(), 'vault'), scripts: true, search: true };
   const ctx = await answer({ PREFS_DELEGATE_RETRIEVAL: 'agy' });
-  const core = renderPreferences((key) => ctx.get(key), { cardsPath: CARDS, hideKitPath: path.join(os.tmpdir(), 'hide-kit.js'), vault });
+  const kunPath = path.join(os.homedir(), '.config', 'ai-workstation-setup', 'kun');
+  const core = renderPreferences((key) => ctx.get(key), { cardsPath: CARDS, hideKitPath: path.join(os.tmpdir(), 'hide-kit.js'), vault, kunPath });
   const lines = core.trimEnd().split('\n');
   const headings = lines.filter((l) => l.startsWith('## '));
   const pointers = sectionOf(core, 'Rules that load when needed').split('\n').filter((l) => l.startsWith('- '));
@@ -875,6 +887,23 @@ test('every card but the first, and the recap, has Back, which returns with the 
   assert.equal(draft.at, 'b');
 });
 
+test('the card page counts decisions made, keeps the picture at its own height, and groups the recap by the recommendation', () => {
+  const page = runCardPage(memoryStorage());
+  const count = () => page.run(`document.getElementById('count').textContent`);
+  page.run(`CARDS.length = 0; CARDS.push(
+    { id: 'a', title: 'A', question: 'A?', options: [['x', 'X'], ['y', 'Y']], rec: 'x' },
+    { id: 'info', title: 'Info', body: '<p>Read</p>' },
+    { id: 'b', title: 'B', question: 'B?', options: [['p', 'P'], ['q', 'Q']], rec: 'p' },
+    { id: 'c', title: 'C', question: 'C?', options: [['m', 'M'], ['n', 'N']] });
+    index = 2; answers.length = 0; pending = {}; drawCard();`);
+  assert.equal(count(), '0 of 3 decided', 'the third card with nothing answered counts no decisions');
+  page.run(`answers.push({ id: 'a', title: 'A', value: 'y', label: 'Y', note: '' }, { id: 'b', title: 'B', value: 'p', label: 'P', note: '' }, { id: 'c', title: 'C', value: 'm', label: 'M', note: '' }); index = 4; drawCard();`);
+  assert.equal(count(), '3 of 3 decided');
+  assert.equal(page.run(`document.getElementById('fill').style.width`), '100%');
+  assert.match(page.card(), /Not the recommendation \(1\)<\/h3><ul class="recap"><li><b>A:<\/b> Y<\/li><\/ul><h3[^>]*>As recommended \(1\)<\/h3><ul class="recap"><li><b>B:<\/b> P<\/li><\/ul><h3[^>]*>No recommendation \(1\)<\/h3><ul class="recap"><li><b>C:<\/b> M<\/li>/);
+  assert.match(page.html, /\.main\{[^}]*align-items:start/, 'the picture frame does not stretch to the card beside it');
+});
+
 test('the card template is light by default with a guarded dark switch', () => {
   const html = fs.readFileSync(path.join(repoRoot, 'templates/preferences/decision-cards.html'), 'utf8');
   assert.doesNotMatch(html, /prefers-color-scheme\s*:\s*dark/, 'the browser dark setting is not followed');
@@ -1024,7 +1053,8 @@ test('a real run writes the private lines into all three files, warns about an u
     assert.ok(brief.includes(path.join(home, '.claude', 'skills', 'workflow-playbook', 'principles', 'bin', 'principle-check.mjs')), 'the brief names the installed checker');
     assert.match(fs.readFileSync(path.join(home, 'fm', 'data', 'captain-shared.md'), 'utf8'), /- Second mates rule\./);
     const again = (await installInto(home, { PREFS_PRIVATE_RULES: file })).out;
-    assert.equal((again.match(/is already up to date/g) || []).length, 4 + Object.keys(PREFERENCE_SKILLS).length, again);
+    // The rules check, the core file, captain.md, the brief, captain-shared.md and the skills.
+    assert.equal((again.match(/is already up to date/g) || []).length, 5 + Object.keys(PREFERENCE_SKILLS).length, again);
     assert.doesNotMatch(again, /wrote|created/i);
   } finally {
     delete process.env.CLAUDE_CONFIG_DIR;
@@ -1041,11 +1071,11 @@ test('a second unattended run with a changed answer refreshes the files this set
     const captain = path.join(home, 'fm', 'data', 'captain.md');
     const brief = path.join(home, 'fm', 'config', 'brief-include.md');
     await installInto(home, { ...given, PREFS_KUN: 'no' });
-    for (const f of [prefsFile, captain, brief]) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /run \/kun once/, f);
+    for (const f of [prefsFile, captain, brief]) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /At the start of real work \(/, f);
 
     const { out } = await installInto(home, { ...given, PREFS_KUN: 'yes' });
     assert.doesNotMatch(out, /left untouched/, out);
-    for (const f of [prefsFile, captain, brief]) assert.match(fs.readFileSync(f, 'utf8'), /run \/kun once/, f);
+    for (const f of [prefsFile, captain, brief]) assert.match(fs.readFileSync(f, 'utf8'), /At the start of real work \(/, f);
 
     // A file edited by hand since is never replaced silently.
     const edited = `${fs.readFileSync(prefsFile, 'utf8')}- My own line.\n`;
@@ -1053,7 +1083,7 @@ test('a second unattended run with a changed answer refreshes the files this set
     const third = await installInto(home, { ...given, PREFS_KUN: 'no' });
     assert.equal(fs.readFileSync(prefsFile, 'utf8'), edited);
     assert.match(third.out, /working-preferences\.md exists with different content.*left untouched/);
-    assert.doesNotMatch(fs.readFileSync(captain, 'utf8'), /run \/kun once/);
+    assert.doesNotMatch(fs.readFileSync(captain, 'utf8'), /At the start of real work \(/);
   } finally {
     delete process.env.CLAUDE_CONFIG_DIR;
     fs.rmSync(home, { recursive: true, force: true });
@@ -1140,7 +1170,7 @@ test('every local second-mate home in the registry gets the worker lines as a bl
       const brief = fs.readFileSync(path.join(dir, 'config', 'brief-include.md'), 'utf8');
       assert.ok(brief.includes(main.trimEnd()), `${dir} carries the main home's lines`);
       assert.ok(brief.includes(checker), `${dir} names the principle checker`);
-      assert.match(brief, /run \/kun once/, dir);
+      assert.match(brief, /At the start of real work \(/, dir);
     }
     assert.ok(fs.readFileSync(path.join(mate, 'config', 'brief-include.md'), 'utf8').startsWith(own), 'the home keeps its own lines');
     assert.match(out, /not-a-home is not a second-mate home/);
@@ -1150,7 +1180,7 @@ test('every local second-mate home in the registry gets the worker lines as a bl
     await installInto(home, { ...given, PREFS_KUN: 'no' });
     const changed = fs.readFileSync(path.join(mate, 'config', 'brief-include.md'), 'utf8');
     assert.ok(changed.startsWith(own), changed);
-    assert.doesNotMatch(changed, /run \/kun once/);
+    assert.doesNotMatch(changed, /At the start of real work \(/);
     assert.equal(changed.split(BRIEF_BLOCK_START).length, 2, 'one block only');
     const again = (await installInto(home, { ...given, PREFS_KUN: 'no' })).out;
     assert.match(again, new RegExp(`${path.join(mate, 'config', 'brief-include.md').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} is already up to date`));
@@ -1314,6 +1344,7 @@ test('a dry run plans the card template, the hide tray script and the five prefe
     assert.ok(r.stdout.includes(`would write ${path.join(dir, 'hide-kit.js')}`), r.stdout);
     assert.ok(r.stdout.includes(`would write ${path.join(dir, 'comment-cards.html')}`), r.stdout);
     assert.ok(r.stdout.includes(`would write ${path.join(dir, 'review-pages.mjs')}`), r.stdout);
+    assert.ok(r.stdout.includes(`would write ${path.join(dir, 'rules-check.mjs')}`), r.stdout);
     for (const name of Object.keys(PREFERENCE_SKILLS)) {
       assert.ok(r.stdout.includes(`would write ${path.join(home, '.claude', 'skills', name, 'SKILL.md')}`), `${name}: ${r.stdout}`);
     }
@@ -1333,6 +1364,8 @@ test('a real run writes the hide tray script next to the card template', { skip:
     assert.equal(fs.readFileSync(path.join(dir, 'hide-kit.js'), 'utf8'), fs.readFileSync(KIT, 'utf8'));
     assert.match(fs.readFileSync(path.join(dir, 'decision-cards.html'), 'utf8'), /HIDE-KIT START/);
     assert.equal(fs.readFileSync(path.join(dir, 'comment-cards.html'), 'utf8'), fs.readFileSync(COMMENT_CARDS, 'utf8'));
+    const starts = JSON.parse(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8')).hooks.SessionStart.flatMap((m) => m.hooks.map((h) => h.command));
+    assert.deepEqual(starts, [`node "${path.join(dir, 'review-pages.mjs')}" --count`], 'sessions start with the review-page count');
     assert.match(fs.readFileSync(path.join(home, '.claude', 'skills', 'review-pages', 'SKILL.md'), 'utf8'), new RegExp(`comment-card template at \`${path.join(dir, 'comment-cards.html').replace(/[.\\]/g, '\\$&')}\``));
     assert.match(fs.readFileSync(path.join(home, '.claude', 'skills', 'review-pages', 'SKILL.md'), 'utf8'), new RegExp(`Paste \`${path.join(dir, 'hide-kit.js').replace(/[.\\]/g, '\\$&')}\``));
     assert.equal(fs.readFileSync(path.join(dir, 'review-pages.mjs'), 'utf8'), fs.readFileSync(REVIEW_CHECK, 'utf8'));
@@ -1433,6 +1466,8 @@ test('the answered-pages check marks answered pages from the Lavish state file a
     assert.deepEqual(rows(all.stdout).sort(), ['answered /work/main/f.html', 'answered /work/mate/a.html', 'answered-collected /work/mate/b.html', 'waiting /work/mate/c.html', 'waiting /work/mate/d.html']);
     assert.match(all.stdout, /answered\t\/work\/mate\/a\.html\t[^\n]*page ended by user[^\n]*answer: "Keep"\n/);
     assert.match(all.stdout, /answered-collected\t\/work\/mate\/b\.html\t[^\n]*answer: "Option B"/);
+    // The session-start hook prints the count line only, never the list of pages.
+    assert.equal(run('--count').stdout, 'review-pages: 2 answered and not collected, 1 answered and collected, 2 waiting on the user\n');
 
     // One home, recent pages, every page, and JSON.
     assert.deepEqual(rows(run('--under', '/work/main').stdout), ['answered /work/main/f.html']);
@@ -1526,6 +1561,63 @@ test('a Home Repo folder that is not a git repo is skipped without GitHub writes
     assert.equal(fs.existsSync(repo), false, 'a dry run writes nothing');
   } finally {
     delete process.env.CLAUDE_CONFIG_DIR;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('no tool updates without asking until the person names it: the list is empty by default, and only named tools get the rule', async () => {
+  const q = preferences.questions.find((x) => x.key === 'PREFS_AUTO_UPDATE_TOOLS');
+  assert.equal(q.default, '');
+  assert.doesNotMatch(await render({}), /may update without asking/);
+  const workers = (await renderHomes({ PREFS_AUTO_UPDATE_TOOLS: ' quota-axi , lavish-axi ' }))['running-workers'];
+  assert.match(workers, /These tools may update without asking the user each time: quota-axi, lavish-axi\. Update one only to a named version, keep the old version so the update can be undone/);
+  assert.match(workers, /Every other tool, and every other change to this computer, still waits for the user's word\./);
+});
+
+// The rules check (templates/preferences/bin/rules-check.mjs), which starts each improvement run
+// and every setup update (workflow-playbook rule 9.2).
+const RULES_CHECK = path.join(repoRoot, 'templates/preferences/bin/rules-check.mjs');
+
+test('the rules check lists correction notes no rule file holds, long rule files, and a pinned Kun behind upstream', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rules-check-'));
+  const claude = path.join(home, '.claude');
+  const write = (rel, text, mtime) => {
+    const file = path.join(home, rel);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+    if (mtime) fs.utimesSync(file, mtime, mtime);
+    return file;
+  };
+  const note = (type, words) => `---\nname: n\ndescription: "a note"\nmetadata:\n  type: ${type}\n---\n\nThe user said "${words}".\n`;
+  try {
+    const old = new Date('2026-01-01T00:00:00Z');
+    write('.config/ai-workstation-setup/shipped.json', '{}', new Date('2026-06-01T00:00:00Z'));
+    write('.claude/rules/working-preferences.md', '# Rules\n\n- Always open the page at phone width first.\n');
+    write('.claude/skills/long/SKILL.md', 'x\n'.repeat(501));
+    write('.claude/projects/p/memory/held.md', note('feedback', 'always open the page at phone width'));
+    write('.claude/projects/p/memory/open.md', note('feedback', 'never send a page without a screenshot'));
+    write('.claude/projects/p/memory/project.md', note('project', 'a project fact that is not a rule'));
+    write('.claude/projects/p/memory/before.md', note('feedback', 'an older note from before the update'), old);
+    write('.config/ai-workstation-setup/kun/pin.json', JSON.stringify({ repo: 'kunchenguid/kun', ref: 'a'.repeat(40) }));
+
+    const run = (...args) => spawnSync(process.execPath, [RULES_CHECK, ...args], { encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: claude } });
+    const r = run('--offline');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^1 not held by a rule file yet, each one a card:\n {2}\S*open\.md {2}a note$/m, r.stdout);
+    assert.doesNotMatch(r.stdout, /held\.md|project\.md|before\.md/);
+    assert.match(r.stdout, /3 lines, about \d+ tokens {2}\S*working-preferences\.md\n/);
+    assert.match(r.stdout, /501 lines {2}\S*long[\\/]SKILL\.md {2}\(over 500 lines for a SKILL\.md\)/);
+    assert.match(r.stdout, /pinned Kun: not checked \(offline\) \(https:\/\/github\.com\/kunchenguid\/kun\/compare\/a{40}\.\.\.main\)/);
+    assert.match(run('--since', '2025-12-01', '--offline').stdout, /^2 not held/m, 'an earlier day counts the older note too');
+    assert.equal(run('--since', 'yesterday').status, 2);
+
+    const { kunBehind } = await import(RULES_CHECK);
+    const pin = path.join(home, '.config/ai-workstation-setup/kun/pin.json');
+    const answer = (status, body) => async () => ({ ok: status === 200, status, json: async () => body });
+    assert.equal((await kunBehind(pin, { fetchImpl: answer(200, { ahead_by: 3 }) })).ahead, 3);
+    assert.match((await kunBehind(pin, { fetchImpl: answer(404, {}) })).note, /GitHub answered 404/);
+    assert.equal((await kunBehind(path.join(home, 'none.json'))).note, 'no pinned Kun copy');
+  } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
 });

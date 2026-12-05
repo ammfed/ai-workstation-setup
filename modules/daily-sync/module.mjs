@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { Skip, withoutPath } from '../../lib/context.mjs';
 import { addSessionStartHook } from '../../lib/claude.mjs';
+import { registeredHomes } from '../../lib/firstmate-homes.mjs';
 
 // One scheduled pass a day that keeps what you depend on current: fast-forward clean repos,
 // report watched repos that are behind, run the vault's own ingest on new raw files (and fail
@@ -105,6 +106,13 @@ export function buildConfig(ctx, base) {
   // silent when there are none. It uses the preferences module's answered-pages check when that
   // is installed, else the plain `lavish-axi` list.
   config.reviewPages = { check: path.join(ctx.home, '.config', 'ai-workstation-setup', 'review-pages.mjs'), days: 14, run: 'lavish-axi' };
+  // Lists open backlog items whose hold date has passed (such as the weekly improvement item), in
+  // the Firstmate home and every second-mate home its registry lists. Read-only.
+  const fmHome = ctx.get('FIRSTMATE_HOME') ?? ctx.answers?.get?.('FIRSTMATE_HOME');
+  if (fmHome) {
+    const home = ctx.path(fmHome);
+    config.backlogs = [home, ...registeredHomes(home)].map((h) => path.join(h, 'data', 'backlog.md'));
+  }
   config.versions = [];
   return config;
 }

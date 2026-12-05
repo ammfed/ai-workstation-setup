@@ -29,9 +29,31 @@ export async function writeBundledSkill(ctx, name) {
   return wrote;
 }
 
+// Kun is pinned to a reviewed commit, the way no-mistakes is pinned to its tool's tag. The kun
+// skill itself only downloads Kun's newest instructions from the main branch and tells the agent to
+// follow them, so pinning the skill alone pins nothing: the install also keeps Kun's four root files
+// at the same commit in kunDir, and the Kun rule in working-preferences.md sends sessions there.
+// A newer upstream comes to the owner as a card from the weekly rules check (rules-check.mjs).
+export const KUN_REPO = 'kunchenguid/kun';
+export const KUN_REF = '6c43e629927e2d2387ece67af6b200dc481db600';
+const KUN_DOCS = ['ENTRY.md', 'TOOLS.md', 'OPINIONS.md', 'VOICE.md'];
+export const kunDir = (ctx) => path.join(ctx.home, '.config', 'ai-workstation-setup', 'kun');
+
+async function installKunCopy(ctx) {
+  const dir = kunDir(ctx);
+  if (ctx.dryRun) return ctx.info(`would download Kun's ${KUN_DOCS.join(', ')} at ${KUN_REF.slice(0, 7)} to ${dir}`);
+  for (const file of KUN_DOCS) {
+    const url = `https://raw.githubusercontent.com/${KUN_REPO}/${KUN_REF}/${file}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+    await ctx.writeFile(path.join(dir, file), await res.text(), { onConflict: 'replace' });
+  }
+  await ctx.writeFile(path.join(dir, 'pin.json'), `${JSON.stringify({ repo: KUN_REPO, ref: KUN_REF }, null, 2)}\n`, { onConflict: 'replace' });
+}
+
 // Installed user-wide for Claude Code with the skills CLI (github.com/vercel-labs/skills).
 const SKILLS = [
-  { value: 'kun', repo: 'kunchenguid/kun', label: 'kun - how Kun thinks, builds and solves problems' },
+  { value: 'kun', repo: KUN_REPO, label: 'kun - how Kun thinks, builds and solves problems, pinned to a reviewed version', ref: () => KUN_REF, after: installKunCopy },
   { value: 'vision', repo: 'kunchenguid/vision', label: 'vision - draft and stress-test a VISION.md for a repository, then refine it with you on a review board' },
   { value: 'grilling', repo: 'mattpocock/skills', label: 'grilling - stress-test a plan, decision or idea' },
   { value: 'teach', repo: 'mattpocock/skills', label: 'teach - learn a new skill or concept in your workspace' },
@@ -141,6 +163,13 @@ function missingTool(ctx, s) {
   return `${s.needs.what} is not installed (install it, then rerun with --modules skills)`;
 }
 
+/** Install one skill choice: its own installer, or the skills CLI (pinned when it has a ref), then its extra step. */
+async function installChoice(ctx, s, opts) {
+  if (s.install) await s.install(ctx);
+  else await installSkill(ctx, s.repo, s.value, { ...opts, ref: s.ref?.(ctx) });
+  if (s.after) await s.after(ctx);
+}
+
 /** Run one skill's step and note how it ended, for the recap at the end of the install. */
 async function tallied(ctx, tally, label, fn) {
   const { skips, failures } = ctx.record;
@@ -197,14 +226,14 @@ export default {
       const missing = missingTool(ctx, s);
       await tallied(ctx, tally, s.value, () => {
         if (missing) throw new Skip(missing);
-        return s.install ? s.install(ctx) : installSkill(ctx, s.repo, s.value, { ...opts, ref: s.ref?.(ctx) });
+        return installChoice(ctx, s, opts);
       });
       if (missing) continue;
       for (const h of s.helpers ?? []) await tallied(ctx, tally, `${h} (for ${s.value})`, () => installSkill(ctx, s.repo, h, opts));
       // A skill this one depends on is installed even when it was not picked.
       for (const b of (s.brings ?? []).filter((v) => !chosen.some((c) => c.value === v))) {
         const dep = SKILLS.find((x) => x.value === b);
-        await tallied(ctx, tally, `${b} (for ${s.value})`, () => installSkill(ctx, dep.repo, b, opts));
+        await tallied(ctx, tally, `${b} (for ${s.value})`, () => installChoice(ctx, dep, opts));
       }
     }
     ctx.info('the clickup module installs its own skill');

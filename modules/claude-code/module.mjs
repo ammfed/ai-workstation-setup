@@ -30,6 +30,47 @@ const PLUGINS = [
 
 const keep = { value: 'keep', label: 'keep (Claude Code default, or what you already set)' };
 
+// gitleaks, the commit-time secret scanner (CLAUDE_SECRET_SCAN). Install routes from
+// github.com/gitleaks/gitleaks README "Installing": Homebrew on macOS, and the prebuilt binaries
+// on its releases page, checked against the release's checksums file; winget's Gitleaks.Gitleaks on Windows.
+const GITLEAKS_REPO = 'https://github.com/gitleaks/gitleaks';
+function installGitleaks(ctx) {
+  const arch = { x64: 'x64', arm64: 'arm64' }[ctx.platform.arch];
+  if (!arch) throw new Error(`gitleaks publishes no Linux build for ${ctx.platform.arch}`);
+  ctx.run(
+    [
+      'set -e',
+      `tag=$(curl -fsSLI -o /dev/null -w '%{url_effective}' ${GITLEAKS_REPO}/releases/latest | sed 's#.*/tag/##')`,
+      'ver=${tag#v}',
+      'tmp=$(mktemp -d)',
+      'cd "$tmp"',
+      `asset="gitleaks_\${ver}_linux_${arch}.tar.gz"`,
+      `curl -fsSL -o "$asset" "${GITLEAKS_REPO}/releases/download/$tag/$asset"`,
+      `curl -fsSL -o sums "${GITLEAKS_REPO}/releases/download/$tag/gitleaks_\${ver}_checksums.txt"`,
+      'grep -E " \\*?$asset$" sums > want',
+      'sha256sum -c want',
+      'tar xzf "$asset" gitleaks',
+      'mkdir -p "$HOME/.local/bin"',
+      'install -m 755 gitleaks "$HOME/.local/bin/gitleaks"',
+      'cd / && rm -rf "$tmp"',
+    ].join('; '),
+  );
+}
+export const GITLEAKS = {
+  name: 'gitleaks',
+  install: { macos: { pkg: { brew: 'gitleaks' } }, windows: { pkg: { winget: 'Gitleaks.Gitleaks' } }, linux: installGitleaks, wsl: installGitleaks },
+  pathHints: ['~/.local/bin'],
+  check: { about: 'reports its version', cmd: 'gitleaks version', expect: /\d+\.\d+\.\d+/ },
+};
+
+// Every client-side hook name gets the same script in the global hooks folder, so a repository's
+// own hooks still run once core.hooksPath points there (templates/claude-code/git-hook.sh).
+export const GIT_HOOK_NAMES = [
+  'applypatch-msg', 'pre-applypatch', 'post-applypatch', 'pre-commit', 'pre-merge-commit', 'prepare-commit-msg', 'commit-msg',
+  'post-commit', 'pre-rebase', 'post-checkout', 'post-merge', 'pre-push', 'pre-auto-gc', 'post-rewrite', 'sendemail-validate',
+];
+const gitHooksDir = (ctx) => path.join(ctx.home, '.config', 'ai-workstation-setup', 'git-hooks');
+
 // Allow rules that let an agent merge a pull request without asking first (CLAUDE_ALLOW_PR_MERGE).
 export const PR_MERGE_RULES = ['Bash(gh pr merge:*)', 'Bash(gh-axi pr merge:*)'];
 
@@ -280,6 +321,20 @@ export default {
       default: true,
     },
     {
+      key: 'CLAUDE_GIT_GUARD',
+      type: 'confirm',
+      message:
+        'Block the git commands that destroy work when an agent runs them: force-push, git reset --hard, git clean, and deleting a branch (an ordinary push stays free; a blocked command is one you run yourself)?',
+      default: false,
+    },
+    {
+      key: 'CLAUDE_SECRET_SCAN',
+      type: 'confirm',
+      message:
+        "Scan every commit on this computer for secrets before it is made? Installs gitleaks from its official source and sets git's global hooks folder, which still runs each repository's own hooks",
+      default: false,
+    },
+    {
       key: 'CLAUDE_READER_AGENT',
       type: 'confirm',
       message: 'Add a read-only "reader" subagent on Haiku for reading, lookup and summaries (keeps your own reader if you have one)?',
@@ -486,6 +541,33 @@ export default {
       const script = path.join(claudeDir(ctx), 'hooks', 'helper-model-gate.mjs');
       await ctx.writeFile(script, ctx.template('claude-code/bin/helper-model-gate.mjs'), { onConflict: 'ask' });
       setHook(ctx, 'PreToolUse', 'helper-model-gate.mjs', `node "${script}"`, { matcher: 'Agent|Task' });
+    });
+
+    // A PreToolUse hook on the Bash tool that blocks force-push, hard reset, clean and deleting a
+    // branch; see templates/claude-code/bin/git-guard.mjs. Answering no removes the hook.
+    await ctx.step('git guard hook', async () => {
+      if (!ctx.get('CLAUDE_GIT_GUARD')) return removeHook(ctx, 'PreToolUse', 'git-guard.mjs');
+      const script = path.join(claudeDir(ctx), 'hooks', 'git-guard.mjs');
+      await ctx.writeFile(script, ctx.template('claude-code/bin/git-guard.mjs'), { onConflict: 'ask' });
+      setHook(ctx, 'PreToolUse', 'git-guard.mjs', `node "${script}"`, { matcher: 'Bash' });
+    });
+
+    // gitleaks before every commit, through git's global hooks folder. A hooks folder that is
+    // someone else's is left alone; answering no unsets ours (the files stay, unused).
+    await ctx.step('commit secret scan', async () => {
+      const dir = gitHooksDir(ctx);
+      const current = ctx.capture('git config --global --get core.hooksPath');
+      const ours = current && path.resolve(ctx.path(current)) === path.resolve(dir);
+      if (!ctx.get('CLAUDE_SECRET_SCAN')) {
+        if (ours) ctx.run('git config --global --unset core.hooksPath');
+        return;
+      }
+      if (current && !ours) throw new Skip(`git's global hooks folder is already set to ${current}; add a gitleaks step to its pre-commit hook yourself (gitleaks git --pre-commit --redact --staged)`);
+      await ctx.ensureTool(GITLEAKS);
+      const hook = ctx.template('claude-code/git-hook.sh');
+      for (const name of GIT_HOOK_NAMES) await ctx.writeFile(path.join(dir, name), hook, { onConflict: 'ask', mode: 0o755 });
+      if (!ours) ctx.run(`git config --global core.hooksPath "${dir}"`);
+      ctx.info(`a commit that gitleaks stops: take the secret out, or mark a false positive with a gitleaks:allow comment; turn the scan off by answering no to CLAUDE_SECRET_SCAN`);
     });
 
     // Fetches the template at most once a day and prints one line when this clone is behind;

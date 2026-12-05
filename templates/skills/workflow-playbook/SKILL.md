@@ -66,7 +66,7 @@ Why: one supervisor that checks every phase against the same method catches drif
 | 7. Build | The change is the simplest one that meets the requirements. Features and behaviour the brief did not ask for are cut. Structure work in code the worker owns (merged repeated code, tests, docs its change made wrong) stays, and the pull request lists it |
 | 8. Review | The preview page shows what validation caught and fixed, next to the outcome |
 | 9. Ship and hand over | No extra check: validation is the step Kun names. It runs through no-mistakes when the repository has it. Without it, offer to set it up, or use a fresh adversarial reviewer. The merge waits for the owner's word |
-| 10. Improve | Check Kun's tools list for one that turns repeated corrections into checks, such as backpass. Bring each proposal as a card |
+| 10. Improve | Check Kun's tools list for one that turns repeated corrections into checks. Bring each proposal as a card |
 
 **Skills that own no phase.** This setup installs more skills. Each one helps inside a phase when its moment comes. None of them starts a phase or takes over from its owner.
 
@@ -137,9 +137,12 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
    - **System design first.** The first build item settles the contracts, the data model and the hard-to-reverse decisions. Front end and back end work start only after it.
      It starts with two or three known ways to build this kind of system in one table, always including the plainest one, from official documentation and published architecture write-ups, starting from the owner's own system design reference when they keep one.
      Pick part by part, cheapest to run first, and record each hard-to-reverse pick as a decision record.
+     The design answers the approver's checklist (rule 3.2) line by line.
+     The same item sets up the repository's checks, run on every pull request: tests, a code style check, a type check and a secret scan.
    - **An evaluation item for any AI part.** The AI part gets an eval set in the repo (`evals/`): at least 20 real examples with expected results, checked by code where possible.
      An AI judge is used only after it agrees with the owner's own labels on those examples.
      The set reruns on every prompt or model change and before any pilot, and every failure the owner finds becomes a new example.
+   - **A ready-to-run check.** When real people will use it, an item before the first real users and before the handover checks: sign-in and roles, a restore that was tested, who is alerted when it fails, the incident contact, how to switch the AI part off, and a keyboard pass and one screen reader pass on the key journeys, in every language it ships in.
    - **A handover item.** When real people will run or use it, an item blocked by the last build item hands it over so someone else can run it. It names five things:
      - the named owner on the client side;
      - a one-page how-to for the three most common tasks;
@@ -161,7 +164,7 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
 
 1. **Start the map yourself.**
    - When a new goal takes more than one session, start a map at once. Do not wait for the owner to ask.
-   - The map names the goal, the stages from here to the goal, where the work is now and the next step.
+   - The map names the goal, the stages from here to the goal, where the work is now, the next step, and what would make the project a dead end (the dead-end rule in working-preferences.md, Safety).
    - If the goal is vague, the first stage is to define the requirements.
    - Show the map to the owner, then lead the work one step at a time.
    - Update the map when a stage ends or the plan changes.
@@ -223,13 +226,14 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
    - Organize all work by the requirements.
    - Research shows how others meet each requirement.
    - An idea that serves no requirement goes on a parked list with a reason.
+   - An idea the owner answers Discard goes on the project's rejected list (`.out-of-scope/` in the repo or the project folder, one file per idea, as the triage skill keeps it), with the owner's reason and the date. Before proposing an idea, check that list, and bring a rejected idea back only with what has changed since.
 
    Why: research that goes straight into the product adds features nobody asked for.
 2. **Grill for the requirements when the goal is vague.**
    - When work starts from a vague goal, project or problem, build the requirements first by grilling the stakeholders or clients. Do this before any research or building.
    - Beside the first round, a research worker checks whether it already exists: products and tools that already do it, and people in the organisation who already own or run something like it.
    - The answer goes into the next round as one card: build, reuse or stop.
-   - The first requirements round always carries three fixed cards: where will it run, who must approve it (security, IT, the data owner), and which real data may be used and in what form. Each approval becomes a held item that day.
+   - The first requirements round always carries three fixed cards: where will it run, who must approve it (security, IT, the data owner) and that approver's current checklist, and which real data may be used and in what form. Each approval becomes a held item that day, with its checklist attached.
    - The last requirements round always carries one fixed card: how will the client know it worked. The answer is one measure, its value today, and who reports it.
 
    Why: research and building that start before the requirements are clear serve a guess, not a need, and the cheapest project is the one someone already runs. An approval found only at breakdown holds up a finished build, while one asked for at the first round waits beside the work. Without a measure and its value today, nobody can show the client that the work helped.
@@ -375,7 +379,7 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
    Why: asking for approval on things the owner cannot judge wastes their time, and widening a pass changes things they did not choose.
 3. **A round reaches the owner one question at a time.**
    - What a round asks follows the grilling rule in working-preferences.md (Decisions).
-   - How it reaches the owner is separate: one question or one card at a time, each with a recommendation, worded so that "yes" takes the recommendation. Put what is already settled first.
+   - How it reaches the owner is separate: through the question tool as the question-tool rule in working-preferences.md (Decisions) says, or one card at a time on a page, each with a recommendation, worded so that "yes" takes the recommendation. Put what is already settled first.
    - On a page, the round is one page from the card template, its cards shown one at a time, with one send at the end.
 
    Why: a list of questions makes the owner hunt for the one to answer, and a round that asks what is not yet answerable wastes a turn.
@@ -448,12 +452,14 @@ This section is phase 10. It keeps the way of working, and this playbook, curren
 
 1. **Record each method lesson when it happens.**
    - When the owner corrects the way of working, write the lesson down in one line with what triggered it.
+   - When a worker reports a workaround, a retry or a blocked step, write that lesson down the same way, at once.
    - At each stage end, fold the lessons into this playbook.
    - Show every change to the playbook on a review page before it ships.
 
    Why: a method that is not written down has to be taught again on the next project.
 2. **Improve as a standing item.**
    - The improve item is a dated, repeating item that the owner approves once. It also follows every merge (phase 9).
+   - Each run, and every setup update, starts with the rules check (`rules-check.mjs` beside the card template): it lists the correction notes newer than the last setup update that no rule file holds yet, each of which becomes a card, the size of each rule file, and a pinned skill whose upstream has moved on.
    - Each run looks back over the finished work or the last day: what slowed the work, which of the owner's corrections came more than once, which check failed most, which command failed the same way in more than one session, and which installed tool, plugin or MCP server no session used.
    - Sort each finding: a mechanical slip becomes a script check, and a judgement call becomes a reviewer check or a written rule.
    - When the same correction is recorded a second time, the fix must be a hook, a template or a script. A written rule is allowed only when no mechanism can do it.
@@ -471,6 +477,7 @@ This section is phase 10. It keeps the way of working, and this playbook, curren
 4. **Change the rule in its one home.**
    - Each rule lives in one file. Every other file holds a one-line pointer to it, by skill and rule number or section.
    - When a rule changes, change it in its one home.
+   - A change that adds rule text names the text it replaces, removes or moves to a companion file, so the files every session loads do not grow.
 
    Why: a copy left behind keeps giving the old rule, and the agents that read it go on working the old way.
 5. **What users and real use teach reopens the work.**

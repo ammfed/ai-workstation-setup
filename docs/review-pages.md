@@ -12,7 +12,7 @@ follows with them.
 The review-page rules live in the `review-pages` skill that the module writes to
 `~/.claude/skills/review-pages/SKILL.md`, so they load when a page or prototype is in play
 rather than in every session. The core rules file keeps only the decision rules: how questions
-reach you, and that a yes-or-no question stays in chat.
+reach you, yes-or-no questions included.
 [Working preferences](working-preferences.md#where-the-rules-live) lists every rule and where
 it lives.
 
@@ -59,7 +59,8 @@ it lives.
    that agent. `lavish-axi` on its own is not enough: its list leaves out ended pages, so an
    answer sent with Send & End does not show, and a page whose answer was collected looks the
    same as a page nobody touched. An agent polls only the pages it made, because a poll takes
-   the answer away from the agent that made the page.
+   the answer away from the agent that made the page. Each Claude Code session starts with the
+   check's one count line (`--count`), not with lavish-axi's list of every open page.
 6. **Record and link.** Each answer is recorded where your decisions live (see
    `PREFS_DECISIONS_LOG`), and the finished result is linked.
 7. **Respect an ended page.** If you end the session from the browser, the agent does not
