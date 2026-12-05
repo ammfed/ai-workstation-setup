@@ -44,7 +44,8 @@ at each step and which phases each kind of work needs. The skill for each step:
 
 wayfinder, to-spec and to-tickets start only when you type `/wayfinder`, `/to-spec` or
 `/to-tickets`. Until then the agent opens the skill's file and follows it as the procedure,
-and the fleet's work queue is the tracker.
+and the tracker is your GitHub Issues when Tracking work is on (`PREFS_ISSUES`), otherwise the
+fleet's work queue.
 
 ## Short paths
 
@@ -71,7 +72,6 @@ Pack skills this setup leaves out, and what would bring each one back:
 | --- | --- |
 | code-review | A repository has no validation pipeline (no-mistakes reviews every change) |
 | implement, implement-spec | A spec is built outside a fleet tool that starts workers |
-| triage | Other people start filing issues |
 | ask-matt | Never: the playbook and kun say which skill to use |
 | improve-codebase-architecture | A refactor starts that needs a survey of the code |
 | wizard | A setup step needs you to enter credentials by hand more than once |
@@ -80,8 +80,9 @@ Pack skills this setup leaves out, and what would bring each one back:
 
 The pack's setup skill (`setup-matt-pocock-skills`) writes an issue tracker file and a
 domain file into a repository. Run it only in a repository that has a tracker in use,
-agents working in it, and code the engineering skills apply to. With a fleet tool, its work
-queue is the tracker, so skip the setup skill and any step in another skill that points to it.
+agents working in it, and code the engineering skills apply to. With a fleet tool and Tracking
+work off, its work queue is the tracker, so skip the setup skill and any step in another skill
+that points to it.
 
 ## Stow, retro and backpass
 

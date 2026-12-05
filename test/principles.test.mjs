@@ -154,7 +154,7 @@ test('the shipped card templates and ledger board pass the checker with --phone'
 
 test('the playbook and the route name each owner-only skill only with the note that the owner starts it', () => {
   // These skills set disable-model-invocation upstream, so no agent can start them.
-  const ownerOnly = ['wayfinder', 'to-spec', 'to-tickets', 'to-questionnaire', 'teach'];
+  const ownerOnly = ['wayfinder', 'to-spec', 'to-tickets', 'to-questionnaire', 'teach', 'triage', 'setup-matt-pocock-skills', 'retro'];
   const files = [
     { file: path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', 'SKILL.md'), note: 'owner starts it', rule: /start only when the owner types/, skills: ownerOnly },
     { file: path.join(repoRoot, 'docs', 'route.md'), note: 'you start it', rule: /start only when you type/, skills: ['wayfinder', 'to-spec', 'to-tickets'] },

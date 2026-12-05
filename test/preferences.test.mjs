@@ -604,6 +604,12 @@ test('the route names each skill only the user can start only with the note that
   }
 });
 
+test('with Tracking work on, the route names the issues as the tracker instead of the work queue', async () => {
+  const building = sectionOf((await renderHomes({ PREFS_ROUTE: 'yes', PREFS_ISSUES: 'yes' }))['running-workers'], 'Building something new');
+  assert.ok(building.includes('follow it as the procedure, with the issues (Tracking work) as the tracker.'));
+  assert.ok(!building.includes('work queue'));
+});
+
 test('preparing the next stage while a review page waits is the user\'s choice, off by default', async () => {
   const line = 'While waiting, prepare the next stage, but do not start it before approval.';
   const off = sectionOf((await renderHomes())['review-pages'], 'Opening and sending');
