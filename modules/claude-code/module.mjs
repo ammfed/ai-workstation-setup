@@ -32,7 +32,8 @@ const keep = { value: 'keep', label: 'keep (Claude Code default, or what you alr
 
 // gitleaks, the commit-time secret scanner (CLAUDE_SECRET_SCAN). Install routes from
 // github.com/gitleaks/gitleaks README "Installing": Homebrew on macOS, and the prebuilt binaries
-// on its releases page, checked against the release's checksums file; winget's Gitleaks.Gitleaks on Windows.
+// on its releases page, checked against the release's checksums file; on Windows the package of whichever manager is there (winget
+// Gitleaks.Gitleaks, scoop's main bucket or Chocolatey's gitleaks), as for git and gh in core.
 const GITLEAKS_REPO = 'https://github.com/gitleaks/gitleaks';
 function installGitleaks(ctx) {
   const arch = { x64: 'x64', arm64: 'arm64' }[ctx.platform.arch];
@@ -58,7 +59,7 @@ function installGitleaks(ctx) {
 }
 export const GITLEAKS = {
   name: 'gitleaks',
-  install: { macos: { pkg: { brew: 'gitleaks' } }, windows: { pkg: { winget: 'Gitleaks.Gitleaks' } }, linux: installGitleaks, wsl: installGitleaks },
+  install: { macos: { pkg: { brew: 'gitleaks' } }, windows: { pkg: { winget: 'Gitleaks.Gitleaks', scoop: 'gitleaks', choco: 'gitleaks' } }, linux: installGitleaks, wsl: installGitleaks },
   pathHints: ['~/.local/bin'],
   check: { about: 'reports its version', cmd: 'gitleaks version', expect: /\d+\.\d+\.\d+/ },
 };

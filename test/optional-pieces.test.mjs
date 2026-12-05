@@ -1704,12 +1704,13 @@ test('the git guard and the secret scan are off unless the person says yes, and 
   const on = run('CLAUDE_GIT_GUARD=yes\nCLAUDE_SECRET_SCAN=yes\n');
   assert.match(on.out, /PreToolUse hook git-guard\.mjs/, on.out);
   assert.ok(on.out.includes(`would write ${path.join(on.home, '.claude', 'hooks', 'git-guard.mjs')}`), on.out);
-  for (const name of ['pre-commit', 'pre-push', 'commit-msg']) assert.ok(on.out.includes(`would write ${path.join(on.home, '.config', 'ai-workstation-setup', 'git-hooks', name)}`), name);
+  for (const name of ['pre-commit', 'pre-push', 'commit-msg']) assert.ok(on.out.includes(`would write ${path.join(on.home, '.config', 'ai-workstation-setup', 'git-hooks', name)}`), `${name}: ${on.out}`);
   assert.match(on.out, /git config --global core\.hooksPath/);
   assert.match(fs.readFileSync(path.join(repoRoot, 'answers.example.env'), 'utf8'), /^CLAUDE_GIT_GUARD=no$[\s\S]*^CLAUDE_SECRET_SCAN=no$/m);
   assert.equal(GITLEAKS.check.cmd, 'gitleaks version');
   assert.ok(GITLEAKS.check.expect.test('8.30.1'));
-  assert.deepEqual(GITLEAKS.install.windows, { pkg: { winget: 'Gitleaks.Gitleaks' } });
+  // Every Windows package manager the installer detects has a package, so the step never skips on one.
+  assert.deepEqual(GITLEAKS.install.windows, { pkg: { winget: 'Gitleaks.Gitleaks', scoop: 'gitleaks', choco: 'gitleaks' } });
   assert.deepEqual(GITLEAKS.install.macos, { pkg: { brew: 'gitleaks' } });
 });
 
