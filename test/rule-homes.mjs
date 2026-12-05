@@ -8,7 +8,7 @@
 // The workflow playbook files that hold rules of their own. With the preference homes above, each
 // rule sentence lives in exactly one of them; every other file holds a one-line pointer to it
 // (workflow-playbook rule 9.4). test/preferences.test.mjs fails on a sentence written in two homes.
-export const PLAYBOOK_HOMES = ['SKILL.md', 'building.md', 'checkpoints.md'];
+export const PLAYBOOK_HOMES = ['SKILL.md', 'building.md', 'checkpoints.md', 'stakeholder-docs.md'];
 
 // Every preference answered so that the most rules are written: each yes-or-no question yes
 // (the taste preset aside), the Simplified Technical English style, and a helper CLI.

@@ -10,7 +10,7 @@ const playbook = path.join(repoRoot, 'templates', 'skills', 'workflow-playbook')
 test('the installer copies each playbook companion file, and the playbook points to it', () => {
   const module = fs.readFileSync(path.join(repoRoot, 'modules', 'skills', 'module.mjs'), 'utf8');
   const skill = fs.readFileSync(path.join(playbook, 'SKILL.md'), 'utf8');
-  for (const file of ['checkpoints.md', 'video.md', 'slides.md', 'building.md', 'film.md', 'motion-look.md']) {
+  for (const file of ['checkpoints.md', 'video.md', 'slides.md', 'building.md', 'film.md', 'motion-look.md', 'stakeholder-docs.md']) {
     assert.ok(fs.existsSync(path.join(playbook, file)), `${file} is in the template`);
     assert.ok(module.includes(`['skills/workflow-playbook/${file}', '${file}']`), `the installer copies ${file}`);
     assert.ok(skill.includes(`\`${file}\``), `the playbook points to ${file}`);
@@ -61,4 +61,17 @@ test('the motion-led look is reached from the slides look stage and runs the loo
   assert.match(look, /This file extends stage 4 \(Look round\) of `slides\.md`\./);
   assert.match(look, /Content and slide order wait until the look is approved\./);
   assert.match(look, /\| Trap \| What it cost \| The rule that prevents it \|/);
+});
+
+test('each phase gets a drafted stakeholder document that the agent never sends and never hosts', () => {
+  const skill = fs.readFileSync(path.join(playbook, 'SKILL.md'), 'utf8');
+  const docs = fs.readFileSync(path.join(playbook, 'stakeholder-docs.md'), 'utf8');
+  assert.match(skill, /9\. \*\*Draft each phase's stakeholder document, and never send it\.\*\*/);
+  assert.match(skill, /The agent never sends it\./);
+  assert.match(skill, /A stakeholder document \(rule 4\.9\) is a dated record/);
+  for (const doc of ['Project brief', 'Try-out note', 'Scope note', 'System and security page', 'Progress note', 'Results note']) {
+    assert.match(docs, new RegExp(`\\| ${doc} \\|`), `${doc} is in the set`);
+    assert.match(docs, new RegExp(`^### ${doc}$`, 'm'), `${doc} has a template`);
+  }
+  assert.match(docs, /No hosted page\./);
 });
