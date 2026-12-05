@@ -15,6 +15,7 @@ const BUNDLED_EXTRAS = {
     ['skills/workflow-playbook/motion-look.md', 'motion-look.md'],
     ['skills/workflow-playbook/building.md', 'building.md'],
     ['skills/workflow-playbook/film.md', 'film.md'],
+    ['skills/workflow-playbook/stakeholder-docs.md', 'stakeholder-docs.md'],
   ],
 };
 

@@ -131,6 +131,7 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
    - Include a journey showcase: the hours spent, the rounds, and old screens beside the new ones.
    - Track time from the session logs. Count active time by adding the gaps between events that are under 5 minutes apart. Count calendar time from the first event to the last.
    - State which measure you use.
+   - A stakeholder document (rule 4.9) is a dated record of an approved stage, not a deck, demo or report in the sense of this rule.
 
    Why: work built early may show a stage that has since changed. The showcase shows the effort behind the result. Calendar time includes nights and waiting periods, so it makes the work look longer than it was.
 6. **Some items are always on the list.** Breakdown (phase 6) adds these items whenever they apply, before any other build item:
@@ -138,6 +139,7 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
      It starts with two or three known ways to build this kind of system in one table, always including the plainest one, from official documentation and published architecture write-ups, starting from the owner's own system design reference when they keep one.
      Pick part by part, cheapest to run first, and record each hard-to-reverse pick as a decision record.
      The design answers the approver's checklist (rule 3.2) line by line.
+     The item also drafts the system and security page for IT and the security approver (rule 4.9).
      The same item sets up the repository's checks, run on every pull request: tests, a code style check, a type check and a secret scan.
    - **An evaluation item for any AI part.** The AI part gets an eval set in the repo (`evals/`): at least 20 real examples with expected results, checked by code where possible.
      An AI judge is used only after it agrees with the owner's own labels on those examples.
@@ -361,6 +363,12 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
    - Follow the review-pages skill's rule on an open page (Opening and sending).
 
    Why: the page reloads when its file changes, and the reload can wipe what the owner is typing.
+9. **Draft each phase's stakeholder document, and never send it.**
+   - When a phase closes, or at the moment `stakeholder-docs.md` in this skill's folder names, the agent drafts that phase's one-page document from what the owner approved in it, in the format that file gives, and saves it in the project folder.
+   - The phase's outcomes page gets one line: the document, its reader, and why now.
+   - The owner decides whether to send it. The agent never sends it.
+
+   Why: without a rule, the people outside the work hear about it only at the try-out and the handover, and a draft made when the phase closes gives the owner a record to send instead of a blank page.
 
 ## 5. Asking and acting
 
