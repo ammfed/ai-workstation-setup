@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Skip } from '../../lib/context.mjs';
-import { claudeDir } from '../../lib/claude.mjs';
+import { claudeDir, setHook } from '../../lib/claude.mjs';
 import { PRIVATE_HEADINGS, PRIVATE_RULES_DEFAULT, parsePrivateRules } from './private-rules.mjs';
 import { pickHomes, registeredHomes } from '../../lib/firstmate-homes.mjs';
 import { setupHomeRepo } from './home-repo.mjs';
+import { kunDir } from '../skills/module.mjs';
 import { briefCopies, mergeBriefBlock, renderBriefInclude, renderCaptain, renderCaptainShared, renderPreferenceSkills, renderPreferences } from './render.mjs';
 
 // Writes how you want your agents to work (status format, tone, decisions, review
@@ -73,6 +74,13 @@ function vaultSetup(ctx) {
   return { path: dir, scripts, search: tools.includes('search') };
 }
 
+// Kun's pinned copy, which the skills module keeps when kun is chosen now (or the playbook brings it), or is already there.
+function kunPath(ctx) {
+  const dir = kunDir(ctx);
+  const chosen = (ctx.values.SKILLS || []).some((s) => s === 'kun' || s === 'workflow-playbook');
+  return chosen || fs.existsSync(path.join(dir, 'ENTRY.md')) ? dir : null;
+}
+
 function cardsPath(ctx) {
   return path.join(ctx.home, '.config', 'ai-workstation-setup', 'decision-cards.html');
 }
@@ -91,6 +99,12 @@ function hideKitPath(ctx) {
 // says which review pages the user answered, without collecting any answer.
 function reviewCheckPath(ctx) {
   return path.join(ctx.home, '.config', 'ai-workstation-setup', 'review-pages.mjs');
+}
+
+// The rules check (workflow-playbook rule 9.2), next to the card template: correction notes no
+// rule file holds yet, the size of each rule file, and whether the pinned Kun copy is behind.
+function rulesCheckPath(ctx) {
+  return path.join(ctx.home, '.config', 'ai-workstation-setup', 'rules-check.mjs');
 }
 
 // The Firstmate home: this run's answer when the firstmate module runs too, else the saved one,
@@ -206,13 +220,12 @@ export default {
       message: 'Decisions: how they are put to you',
       default: 'both',
       choices: [
-        { value: 'both', label: "both - quick questions through the agent's question tool with a preview on every option; larger or visual decisions on a Lavish decision-card page" },
+        { value: 'both', label: "both - quick questions, yes-or-no too, through the agent's question tool with a preview on every option, grouped in one call; larger or visual decisions on a Lavish decision-card page" },
         { value: 'cards', label: 'cards - one at a time on a Lavish decision-card page, with a preview for every option (needs lavish-axi)' },
-        { value: 'tool', label: "tool - the agent's question tool, one at a time, a preview on every option" },
+        { value: 'tool', label: "tool - the agent's question tool, a preview on every option, the open questions grouped in one call" },
         { value: 'chat', label: 'chat - in plain chat, one at a time, recommendation first' },
       ],
     },
-    yes('PREFS_YES_NO_IN_CHAT', 'Decisions: ask simple yes-or-no questions in plain chat?', { when: (ctx) => ctx.get('PREFS_DECISIONS') !== 'chat' }),
     yes('PREFS_PREVIEW_BEFORE_BUILD', 'Decisions: show look-and-feel changes on a review page before they are built?'),
     yes('PREFS_CHECK_ANSWERS_FIRST', 'Decisions: check whether you already answered before calling a question open?'),
     yes('PREFS_ASK_BEFORE_CLOSING', 'Decisions: ask before closing finished agents, sessions and review pages?'),
@@ -367,9 +380,16 @@ export default {
       message: 'Safety: a word that pauses every running agent until you say resume (empty for none)',
       default: 'pause',
     },
-    yes('PREFS_STOP_DIGGING', 'Safety: confirm a problem is real before hunting its cause, stop after a couple of checks that find nothing, and stop repeating a command that fails the same way twice?'),
+    yes('PREFS_STOP_DIGGING', 'Safety: confirm a problem is real before hunting its cause, stop after a couple of checks that find nothing, name what would make an approach a dead end before starting it, and stop repeating a command or approach that fails the same way twice?'),
     yes('PREFS_BLOCKED_COMMANDS', 'Safety: when a permission check blocks an install, schedule, service or push, never work around it; give you the exact command to run?'),
     yes('PREFS_PRIVATE_STAYS_LOCAL', 'Safety: private chats and anything captured from your own sessions never go to an outside model?'),
+    {
+      key: 'PREFS_AUTO_UPDATE_TOOLS',
+      type: 'text',
+      message:
+        'Safety: agent tools your agents may update without asking you each time, comma-separated, such as quota-axi (each update is to a named version, checked, and can be undone; empty: every update waits for your word)',
+      default: '',
+    },
     yes('PREFS_PUBLIC_REPOS', 'Safety: in public repositories, a no-reply commit identity, no email trailers, pull request text naming nothing private, and a privacy scan before each push?'),
 
     // Tracking work in GitHub Issues with a private Home Repo (optional, off by default)
@@ -419,13 +439,21 @@ export default {
       await ctx.step('hide tray script', () => ctx.writeFile(hideKitPath(ctx), ctx.template('preferences/hide-kit.js'), { onConflict: 'ask' }));
       await ctx.step('comment-card template', () => ctx.writeFile(commentCardsPath(ctx), ctx.template('preferences/comment-cards.html'), { onConflict: 'ask' }));
       await ctx.step('answered-pages check', () => ctx.writeFile(reviewCheckPath(ctx), ctx.template('preferences/bin/review-pages.mjs'), { onConflict: 'ask' }));
+      // Each Claude Code session starts with a count of the review pages, not the list of every page.
+      if (targets.includes('claude')) {
+        await ctx.step('review-pages count at session start', () => setHook(ctx, 'SessionStart', 'review-pages.mjs', `node "${reviewCheckPath(ctx)}" --count`));
+      }
+    }
+
+    if (targets.includes('claude')) {
+      await ctx.step('rules check', () => ctx.writeFile(rulesCheckPath(ctx), ctx.template('preferences/bin/rules-check.mjs'), { onConflict: 'ask' }));
     }
 
     const log = ctx.get('PREFS_DECISIONS_LOG');
     const privateRules = readPrivateRules(ctx);
     const tastePreset = readTastePreset(ctx);
     const get = (key) => ctx.get(key);
-    const opts = { cardsPath: cards, hideKitPath: cards && hideKitPath(ctx), commentCardsPath: cards && commentCardsPath(ctx), reviewCheckPath: cards && reviewCheckPath(ctx), decisionsPath: log ? ctx.path(log) : null, privateRules, tastePreset };
+    const opts = { cardsPath: cards, hideKitPath: cards && hideKitPath(ctx), commentCardsPath: cards && commentCardsPath(ctx), reviewCheckPath: cards && reviewCheckPath(ctx), decisionsPath: log ? ctx.path(log) : null, privateRules, tastePreset, kunPath: kunPath(ctx) };
     for (const name of targets) {
       const target = TARGETS[name];
       await ctx.step(name, () => {
@@ -444,7 +472,7 @@ export default {
       const home = firstmateHome(ctx);
       // config/brief-include.md (Firstmate's docs/configuration.md "Home brief include") is appended
       // to every worker brief: house style, vault-first line, helper model, build rules, principle checker, taste preset, private lines.
-      const brief = renderBriefInclude((key) => ctx.get(key), { checkerPath: checkerPath(ctx), privateRules, tastePreset, vault: vaultSetup(ctx) });
+      const brief = renderBriefInclude((key) => ctx.get(key), { checkerPath: checkerPath(ctx), privateRules, tastePreset, vault: vaultSetup(ctx), kunPath: opts.kunPath });
       if (brief) await ctx.step('firstmate worker briefs', () => ctx.writeFile(path.join(home, 'config', 'brief-include.md'), brief, { onConflict: 'ask' }));
       // Each second-mate home reads only its own include, so the same lines go there as a marked
       // block around which the home's own lines stay. Homes come from the main home's registry.

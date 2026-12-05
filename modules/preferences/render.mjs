@@ -21,10 +21,19 @@ const STE_RULES = [
 // Rules written both for sessions and for Firstmate's workers, so the two never drift apart.
 const TEST_FIRST_RULE =
   'Build product code test-first at the seams the spec names (tdd, codebase-design skills when installed). Prototypes, docs and config are not test-first.';
-const KUN_RULE =
-  'At the start of real work (a feature, a bug, a refactor, a plan, research or an explainer), run /kun once (the kun skill, when installed) and follow the route its ENTRY.md gives for that kind of work. At that start read ENTRY.md only; open its other files only when a check names them. ' +
-  'Later checks in the same session reuse that load; run it again only in a new session or after compaction. ' +
-  'Skip it for small clear tasks (a typo, a version bump, a config tweak), status replies and helper subagents.';
+// With the pinned copy the skills module keeps (kunPath), sessions read Kun from it instead of
+// running the kun skill, which fetches Kun's newest text from upstream unreviewed.
+function kunRule(kunPath) {
+  const start = 'At the start of real work (a feature, a bug, a refactor, a plan, research or an explainer), ';
+  const skip = 'Skip it for small clear tasks (a typo, a version bump, a config tweak), status replies and helper subagents.';
+  if (kunPath) {
+    return `${start}read Kun's ENTRY.md in \`${kunPath}\` once and follow the route it gives for that kind of work. That copy is pinned to a reviewed version, so do not run the kun skill's pull script. Open Kun's other files there only when a check names them, and read again only in a new session or after compaction. ${skip}`;
+  }
+  return (
+    `${start}run /kun once (the kun skill, when installed) and follow the route its ENTRY.md gives for that kind of work. At that start read ENTRY.md only; open its other files only when a check names them. ` +
+    `Later checks in the same session reuse that load; run it again only in a new session or after compaction. ${skip}`
+  );
+}
 // Written to worker briefs only when a vault is configured; sessions get the same lines from the
 // second-brain rules file. It names the search tool that rules file names, bin/search, only when
 // second-brain installed it.
@@ -107,7 +116,7 @@ function tasteSection(tastePreset, also) {
 // build rules, the principle checker and fresh reviewer before done, the taste preset's Everywhere lines when it is on,
 // and the private Everywhere and Workers lines.
 // Empty when none of them applies. `checkerPath` is the installed principle checker, or null.
-export function renderBriefInclude(get, { checkerPath, privateRules, tastePreset, vault } = {}) {
+export function renderBriefInclude(get, { checkerPath, privateRules, tastePreset, vault, kunPath } = {}) {
   const parts = [];
   if (get('PREFS_WRITING_STYLE') === 'ste') {
     parts.push(
@@ -144,7 +153,7 @@ export function renderBriefInclude(get, { checkerPath, privateRules, tastePreset
   );
   parts.push(bullets('Past decisions', [vaultRule(vault)]));
   parts.push(bullets('Helper models', [namedHelperRule(get), delegateRule(get), imageModelRule(get)]));
-  parts.push(bullets('Building', [get('PREFS_KUN') && KUN_RULE, get('PREFS_TEST_FIRST') && TEST_FIRST_RULE, get('PREFS_GLOSSARY_ADR') && GLOSSARY_RULE]));
+  parts.push(bullets('Building', [get('PREFS_KUN') && kunRule(kunPath), get('PREFS_TEST_FIRST') && TEST_FIRST_RULE, get('PREFS_GLOSSARY_ADR') && GLOSSARY_RULE]));
   const checker = checkerPath && (/\s/.test(checkerPath) ? JSON.stringify(checkerPath) : checkerPath);
   // Workers run the checks their brief names, so the playbook's fresh reviewer (rule 4.7) is named here too.
   const checks = get('PREFS_PRINCIPLE_CHECKS') && checker;
@@ -278,7 +287,7 @@ const STATUS_CHART = [
 
 // Every rule, placed in its home: 'core' or one of PREFERENCE_SKILLS. Each home keeps its
 // sections in the order they are added; empty sections and empty homes are left out.
-function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheckPath, decisionsPath } = {}) {
+function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheckPath, decisionsPath, kunPath } = {}) {
   const homes = {};
   const add = (home, title, lines) => {
     const kept = lines.filter(Boolean);
@@ -328,10 +337,10 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     decisions === 'cards' &&
       'Put decisions on a Lavish decision-card page (lavish-axi): one decision at a time with "1 of N" and a progress fill, a visual preview for every option, a short "why" kept closed, and every answer sent together after a one-screen recap.',
     decisions === 'both' &&
-      'Ask quick questions with the question tool, one at a time, with a preview on every option and a recommendation. Put larger or visual decisions on a Lavish decision-card page.',
-    decisions === 'tool' && 'Ask decisions with the question tool, one question at a time, with a preview on every option.',
+      'Ask quick questions, yes-or-no ones too, with the question tool: a preview on every option, a recommendation, and the open questions in one call (up to four). Put a larger or visual decision, or more questions, on a Lavish decision-card page.',
+    decisions === 'tool' &&
+      'Ask decisions, yes-or-no ones too, with the question tool: a preview on every option, and the open questions in one call (up to four).',
     decisions === 'chat' && 'Ask decisions in chat, one at a time, with a short named list of options and the recommendation first.',
-    decisions !== 'chat' && get('PREFS_YES_NO_IN_CHAT') && 'Ask a simple yes-or-no question in plain chat, not on a review page.',
     !cards && get('PREFS_CHECK_ANSWERS_FIRST') &&
       'Before describing a question as still open, check whether the user already answered it. Never assume it is unanswered.',
     get('PREFS_ASK_BEFORE_CLOSING') &&
@@ -340,8 +349,6 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
       "For ordinary judgment calls within a direction the user already set (a library, a helper tool, an implementation detail), decide and report the outcome instead of asking first. When unsure whether a call is the user's, act and flag it.",
     act &&
       'Always ask first for a decision only the user can make, a credential or access only they hold, or anything destructive, irreversible or security-sensitive.',
-    act &&
-      'For a process or tooling question the user cannot answer, read the primary source (the official docs or the upstream repository), decide, and say in one line what was chosen and why. Product and stakeholder decisions stay with the user.',
     act && get('PREFS_OWNERSHIP') && `In work you were given, these steps need no go-ahead: ${NO_GO_AHEAD}.`,
     get('PREFS_AUTONOMY') === 'ask' && 'Ask before acting on judgment calls, including small implementation choices.',
     decisionsPath &&
@@ -354,8 +361,6 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
       'Keep it balanced. When the intent and the request are clear enough, go ahead without asking. Ask only where a real gap would change the result, and never ask just to ask.',
     grill === 'gaps' &&
       'Question the user hard about a plan only when it has a real gap: an underspecified instruction, an untested premise, or something irreversible whose reasoning was never tested. Never as the default way to ask.',
-    (grill === 'every' || grill === 'gaps') && (decisions === 'tool' || decisions === 'both') &&
-      'When grilling, ask through the question tool, one question at a time.',
   ]);
 
   add('core', 'Focus and priorities', [
@@ -386,7 +391,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     get('PREFS_STOP_DIGGING') &&
       'A request to investigate is not proof that something is broken. Confirm the problem from real evidence first, or ask what the user saw. If about two checks turn up nothing, stop and report what is known.',
     get('PREFS_STOP_DIGGING') &&
-      'When the same command or check fails the same way twice, stop repeating it unchanged, because a third identical run only spends tokens. Try one different approach (wait and retry a busy tool, fix the request, or use another tool or source). If that also fails, report the failure with its error and carry on with the work that does not depend on it.',
+      'Before you start an approach, write down what makes it a dead end. When a command, check or approach fails the same way twice, stop repeating it: a third identical run only spends tokens. Decide whether the execution or the approach broke, then try one other way: fix the request, wait for a busy tool, use another source, or change the approach as a whole, not its wording. If that fails too, report it with its error and carry on with the work that does not depend on it.',
     get('PREFS_BLOCKED_COMMANDS') &&
       'When a permission check blocks an install, a schedule, a service change, a push or a pull request, do not look for a way around it. Record the exact one-line command for the user to run, say what it is for, and carry on with the rest.',
     get('PREFS_PRIVATE_STAYS_LOCAL') &&
@@ -411,7 +416,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
       'While the user is away, agents take only issues the user labelled ready-for-agent or approved through to-tickets. Pull requests wait for the user (paperwork under rule 2.8 aside).',
   ]);
 
-  add('core', 'Before you start', [get('PREFS_KUN') && KUN_RULE, get('PREFS_GLOSSARY_ADR') && GLOSSARY_RULE]);
+  add('core', 'Before you start', [get('PREFS_KUN') && kunRule(kunPath), get('PREFS_GLOSSARY_ADR') && GLOSSARY_RULE]);
 
   // writing-for-others
   add('writing-for-others', 'Writing as the user', [
@@ -632,6 +637,12 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     get('PREFS_MODEL_GUIDE') &&
       'Ask for a final report that a reader who saw none of the work can follow: key points first, plain full sentences. Prefer "mostly short sentences" to hard word limits, which make the prose choppy.',
   ]);
+  const autoUpdate = String(get('PREFS_AUTO_UPDATE_TOOLS') ?? '').split(',').map((t) => t.trim()).filter(Boolean);
+  add('running-workers', 'Tool updates', [
+    autoUpdate.length &&
+      `These tools may update without asking the user each time: ${autoUpdate.join(', ')}. Update one only to a named version, keep the old version so the update can be undone, and run the tool's own check after it. Then tell the user in one line what changed and how to undo it.`,
+    autoUpdate.length && 'Every other tool, and every other change to this computer, still waits for the user\'s word.',
+  ]);
   add('running-workers', 'Repositories and deadlines', [
     get('PREFS_PUBLIC_REPOS') && 'In a public repository, commit with a no-reply identity and add no trailer that carries an email address.',
     get('PREFS_PUBLIC_REPOS') && 'Pull request text in a public repository is a short plain summary that names no private people, clients, projects or internal tooling.',
@@ -686,6 +697,8 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     get('PREFS_OWNERSHIP') && 'A helper that only reads or drafts changes no code, so its brief carries no ownership sentence. Check what it returns before you use it.',
   ]);
   add('models-and-research', 'Research', [
+    act &&
+      'For a process or tooling question the user cannot answer, read the primary source (the official docs or the upstream repository), decide, and say in one line what was chosen and why. Product and stakeholder decisions stay with the user.',
     browser &&
       "Do web research in a separate, visible browser that belongs to the agent (for example `research-browser axi <command>`), never in the user's own browser profile or an extension running in it.",
     browser && 'Give each research task its own tab, and fill specific page elements instead of typing with global keyboard input.',

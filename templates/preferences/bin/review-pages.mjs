@@ -11,11 +11,12 @@
 // answer, the page goes back to "open" with 0 pending answers, the same as a page nobody touched.
 // This script reads the page's chat as well, so both show as answered.
 //
-// Usage: node review-pages.mjs [--under <dir>] [--days <n>] [--all] [--json]
+// Usage: node review-pages.mjs [--under <dir>] [--days <n>] [--all] [--json | --count]
 //   --under <dir>  only pages whose file is inside <dir> (for example one Firstmate home)
 //   --days <n>     only pages changed in the last <n> days
 //   --all          also pages that ended and hold nothing new (normally left out)
 //   --json         one JSON array instead of text lines
+//   --count        the summary line only (the session-start hook: a count, not every page)
 // Exit status: 0 ok (also when there are no pages), 1 the state file cannot be read, 2 usage.
 //
 // Installed by ai-workstation-setup (preferences module). Node built-ins only.
@@ -25,7 +26,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const USAGE = 'usage: review-pages.mjs [--under <dir>] [--days <n>] [--all] [--json]';
+const USAGE = 'usage: review-pages.mjs [--under <dir>] [--days <n>] [--all] [--json | --count]';
 
 // What each state means, in the words the agent repeats to the user.
 export const MEANING = {
@@ -99,11 +100,12 @@ function format(p) {
 }
 
 function main(argv) {
-  const opts = { under: null, days: null, all: false, json: false };
+  const opts = { under: null, days: null, all: false, json: false, count: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--all') opts.all = true;
     else if (a === '--json') opts.json = true;
+    else if (a === '--count') opts.count = true;
     else if (a === '--under' && argv[i + 1]) opts.under = path.resolve(argv[++i].replace(/^~(?=$|\/)/, os.homedir()));
     else if (a === '--days' && /^\d+$/.test(argv[i + 1] ?? '')) opts.days = Number(argv[++i]);
     else if (a === '-h' || a === '--help') return console.log(USAGE), 0;
@@ -121,6 +123,7 @@ function main(argv) {
   if (!pages.length) return console.log('review-pages: no review pages to report'), 0;
   const count = (s) => pages.filter((p) => p.state === s).length;
   console.log(`review-pages: ${count('answered')} answered and not collected, ${count('answered-collected')} answered and collected, ${count('waiting')} waiting on the user`);
+  if (opts.count) return 0;
   for (const p of pages) console.log(format(p));
   return 0;
 }

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Skip, which, withoutPath } from '../../lib/context.mjs';
-import { addSessionStartHook, claudeDir } from '../../lib/claude.mjs';
+import { addSessionStartHook, claudeDir, removeSessionStartHook } from '../../lib/claude.mjs';
 import { PRIVATE_RULES_DEFAULT, parsePrivateRules } from '../preferences/private-rules.mjs';
 import { TOOLS, warnPathOrder } from './tools.mjs';
 import { earlierOfficeNamesHelper, mergePixelSettings, patchPixelAgents } from './pixel-agents.mjs';
@@ -311,7 +311,7 @@ export default {
     {
       key: 'AXI_HOOKS',
       type: 'choice',
-      message: 'Session-start hooks for gh-axi, chrome-devtools-axi and lavish-axi',
+      message: 'Session-start hooks for gh-axi and chrome-devtools-axi',
       default: 'claude',
       choices: [
         { value: 'claude', label: 'claude - one SessionStart hook per tool in Claude Code only' },
@@ -431,6 +431,11 @@ export default {
     for (const t of hookTools) {
       if (hooks === 'claude') await ctx.step(`${t} hook`, () => addSessionStartHook(ctx, t));
       if (hooks === 'upstream') await ctx.step(`${t} hook`, () => ctx.run(`${t} setup hooks`));
+    }
+    // An earlier setup registered bare `lavish-axi`, which prints every open review page on the
+    // computer (about 15 KB) at each session start. The preferences module's count line replaces it.
+    if (chosen.includes('lavish-axi')) {
+      await ctx.step('lavish-axi hook', () => removeSessionStartHook(ctx, 'lavish-axi'));
     }
 
     if (chosen.includes('ctx7')) {

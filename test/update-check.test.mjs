@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Context, detectPlatform } from '../lib/context.mjs';
-import { removeHook, setHook, settingsPath } from '../lib/claude.mjs';
+import { removeHook, removeSessionStartHook, setHook, settingsPath } from '../lib/claude.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const script = path.join(repoRoot, 'templates', 'claude-code', 'bin', 'update-check.mjs');
@@ -169,4 +169,18 @@ test('the hook is added once on every rerun, kept beside other hooks, and remove
   removeHook(ctx, 'SessionStart', 'update-check.mjs');
   assert.deepEqual(hooks(), ['other-hook']);
   assert.equal(removeHook(ctx, 'SessionStart', 'update-check.mjs'), false, 'removing an absent hook changes nothing');
+});
+
+test('the old bare lavish-axi session hook is removed by its exact command, and a hook that only mentions it stays', () => {
+  const home = fs.mkdtempSync(path.join(tmp, 'install-'));
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  const ctx = new Context({ platform: { ...detectPlatform(), home }, dryRun: false, interactive: false, answers: new Map(), prompter: null, repoRoot });
+  ctx.beginModule('test');
+  setHook(ctx, 'SessionStart', 'lavish-axi --help', 'lavish-axi --help');
+  setHook(ctx, 'SessionStart', 'gh-axi', 'gh-axi');
+  fs.writeFileSync(settingsPath(ctx), JSON.stringify({ hooks: { SessionStart: [...JSON.parse(fs.readFileSync(settingsPath(ctx), 'utf8')).hooks.SessionStart, { hooks: [{ type: 'command', command: 'lavish-axi' }] }] } }));
+  const hooks = () => JSON.parse(fs.readFileSync(settingsPath(ctx), 'utf8')).hooks.SessionStart.flatMap((m) => m.hooks.map((h) => h.command));
+  removeSessionStartHook(ctx, 'lavish-axi');
+  assert.deepEqual(hooks(), ['lavish-axi --help', 'gh-axi']);
+  assert.equal(removeSessionStartHook(ctx, 'lavish-axi'), false, 'a second run changes nothing');
 });

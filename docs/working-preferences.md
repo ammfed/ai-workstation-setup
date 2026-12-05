@@ -97,14 +97,13 @@ Your own rules that are not generic go in a private rules file outside the clone
 
 | Key | Default | Rule |
 | --- | --- | --- |
-| `PREFS_DECISIONS` | `both` | Quick questions go through the agent's question tool, one at a time, with a preview on every option and a recommendation; larger or visual decisions go on a Lavish decision-card page. `cards` puts every decision on a card page; `tool` uses only the question tool; `chat` asks in chat. With `both` or `cards`, a page is created without opening a tab (`--no-open`), checked, then opened once in your browser when it is handed over, with its link; while you are away nothing opens and the link waits for your return brief. |
-| `PREFS_YES_NO_IN_CHAT` | yes | Simple yes-or-no questions stay in plain chat. |
+| `PREFS_DECISIONS` | `both` | Quick questions, yes-or-no questions too, go through the agent's question tool with a preview on every option and a recommendation, the open ones grouped in one call (up to four, shown one at a time); larger or visual decisions, or more questions than one call holds, go on a Lavish decision-card page. `cards` puts every decision on a card page; `tool` uses only the question tool; `chat` asks in chat. With `both` or `cards`, a page is created without opening a tab (`--no-open`), checked, then opened once in your browser when it is handed over, with its link; while you are away nothing opens and the link waits for your return brief. |
 | `PREFS_PREVIEW_BEFORE_BUILD` | yes | A change to how something looks or feels is shown on a review page before it is built. |
 | `PREFS_CHECK_ANSWERS_FIRST` | yes | The agent checks for your answer before calling a page or question open. |
 | `PREFS_ASK_BEFORE_CLOSING` | yes | The agent asks before closing finished agents, sessions and review pages. Research tabs follow the research rule. |
 | `PREFS_AUTONOMY` | `act` | Everyday judgment calls inside a direction you set are decided and reported; credentials, anything destructive and choices only you can make are always asked. A process or tooling question you cannot answer is settled from the primary source (official docs or the upstream repository), with one line on what was chosen and why. `ask` asks about every one. |
 | `PREFS_DECISIONS_LOG` | empty | A file where the agent records each ruling with its date (newest wins, not in the file means not decided), what you ruled out (never offered again), and each "not yet" with the condition that brings it back. |
-| `PREFS_GRILL` | `every` | Every round of questions runs the grilling method: map the open decisions, ask only those that can be answered now, each with a recommendation, look facts up instead of asking, and ask the next round only after the answers. Kept balanced: when the intent and the request are clear enough, the agent goes ahead without asking. A gap only someone else can fill becomes a short questionnaire for that person. With `every` or `gaps`, and `PREFS_DECISIONS` set to `tool` or `both`, grilling asks through the question tool, one question at a time. `gaps` questions you hard only when a plan has a real gap; `off` writes no rule. An earlier `PREFS_GRILL_ON_GAPS` answer carries over (yes becomes `gaps`, no becomes `off`). |
+| `PREFS_GRILL` | `every` | Every round of questions runs the grilling method: map the open decisions, ask only those that can be answered now, each with a recommendation, look facts up instead of asking, and ask the next round only after the answers. Kept balanced: when the intent and the request are clear enough, the agent goes ahead without asking. A gap only someone else can fill becomes a short questionnaire for that person. `gaps` questions you hard only when a plan has a real gap; `off` writes no rule. An earlier `PREFS_GRILL_ON_GAPS` answer carries over (yes becomes `gaps`, no becomes `off`). |
 
 ### Review pages
 
@@ -135,7 +134,7 @@ The first three apply with `PREFS_DECISIONS=both` or `cards`; the starter page a
 | --- | --- | --- |
 | `PREFS_BUILD_WHOLE_GOAL` | yes | Before something new is built, the research and the user journeys are shown on one review page. Then one builder gets the whole goal in a single brief (your words, the constraints, what done means) and runs, never fed step by step; the full validation pipeline runs once the first complete pass exists. |
 | `PREFS_ROUTE` | no | Software projects go through six steps, each with its skill: Plan, Decide, Prototype, Breakdown, Build, Ship, with short paths for a small change and a bug. [The route](route.md) describes each step. |
-| `PREFS_KUN` | yes | At the start of real work (a feature, a bug, a refactor, a plan, research or an explainer), the agent runs `/kun` once and follows the route its `ENTRY.md` gives for that kind of work, reading only `ENTRY.md` at that start. Later checks in the session reuse that load. Small clear tasks, status replies and helper subagents skip it. |
+| `PREFS_KUN` | yes | At the start of real work (a feature, a bug, a refactor, a plan, research or an explainer), the agent runs `/kun` once and follows the route its `ENTRY.md` gives for that kind of work, reading only `ENTRY.md` at that start. Later checks in the session reuse that load. Small clear tasks, status replies and helper subagents skip it. When the skills module keeps Kun's pinned copy (`~/.config/ai-workstation-setup/kun`, a reviewed commit), the rule sends the agent to that copy instead and tells it not to run the kun skill's pull script, which would fetch Kun's newest text unreviewed. |
 | `PREFS_TEST_FIRST` | no | Product code is built test-first at the seams the spec names (tdd, codebase-design). Prototypes, docs and config are not test-first. |
 | `PREFS_GLOSSARY_ADR` | no | Every project and every onboarding has a `GLOSSARY.md` from its first day, made with the domain-modeling skill, in the repo or the project's working folder. Beyond the term list it keeps how the parties relate, open questions, the source of each fact and the material's own word in another language. Questions about a term are answered from it, and a missing answer is written back the same turn. A decision that is hard to reverse, surprising and a real trade-off goes in `docs/adr/` beside it, and the records in an area are read before changing it. |
 | `PREFS_PROTOTYPE_CHECK` | no | Before you see a prototype, the agent opens it at your target screen size first, then at laptop width and, when `PREFS_PAGE_PHONE` is yes, at phone width (390 px), checks that font sizes and column positions stay the same on every tab, and fixes broken layout, unclear labels and dead ends. |
@@ -181,9 +180,10 @@ The first three apply with `PREFS_DECISIONS=both` or `cards`; the starter page a
 | `PREFS_MERGE` | `explicit` | Pull requests merge only on your explicit word, apart from paperwork in a project where you chose at capture that paperwork merges once its checks pass (workflow-playbook rule 2.8). `green` lets the agent merge its own green pull requests. |
 | `PREFS_VERIFY_CAUSE` | yes | No guessed causes: a failure's cause is named only when checked, otherwise "cause unknown". |
 | `PREFS_PAUSE_WORD` | `pause` | Saying this word stops every running agent until you say resume. Empty for none. |
-| `PREFS_STOP_DIGGING` | yes | A problem is confirmed from evidence before its cause is hunted; after about two checks that find nothing, the agent reports what is known. A command or check that fails the same way twice is not run a third time unchanged: the agent tries one other way (waiting on a busy tool, fixing the request, another source), then reports the failure and carries on with the work that does not depend on it. |
+| `PREFS_STOP_DIGGING` | yes | A problem is confirmed from evidence before its cause is hunted; after about two checks that find nothing, the agent reports what is known. Before an approach starts, the agent writes down what would make it a dead end, and a disproven approach is changed as a whole, not reworded. A command, check or approach that fails the same way twice is not run a third time unchanged: the agent tries one other way (waiting on a busy tool, fixing the request, another source), then reports the failure and carries on with the work that does not depend on it. |
 | `PREFS_BLOCKED_COMMANDS` | yes | A permission check that blocks an install, schedule, service change, push or pull request is never worked around; the agent records the exact one-line command for you and carries on. |
 | `PREFS_PRIVATE_STAYS_LOCAL` | yes | Private chats and anything captured from your own sessions never go to an outside model or service. |
+| `PREFS_AUTO_UPDATE_TOOLS` | empty | Agent tools that may update without asking you each time. Each update goes to a named version, keeps the old version for an undo and runs the tool's own check, and you get one line afterwards. Everything else still waits for your word. It relaxes asking before changing your computer, so only you fill it in; empty writes no rule, and no tool updates by itself. |
 | `PREFS_PUBLIC_REPOS` | yes | In public repositories: a no-reply commit identity, no email trailers, pull request text that names nothing private, and a privacy scan before every push. |
 
 Always included, in the core file: no secrets or personal data anywhere, only genuine
@@ -213,12 +213,11 @@ Firstmate's `captain.md` holds every rule, wherever it lives here.
 | `PREFS_LINK_DELIVERABLES` | A finished item you cannot open is not finished for you. | Core |
 | `PREFS_DAILY_CHECK`, `PREFS_STALE_DAYS` | Uncollected answers and long waits are easy to forget. | status-and-away |
 | `PREFS_AWAY_MODE` | Decisions made while you are away are decisions you did not make. | status-and-away |
-| `PREFS_DECISIONS` | Questions asked one at a time, with previews, get faster and better answers. | Core; the page mechanics in review-pages |
-| `PREFS_YES_NO_IN_CHAT` | A page for a yes-or-no question wastes a round. | Core |
+| `PREFS_DECISIONS` | Questions asked through one surface, with previews, get faster and better answers than questions in chat prose. | Core; the page mechanics in review-pages |
 | `PREFS_PREVIEW_BEFORE_BUILD` | People judge what they can see. | review-pages |
 | `PREFS_CHECK_ANSWERS_FIRST` | Asking again what you already answered costs your attention. | Core (chat and tool); review-pages (card pages) |
 | `PREFS_ASK_BEFORE_CLOSING` | Closing a session unasked can lose work you still wanted. | Core |
-| `PREFS_AUTONOMY` | Asking about every small choice stalls the work; acting on the big ones takes them from you. | Core |
+| `PREFS_AUTONOMY` | Asking about every small choice stalls the work; acting on the big ones takes them from you. | Core; the primary-source rule for process and tooling questions in models-and-research |
 | `PREFS_DECISIONS_LOG` | A ruling that is not written down gets asked again or undone. | Core |
 | `PREFS_GRILL` | Rounds of focused questions settle a plan before work starts. | Core; the questionnaire rule in writing-for-others |
 | `PREFS_PAGES_ALL_CARDS`, `PREFS_PAGE_SIDE_BY_SIDE`, `PREFS_PAGE_FLIP_PREVIEWS`, `PREFS_PAGE_MINIMAL_TEXT`, `PREFS_PAGE_PHONE`, `PREFS_PAGE_WIDE_HEADER` | One familiar page shape lets you decide without learning a new layout each time. | review-pages |
@@ -247,6 +246,7 @@ Firstmate's `captain.md` holds every rule, wherever it lives here.
 | `PREFS_PAUSE_WORD` | One word stops every agent at once. | Core |
 | `PREFS_BLOCKED_COMMANDS` | A permission check exists for a reason; going around it is not your choice made. | Core |
 | `PREFS_PRIVATE_STAYS_LOCAL` | Private material must not leave your machine. | Core |
+| `PREFS_AUTO_UPDATE_TOOLS` | A routine update you cannot judge from the outside costs you a word each time; a named, checked update with an undo needs no judgment. | running-workers |
 | `PREFS_PUBLIC_REPOS` | A public repository keeps everything it is given, forever. | running-workers |
 | `PREFS_TASTE_PRESET` | An optional starting point for screen taste and review habits. | Core (and worker briefs) |
 | `PREFS_PRIVATE_RULES` | Your own rules never go in this public repository. | Core, worker briefs and second mates, by heading |
@@ -316,6 +316,12 @@ section at the end of each file (never in a skill), so edit them in your private
   collecting anything and lists which review pages you answered, including pages that workers
   and second mates made. The rules tell agents to run it before calling a page open or
   unanswered. [Review pages](review-pages.md#the-loop) shows how to run it.
+- **Rules check**: with the Claude Code target the module writes
+  `~/.config/ai-workstation-setup/rules-check.mjs`. It lists the correction notes (memory notes
+  marked `type: feedback`) newer than the last setup update that no rule file quotes yet, the
+  size of each rule file (a file every session loads over 200 lines, a `SKILL.md` over 500), and
+  whether the pinned Kun copy is behind upstream, with the compare link. The workflow playbook
+  runs it at the start of each improvement run and every setup update (rule 9.2).
 - **No surprise tabs**: agent-clis sets `LAVISH_AXI_NO_OPEN=1` (`LAVISH_NO_OPEN`), so review
   pages never open browser tabs on their own. The agent opens a checked page once, on
   purpose, when it hands it over, and shares the link in chat.

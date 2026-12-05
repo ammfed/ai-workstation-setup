@@ -78,7 +78,7 @@ function installMermaidAscii(ctx) {
 export const TOOLS = {
   'gh-axi': { name: 'gh-axi', install: npm('gh-axi'), about: 'GitHub for agents (uses your gh sign-in)', hook: true, check: versionCheck('gh-axi') },
   'chrome-devtools-axi': { name: 'chrome-devtools-axi', install: npm('chrome-devtools-axi'), about: 'browser automation for agents (needs Chrome)', hook: true, check: versionCheck('chrome-devtools-axi') },
-  'lavish-axi': { name: 'lavish-axi', install: npm('lavish-axi'), about: 'review rich HTML artifacts and decision pages (Node 22+)', hook: true, minNode: [22, 0], check: versionCheck('lavish-axi') },
+  'lavish-axi': { name: 'lavish-axi', install: npm('lavish-axi'), about: 'review rich HTML artifacts and decision pages (Node 22+)', minNode: [22, 0], check: versionCheck('lavish-axi') },
   'tasks-axi': {
     name: 'tasks-axi',
     install: npm('tasks-axi'),
