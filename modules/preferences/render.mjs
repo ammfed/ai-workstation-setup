@@ -416,7 +416,13 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
       'While the user is away, agents take only issues the user labelled ready-for-agent or approved through to-tickets. Pull requests wait for the user (paperwork under rule 2.8 aside).',
   ]);
 
-  add('core', 'Before you start', [get('PREFS_KUN') && kunRule(kunPath), get('PREFS_GLOSSARY_ADR') && GLOSSARY_RULE]);
+  add('core', 'Before you start', [
+    get('PREFS_KUN') && kunRule(kunPath),
+    get('PREFS_GLOSSARY_ADR') && GLOSSARY_RULE,
+    // Coordinators rarely loaded the playbook on their own (2 of 32 sessions over 14 days), so it is a rule.
+    get('PREFS_FLEET_WORKFLOW') &&
+      'When you coordinate a new goal or stage, load the workflow-playbook skill first.',
+  ]);
 
   // writing-for-others
   add('writing-for-others', 'Writing as the user', [

@@ -8,7 +8,7 @@ A public, cross-platform installer template. `install.sh` (Linux, macOS, WSL) an
 
 - Never run it interactively without a terminal. Use `--yes --answers <file>`, starting from `answers.example.env`. Unknown keys are reported.
 - When you install for a person (not develop this repo), follow `docs/install-with-ai.md`.
-- Always run `--dry-run` first.
+- Always run `--dry-run` first. A HOME set to a test folder does not isolate a real run: full paths in the answers still point at the real files, so such a run is refused (exit 2). Preview with `--dry-run`.
 - `--platform linux|macos|wsl|windows` simulates another OS, only with `--dry-run`. Use it to test every platform's plan on one machine.
 - Secrets come only from environment variables (`CLICKUP_TOKEN`, `CONTEXT7_API_KEY`, `OPENROUTER_API_KEY`) or a hidden paste on the last screen at a terminal (`ctx.keyAtEnd`), never from answers files.
 - Exit status: 0 ok, 1 a step failed (see the summary), 2 usage or config error.
@@ -44,7 +44,7 @@ A public, cross-platform installer template. `install.sh` (Linux, macOS, WSL) an
 ```sh
 shellcheck install.sh update.sh scripts/*.sh templates/*/*.sh
 for f in lib/*.mjs modules/*/*.mjs scripts/*.mjs templates/*/bin/*.mjs; do node --check "$f"; done
-node --test test/update.test.mjs test/update-check.test.mjs test/answers.test.mjs test/tools.test.mjs test/privacy.test.mjs test/daily-sync.test.mjs test/voice-mode.test.mjs test/ledger.test.mjs test/sync.test.mjs test/windows.test.mjs test/news-digest.test.mjs test/refresh.test.mjs test/second-brain.test.mjs test/optional-pieces.test.mjs test/preferences.test.mjs test/models.test.mjs test/wsl.test.mjs test/apply-to-machine.test.mjs test/principles.test.mjs test/prompt.test.mjs test/plan.test.mjs test/signin.test.mjs test/password.test.mjs test/progress.test.mjs test/allset.test.mjs test/start-scripts.test.mjs test/playbook-companions.test.mjs
+node --test test/update.test.mjs test/update-check.test.mjs test/answers.test.mjs test/test-home.test.mjs test/tools.test.mjs test/privacy.test.mjs test/daily-sync.test.mjs test/voice-mode.test.mjs test/ledger.test.mjs test/sync.test.mjs test/windows.test.mjs test/news-digest.test.mjs test/refresh.test.mjs test/second-brain.test.mjs test/optional-pieces.test.mjs test/preferences.test.mjs test/models.test.mjs test/wsl.test.mjs test/apply-to-machine.test.mjs test/principles.test.mjs test/prompt.test.mjs test/plan.test.mjs test/signin.test.mjs test/password.test.mjs test/progress.test.mjs test/allset.test.mjs test/start-scripts.test.mjs test/playbook-companions.test.mjs
 for os in linux macos wsl windows; do node lib/installer.mjs --dry-run --yes --modules all --answers answers.example.env --platform "$os"; done
 scripts/privacy-scan.sh --denylist <local denylist>
 ```

@@ -51,9 +51,9 @@ Start here when the owner likes the direction, has walked through it and has sha
 
 ### Checkpoint 3: align on one rules list
 
-Start here when the owner has approved a walk-through but each new note changes the plan. Stop reworking and agree on the rules first.
+Start here when the owner has approved a walk-through but each new note changes the plan, or when the owner gives a new principle while a build runs. Stop the rework or the build and agree on the rules first.
 
-20. **Bring all feedback into one rules list.** Pause the rework. Read every note from the owner, not just the latest one. Write one rules list. Link each rule to its source note by file and line. Add a conflicts table that lists each conflict, how it was settled, why, and which decisions need the owner's approval. Replace the old list with the new one. Use earlier lists only as input (rule 1.3).
+20. **Bring all feedback into one rules list.** Pause the rework or the build. Read every note from the owner, not just the latest one. Write one rules list. Link each rule to its source note by file and line. Add a conflicts table that lists each conflict, how it was settled, why, and which decisions need the owner's approval. Replace the old list with the new one. Use earlier lists only as input (rule 1.3).
     Prompt: "Pause. Bring all my feedback into one rules list. Show the source of each rule and list the conflicts in a table. Then agree on the rules with me before you start again."
 21. **Study the pattern the owner points to.** Before changing the rules list, study the pattern as described in rule 3.9. Check our own screens at the target sizes (step 18).
     Prompt: "I like how [product] handles [pattern]. Find out what it is, how and why they use it, and whether it solves [problem] here. Adapt it, do not copy it."
@@ -63,5 +63,5 @@ Start here when the owner has approved a walk-through but each new note changes 
     Prompt: "Sketch each screen in grey at [three sizes] and in right to left layouts where needed. Keep all the words in one file, so one change updates every sketch."
 24. **Check that you agree on everything.** Build one alignment page (section 4). Show what changed, then one card for each change with a sketch beside it, then the rules list with its open decisions, then the order for rebuilding. End with one card like the Settled card (step 19): "Are we 100 percent aligned?" with Go, Not yet and a note. Rebuild only after Go (rule 1.2).
     Prompt: "Show me the rules and sketches on one page. End with 'Are we 100 percent aligned?' Do not build anything until I say Go."
-25. **Update the page until Go.** When the owner answers Not yet or adds notes, update the rules list (step 20) and send an updated page. Start with "What changed since your answers". Mark every rule New, Changed, Same or Dropped. End with the same Go card. Repeat until the owner says Go.
-    Prompt: "Update the page with my answers. Start with what changed, mark every rule and end with the Go card again."
+25. **Update the page until Go.** When the owner answers Not yet or adds notes, update the rules list (step 20) and send an updated page. Start with "What changed since your answers". Give a card only to rules marked New, Changed or Dropped. Put the Same rules in one closed list below. End with the same Go card. Repeat until the owner says Go.
+    Prompt: "Update the page with my answers. Show only what changed and end with the Go card again."
