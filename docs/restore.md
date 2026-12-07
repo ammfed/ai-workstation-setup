@@ -31,7 +31,7 @@ Clone this setup to the same path it had before: the backup records it there, wi
 | 1 template | Checks git and age, clones the backup to `~/.local/share/ai-workstation-setup/backup-store`, and opens its plan with your key | safe |
 | 2 dotfiles | Clones your dotfiles repository at the backed-up commit, then runs its setup script. That script asks for your password, so without a terminal it is listed for you to run instead | safe |
 | 3 vault | Clones your vault and any raw-files mirror at their backed-up commits, and copies the mirror into your raw folder when that folder is empty | safe |
-| 4 installer | Puts your `answers.env` back from the backup, then runs `./install.sh --yes` with it. It runs after the vault, so the installer finds your vault instead of making an empty one | safe |
+| 4 installer | Puts your `answers.env` back from the backup, then runs `./install.sh --yes` with it. It runs after the vault, so the installer finds your vault instead of making an empty one. Then it runs your dotfiles' `relink` command, for links that wait for a folder the installer makes | safe |
 | 5 records | Puts every backed-up file back with its content, mode and time, and links as links. A git checkout found inside a record folder is cloned again at its commit, with its changed files on top | safe |
 | 6 tools | Installs the pinned versions: Node versions and global npm packages, uv, pipx and cargo tools, and the Claude Code version. Then it lists every program in `~/.local/bin` that differs from the backup, and the apt packages and snaps the backed-up machine had that are missing here, with the command to install them (it needs your password, so you run it) | safe |
 | 7 sign-ins | Lists what to sign in to again | safe |
@@ -64,6 +64,12 @@ home its registry lists, Claude Code's memory folders, this setup's saved answer
 `~/.config/ai-workstation-setup`, and the folders and files you add to `sources` in
 `~/.config/ai-workstation-setup/backup/config.json`. It also records the manifest of every tool
 version on the machine.
+
+The repositories a restore clones first are `repos` in the same file: each has a `name`
+(`dotfiles`, `template`, `vault`, or your own), a `path`, and optionally `setup` (a command run
+in the clone after step 2), `relink` (a command run after the installer, such as your dotfiles'
+links-only mode) and `copyTo` (a folder the clone's files are copied into). Each daily run names
+a repository whose commit is on no branch of its remote, because a restore cannot get that commit.
 
 It always leaves out:
 

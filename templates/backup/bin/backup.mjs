@@ -510,7 +510,8 @@ export const DEFAULT_SIGNINS = [
 /**
  * The repositories a restore clones before anything else (dotfiles, the vault, a raw-files mirror,
  * this setup's own clone): each one's remote, branch and commit as they are now. `setup` is a
- * command run in the clone afterwards, `copyTo` a folder its files are copied to.
+ * command run in the clone afterwards, `relink` one run again after the installer (for links
+ * that wait for a folder the installer makes), `copyTo` a folder its files are copied to.
  */
 function repoPlan(config) {
   return config.repos.map((r) => {
@@ -521,7 +522,7 @@ function repoPlan(config) {
     out.url = git(abs, ['config', '--get', 'remote.origin.url']).out.trim();
     out.head = git(abs, ['rev-parse', 'HEAD']).out.trim();
     out.branch = git(abs, ['symbolic-ref', '--short', '-q', 'HEAD']).out.trim();
-    out.pushed = Boolean(out.head && git(abs, ['branch', '-r', '--contains', out.head]).out.trim());
+    out.pushed = Boolean(out.head && onRemote(abs, out.head));
     if (r.copyTo) out.copyTo = path.relative(HOME, expandHome(r.copyTo)).split(path.sep).join('/');
     return out;
   });
