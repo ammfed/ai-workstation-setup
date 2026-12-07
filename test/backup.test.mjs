@@ -120,7 +120,7 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
 
   const first = backup('run');
   assert.equal(first.status, 0, first.stderr);
-  assert.match(first.stdout, /held back 3 file/);
+  assert.match(first.stdout, /held back 3 new file/);
 
   // No path or content of the records is readable in the store.
   const grep = spawnSync('grep', ['-rlaE', 'captain said|remember this|notes\\.md|MEMORY', path.join(tmp, 'store'), '--exclude-dir=.git'], { encoding: 'utf8' });
@@ -137,8 +137,11 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
 
   // A run with nothing changed writes no new blob.
   const before = blobCount();
-  assert.equal(backup('run').status, 0);
+  const again = backup('run');
+  assert.equal(again.status, 0);
   assert.equal(blobCount(), before);
+  // and prints nothing, so the daily pass has nothing to report.
+  assert.equal(again.stdout, '');
 
   // A restore into an empty folder is the same, byte for byte.
   const to = path.join(tmp, 'restored');

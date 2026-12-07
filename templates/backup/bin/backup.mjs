@@ -825,7 +825,9 @@ async function backupRun() {
     if (r.missing) console.log(`backup: ${r.name || r.p}: no git clone at ~/${r.p}, so a restore cannot clone it`);
     else if (!r.pushed) console.log(`backup: ${r.name || r.p}: commit ${r.head.slice(0, 12)} is on no remote branch; push it, or a restore gets an older one`);
   }
-  if (held.length) console.log(`backup: held back ${held.length} file(s) that look like they hold a secret (paths in ${tilde(path.join(config.state, 'last.json'))})`);
+  // Only files held back for the first time are news; the full list stays in last.json.
+  const newlyHeld = held.filter((p) => !known[p]?.held);
+  if (newlyHeld.length) console.log(`backup: held back ${newlyHeld.length} new file(s) that look like they hold a secret: ${newlyHeld.slice(0, 5).join(', ')}${newlyHeld.length > 5 ? ', ...' : ''} (all ${held.length} in ${tilde(path.join(config.state, 'last.json'))})`);
   return 0;
 }
 
