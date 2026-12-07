@@ -67,7 +67,7 @@ version on the machine.
 
 It always leaves out:
 
-- files whose names say they hold secrets (`.env`, `*.pem`, `*.key`, `id_*`, `*token*`,
+- files whose names say they hold secrets (`.env` (the installer's own `answers.env` is kept), `*.pem`, `*.key`, `id_*`, `*token*`,
   `*secret*`, `*credential*`, `.claude.json`, `auth/`, `.ssh/` and others), whatever the config says;
 - any file gitleaks or the backup's own patterns flag. Only its path is reported;
 - rebuildable folders (`node_modules`, `.venv`, caches) and files over `maxFileMB` (100 MB);

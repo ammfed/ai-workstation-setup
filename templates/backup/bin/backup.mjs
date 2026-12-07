@@ -75,6 +75,9 @@ export const SECRET_NAMES = [
   'auth.json', 'hosts.yml', 'Cookies', 'Cookies-journal', 'Login Data*', 'Web Data*', 'Local State',
   'auth/', 'secure-keys/', '.ssh/', '.gnupg/', 'keyrings/', '.aws/', '.azure/', '.kube/', '.password-store/',
 ];
+// The installer's own answers files match '*.env' but by design never hold a secret (secrets come
+// only from environment variables). They are backed up, and the secret scan still reads them.
+export const PLAIN_NAMES = ['answers.env', 'answers.example.env'];
 // Rebuilt by their own tools; config.json `exclude` replaces this list.
 export const DEFAULT_EXCLUDE = [
   'node_modules/', '.venv/', 'venv/', '__pycache__/', '*.pyc', '.cache/', '.pytest_cache/', '.mypy_cache/',
@@ -240,7 +243,7 @@ function walk(config, log) {
     const name = path.basename(abs);
     const isDir = st.isDirectory();
     const inSrc = path.relative(srcRoot, abs).split(path.sep).join('/');
-    if (isSecret(r, name, isDir)) return excluded.secretName.push(r);
+    if (!(!isDir && PLAIN_NAMES.includes(name)) && isSecret(r, name, isDir)) return excluded.secretName.push(r);
     if (inSrc && (isBulk(inSrc, name, isDir) || nameMatcher(srcExclude)(inSrc, name, isDir))) return (excluded.other += 1);
     if (st.isSymbolicLink()) {
       entries.set(r, { p: r, t: 'l', l: fs.readlinkSync(abs), mt: Math.floor(st.mtimeMs) });

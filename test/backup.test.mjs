@@ -78,6 +78,9 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
   write('.claude/projects/p1/memory/MEMORY.md', 'remember this\n');
   // Never in a backup: secret names, secret content, bulk and oversized files.
   write('.fm/data/.env', 'X=1\n');
+  // The installer's answers file is kept despite its name, and still goes through the secret scan.
+  write('.fm/data/answers.env', 'MODULES=core\n');
+  write('.fm/data/old/answers.env', 'FLAG-ME\n');
   write('.fm/data/api-token.txt', 'nothing\n');
   write('.fm/data/leak.md', `key ghp_${'A1b2C3d4'.repeat(5)}\n`);
   write('.fm/data/flagged.md', 'FLAG-ME\n');
@@ -113,14 +116,15 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
 
   const first = backup('run');
   assert.equal(first.status, 0, first.stderr);
-  assert.match(first.stdout, /held back 2 file/);
+  assert.match(first.stdout, /held back 3 file/);
 
   // No path or content of the records is readable in the store.
   const grep = spawnSync('grep', ['-rlaE', 'captain said|remember this|notes\\.md|MEMORY', path.join(tmp, 'store'), '--exclude-dir=.git'], { encoding: 'utf8' });
   assert.equal(grep.stdout, '');
 
   const plan = JSON.parse(backup('plan', '--identity', path.join(tmp, 'holder.txt')).stdout);
-  assert.deepEqual(plan.held.sort(), ['.fm/data/flagged.md', '.fm/data/leak.md']);
+  assert.deepEqual(plan.held.sort(), ['.fm/data/flagged.md', '.fm/data/leak.md', '.fm/data/old/answers.env']);
+  assert.ok(!plan.leftOut.secretName.includes('.fm/data/answers.env'));
   assert.ok(plan.leftOut.secretName.includes('.fm/data/.env'));
   assert.ok(plan.leftOut.secretName.includes('.fm/data/api-token.txt'));
   assert.deepEqual(plan.leftOut.tooLarge.map((t) => t.p), ['.fm/data/huge.bin']);
@@ -145,6 +149,8 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
   assert.equal(fs.readlinkSync(path.join(to, '.fm/data/link.md')), 'notes.md');
   assert.equal(fs.readFileSync(path.join(to, '.fm/data/tool/a.txt'), 'utf8'), 'one, changed\n');
   assert.equal(fs.readFileSync(path.join(to, '.fm/data/tool/b.txt'), 'utf8'), 'two\n');
+  assert.equal(fs.readFileSync(path.join(to, '.fm/data/answers.env'), 'utf8'), 'MODULES=core\n');
+  assert.ok(!fs.existsSync(path.join(to, '.fm/data/old/answers.env')));
   for (const gone of ['.env', 'api-token.txt', 'leak.md', 'flagged.md', 'node_modules', 'huge.bin', 'archive-old']) assert.ok(!fs.existsSync(path.join(to, '.fm/data', gone)), gone);
 
   // A changed file shows up in verify, and the next run stores only it.
