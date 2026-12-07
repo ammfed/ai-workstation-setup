@@ -210,3 +210,27 @@ test('the manifest lists versions and the programs in ~/.local/bin', { skip }, (
 });
 
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+test('a file that grows after it is listed is backed up at its listed size', async () => {
+  const { chunkIds, readChunk } = await import('../templates/backup/bin/backup.mjs');
+  const crypto = await import('node:crypto');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'backup-grow-'));
+  const id = (salt, data) => crypto.createHash('sha256').update(salt).update(data).digest('hex');
+  try {
+    // Listed empty, then a log line was written before it was hashed.
+    const log = path.join(dir, 'run.log');
+    fs.writeFileSync(log, 'backup: started\n');
+    assert.deepEqual(chunkIds(log, 0, 'salt', 1), [id('salt', Buffer.alloc(0))]);
+    assert.equal(readChunk(log, 0, 1, 0).length, 0);
+    // Listed at 1.5 MB in 1 MB chunks, then it grew: the last chunk stops at the listed size.
+    const big = path.join(dir, 'big.bin');
+    const data = Buffer.alloc(2 * 1024 * 1024, 7);
+    fs.writeFileSync(big, data);
+    const listed = 1.5 * 1024 * 1024;
+    const ids = chunkIds(big, listed, 'salt', 1);
+    assert.deepEqual(ids, [id('salt', data.subarray(0, 1024 * 1024)), id('salt', data.subarray(1024 * 1024, listed))]);
+    assert.equal(id('salt', readChunk(big, 1, 1, listed - 1024 * 1024)), ids[1]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

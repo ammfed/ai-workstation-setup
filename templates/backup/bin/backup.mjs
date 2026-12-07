@@ -347,18 +347,23 @@ function checkoutOf(abs, r) {
 const blobPath = (store, id) => path.join(store, 'blobs', id.slice(0, 2), `${id}.age`);
 
 /** The salted ids of a file's chunks, read in chunkMB pieces. */
-function chunkIds(abs, size, salt, chunkMB) {
+/**
+ * The ids of a file's chunks, read up to `size`, the size it had when it was listed: bytes added
+ * later are not part of this backup, so the index size and the blobs always agree.
+ */
+export function chunkIds(abs, size, salt, chunkMB) {
   const chunk = chunkMB * MB;
   const ids = [];
   const fd = fs.openSync(abs, 'r');
   try {
-    const buf = Buffer.alloc(Math.min(chunk, Math.max(size, 1)));
+    const buf = Buffer.alloc(Math.min(chunk, size));
     let pos = 0;
     do {
-      const n = fs.readSync(fd, buf, 0, buf.length, pos);
+      const want = Math.min(chunk, size - pos);
+      const n = want ? fs.readSync(fd, buf, 0, want, pos) : 0;
+      if (n < want) throw Object.assign(new Error('shrank while being read'), { code: 'ECHANGED' });
       ids.push(crypto.createHash('sha256').update(salt).update(buf.subarray(0, n)).digest('hex'));
       pos += n;
-      if (n === 0) break;
     } while (pos < size);
   } finally {
     fs.closeSync(fd);
@@ -366,13 +371,12 @@ function chunkIds(abs, size, salt, chunkMB) {
   return ids;
 }
 
-function readChunk(abs, index, chunkMB, size) {
-  const chunk = chunkMB * MB;
+/** Chunk `index` of a file, `length` bytes long; the caller checks it still has its id. */
+export function readChunk(abs, index, chunkMB, length) {
   const fd = fs.openSync(abs, 'r');
   try {
-    // One byte more than expected, so a file that grew since it was hashed fails the id check.
-    const buf = Buffer.allocUnsafe(Math.min(chunk, Math.max(0, size) + 1));
-    const n = fs.readSync(fd, buf, 0, buf.length, index * chunk);
+    const buf = Buffer.allocUnsafe(length);
+    const n = length ? fs.readSync(fd, buf, 0, length, index * chunkMB * MB) : 0;
     return buf.subarray(0, n);
   } finally {
     fs.closeSync(fd);
