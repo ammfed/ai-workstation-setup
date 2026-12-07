@@ -2,6 +2,7 @@ import path from 'node:path';
 import { Skip, withoutPath } from '../../lib/context.mjs';
 import { addSessionStartHook } from '../../lib/claude.mjs';
 import { registeredHomes } from '../../lib/firstmate-homes.mjs';
+import { GITLEAKS } from '../claude-code/module.mjs';
 
 // One scheduled pass a day that keeps what you depend on current: fast-forward clean repos,
 // report watched repos that are behind, run the vault's own ingest on new raw files (and fail
@@ -33,6 +34,17 @@ const DEFAULT_VAULT_DRY_RUN = 'node bin/ingest.mjs --dry-run';
 const DEFAULT_VAULT_RUN = 'node bin/ingest.mjs --limit {limit}';
 // Each raw file is an agent run, so this is also the most model calls a day the vault step makes.
 const DEFAULT_VAULT_LIMIT = 50;
+
+// The encrypted backup (templates/backup/bin/backup.mjs), run by the daily pass as one command.
+const backupDir = (ctx) => path.join(ctx.home, '.config', 'ai-workstation-setup', 'backup');
+// age encrypts the backup: from the system's packages, or Homebrew (github.com/FiloSottile/age README).
+const AGE = {
+  name: 'age',
+  install: { unix: { pkg: { apt: 'age', dnf: 'age', pacman: 'age', zypper: 'age', apk: 'age', brew: 'age' } } },
+  check: { about: 'reports its version', cmd: 'age --version', expect: /\d+\.\d+/ },
+};
+// The first upload can take hours; later runs send only what changed.
+const BACKUP_TIMEOUT_SEC = 3 * 3600 - 600;
 
 const list = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
 const titleCase = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -113,8 +125,37 @@ export function buildConfig(ctx, base) {
     const home = ctx.path(fmHome);
     config.backlogs = [home, ...registeredHomes(home)].map((h) => path.join(h, 'data', 'backlog.md'));
   }
+  if (ctx.get('DAILY_SYNC_BACKUP')) {
+    const script = path.join(backupDir(ctx), 'backup.mjs');
+    (config.commands ??= []).push({ name: 'backup', run: `"${process.execPath}" "${script}" run`, timeoutSec: BACKUP_TIMEOUT_SEC });
+  }
   config.versions = [];
   return config;
+}
+
+/** The backup's config.json: what goes in, where it goes, and what a restore clones first. */
+export function buildBackupConfig(ctx) {
+  const tilde = (p) => (p.startsWith(ctx.home + path.sep) ? `~${p.slice(ctx.home.length)}` : p);
+  const fmHome = ctx.get('FIRSTMATE_HOME') ?? ctx.answers?.get?.('FIRSTMATE_HOME');
+  const vault = ctx.values?.VAULT_PATH || (ctx.get('DAILY_SYNC_VAULT') ? ctx.get('DAILY_SYNC_VAULT_PATH') : '');
+  const sources = [
+    // Firstmate's records, state and config, in its home and every second-mate home its registry lists.
+    ...(fmHome ? [{ path: tilde(ctx.path(fmHome)), parts: ['data', 'state', 'config'], registry: true }] : []),
+    '~/.claude/projects/*/memory',
+    '~/.config/ai-workstation-setup',
+    tilde(path.join(ctx.repoRoot, 'answers.env')),
+    ...list(ctx.get('DAILY_SYNC_BACKUP_SOURCES')),
+  ];
+  return {
+    remote: ctx.get('DAILY_SYNC_BACKUP_REMOTE'),
+    recipients: [],
+    sources,
+    maxFileMB: 100,
+    repos: [
+      { name: 'template', path: tilde(ctx.repoRoot) },
+      ...(vault ? [{ name: 'vault', path: vault }] : []),
+    ],
+  };
 }
 
 // ------------------------------------------------------------------ schedulers
@@ -347,6 +388,26 @@ export default {
       when: (ctx) => ctx.get('DAILY_SYNC_SURFACES').includes('ticktick'),
     },
     {
+      key: 'DAILY_SYNC_BACKUP',
+      type: 'confirm',
+      message: 'Back up your records encrypted to a private repository every day (Firstmate homes, Claude Code memory, installer answers)? Linux, macOS and WSL',
+      default: false,
+    },
+    {
+      key: 'DAILY_SYNC_BACKUP_REMOTE',
+      type: 'text',
+      message: 'The PRIVATE repository the encrypted backup is pushed to, made empty beforehand (such as https://github.com/<you>/workstation-backup)',
+      default: '',
+      when: (ctx) => ctx.get('DAILY_SYNC_BACKUP'),
+    },
+    {
+      key: 'DAILY_SYNC_BACKUP_SOURCES',
+      type: 'text',
+      message: 'More folders or files to back up, comma-separated (`*` matches one folder name; secret files are always left out)',
+      default: '',
+      when: (ctx) => ctx.get('DAILY_SYNC_BACKUP'),
+    },
+    {
       key: 'DAILY_SYNC_NOTIFY',
       type: 'text',
       message: 'Command that receives the report on stdin when something changed, needs you or failed (empty: report file only)',
@@ -387,6 +448,24 @@ export default {
       await ctx.step('ticktick', () => {
         const bin = ctx.get('DAILY_SYNC_TICKTICK_COMMAND').split(/\s+/)[0];
         if (!ctx.dryRun && bin && !ctx.has(bin)) ctx.todo(`install and sign in to \`${bin}\`, or change ticktick.command in ${configFile}; until then every run reports the check as failed`);
+      });
+    }
+
+    if (ctx.get('DAILY_SYNC_BACKUP')) {
+      await ctx.step('encrypted backup', async () => {
+        if (ctx.os === 'windows') throw new Skip('the encrypted backup runs on Linux, macOS and WSL');
+        await ctx.ensureTool(AGE);
+        await ctx.ensureTool(GITLEAKS);
+        const bdir = backupDir(ctx);
+        const bscript = path.join(bdir, 'backup.mjs');
+        const bconfig = path.join(bdir, 'config.json');
+        await ctx.writeFile(bscript, ctx.template('backup/bin/backup.mjs'), { onConflict: 'ask', mode: 0o755 });
+        await ctx.writeFile(bconfig, `${JSON.stringify(buildBackupConfig(ctx), null, 2)}\n`, { onConflict: 'ask' });
+        if (!ctx.get('DAILY_SYNC_BACKUP_REMOTE')) ctx.todo(`set "remote" in ${bconfig} to your private backup repository; until then the backup stays on this machine`);
+        ctx.todo(
+          `make the backup's key and its first upload (docs/restore.md, "Keys"): node "${bscript}" keygen <safe place>/interim-key.txt, ` +
+            `then node "${bscript}" init-key --holder <the public key it printed>, then node "${bscript}" run --verbose. Until then every daily run reports the backup as failed`,
+        );
       });
     }
 

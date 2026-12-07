@@ -1,0 +1,1153 @@
+#!/usr/bin/env node
+// backup - an encrypted, incremental backup of the files GitHub does not already hold, and the
+// way back: restore them byte for byte, re-clone the git checkouts among them at the same commit,
+// reinstall the pinned tool versions, and verify the result.
+//
+// Each file is gzipped and encrypted with age to the public keys in config.json, and stored in a
+// git repository (`store`, pushed to a private remote) as blobs/<id>.age, where <id> is a salted
+// SHA-256 of the content. An unchanged file keeps its blob, so a daily run pushes only what
+// changed, and file names never leave the machine in plain text: the list of paths, modes,
+// times, links and checkouts is encrypted too (index.age and its shards under index/).
+//
+// Keys: the files are encrypted to one data key. The store keeps that key only wrapped, in
+// keys/data-key.age, for its holders (keys/holders.txt lists their public keys): YubiKeys through
+// age-plugin-yubikey, or an interim software key until they arrive. A daily run needs only the
+// data key's public half, so it never asks for a YubiKey; a restore opens the data key once.
+//
+// What never goes in, encrypted or not: files whose names say they hold keys, tokens or sign-ins
+// (SECRET_NAMES below, which config.json cannot switch off), and any file that gitleaks or the
+// built-in patterns flag. A flagged file is held back and only its path is reported.
+//
+// A folder that is a git checkout with a remote is not copied: its remote, branch and commit
+// are recorded, plus its changed and untracked files, so a restore clones it again at the same
+// commit. A checkout whose commit is on no remote branch is copied whole, .git included.
+//
+// Usage:
+//   node backup.mjs run [--dry-run]           back up now (daily-sync runs this); silent when all is well
+//   node backup.mjs manifest                  print the pinned tool manifest (JSON)
+//   node backup.mjs keygen <file>             make a new age key in <file> (mode 600); prints only the public key
+//   node backup.mjs init-key --holder <age1...> [--holder ...]   make the data key, wrapped for its holders
+//   node backup.mjs add-holder|remove-holder --identity <key> --holder <age1...> [--check-identity <new key>]
+//   node backup.mjs plan     --identity <key> print the restore plan stored in the backup (JSON)
+//   node backup.mjs restore  --identity <key> [--root <dir>] [--only <path>] [--dry-run]
+//   node backup.mjs tools    --identity <key> [--dry-run]   reinstall the pinned tool versions
+//   node backup.mjs verify   --identity <key> [--root <dir>] compare files with the backup, byte for byte
+// Common options: --config <file> (default: config.json next to this script), --store <dir>.
+//
+// Installed by ai-workstation-setup (daily-sync module). Needs git and age; `run` also needs gitleaks.
+
+import { spawn, spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const argv = process.argv.slice(2);
+const cmd = argv[0];
+const flag = (name) => argv.includes(name);
+const option = (name) => {
+  const i = argv.indexOf(name);
+  return i >= 0 ? argv[i + 1] : undefined;
+};
+const HOME = os.homedir();
+const expandHome = (p) => path.resolve(String(p).replace(/^~(?=$|[\\/])/, HOME));
+const tilde = (p) => (p === HOME || p.startsWith(HOME + path.sep) ? `~${p.slice(HOME.length)}` : p);
+const dryRun = flag('--dry-run');
+// Temporary folders (the scan's copies, the unwrapped data key); removed when the process ends,
+// also after die() or a signal.
+const tempDirs = [];
+process.on('exit', () => tempDirs.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(130));
+const MB = 1024 * 1024;
+
+// Never backed up, whatever config.json says: keys, tokens, sign-in and session files.
+export const SECRET_NAMES = [
+  '.env', '.env.*', '*.env', '*.pem', '*.key', '*.p12', '*.pfx', '*.jks', '*.kdbx', '*.gpg', '*.asc',
+  'id_rsa*', 'id_dsa*', 'id_ecdsa*', 'id_ed25519*', '*credential*', '*secret*', '*token*', '*password*',
+  '.netrc', '.npmrc', '.pypirc', '.git-credentials', '.claude.json', '.claude.json.*', '.credentials.json',
+  'auth.json', 'hosts.yml', 'Cookies', 'Cookies-journal', 'Login Data*', 'Web Data*', 'Local State',
+  'auth/', 'secure-keys/', '.ssh/', '.gnupg/', 'keyrings/', '.aws/', '.azure/', '.kube/', '.password-store/',
+];
+// Rebuilt by their own tools; config.json `exclude` replaces this list.
+export const DEFAULT_EXCLUDE = [
+  'node_modules/', '.venv/', 'venv/', '__pycache__/', '*.pyc', '.cache/', '.pytest_cache/', '.mypy_cache/',
+  '.ruff_cache/', '.next/', '.turbo/', '.DS_Store', '*.swp', '*.sock',
+];
+// Files gitleaks is not given: binary media it would skip anyway.
+const MEDIA = /\.(png|jpe?g|gif|webp|avif|heic|ico|bmp|tiff?|mp4|mov|webm|mkv|avi|ogv|mp3|wav|ogg|m4a|flac|aac|opus|ttf|otf|woff2?|pdf)$/i;
+// The built-in second check after gitleaks: the forms that would hurt most if they leaked.
+const SECRET_PATTERN =
+  /-----BEGIN [A-Z ]*PRIVATE KEY( BLOCK)?-----|AGE-SECRET-KEY-1[0-9A-Z]{50,}|(^|[^A-Za-z0-9_-])(sk-(ant|proj|or-v1|svcacct)-[A-Za-z0-9_-]{24,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|glpat-[A-Za-z0-9_-]{20,}|xox[abeprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|ya29\.[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{30,}|sk_live_[A-Za-z0-9]{20,}|npm_[A-Za-z0-9]{36})/;
+
+// ---------------------------------------------------------------- config
+
+const configFile = expandHome(option('--config') || path.join(HERE, 'config.json'));
+function loadConfig({ required = true } = {}) {
+  let c = {};
+  try {
+    c = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+  } catch (err) {
+    if (required) die(`${tilde(configFile)} is missing or not valid JSON (${err.message})`);
+  }
+  return {
+    store: expandHome(option('--store') || c.store || '~/.local/share/ai-workstation-setup/backup-store'),
+    state: expandHome(c.state || '~/.local/state/ai-workstation-setup/backup'),
+    remote: c.remote || '',
+    recipients: [].concat(c.recipients || []),
+    sources: c.sources || [],
+    exclude: c.exclude || DEFAULT_EXCLUDE,
+    maxFileMB: Number(c.maxFileMB) || 100,
+    chunkMB: Number(c.chunkMB) || 48,
+    pushBatchMB: Number(c.pushBatchMB) || 1024,
+    gitleaks: c.gitleaks ?? 'gitleaks',
+    checkouts: c.checkouts || 'reclone',
+    repos: c.repos || [],
+    signins: c.signins || DEFAULT_SIGNINS,
+    versionCommands: c.versionCommands || DEFAULT_VERSION_COMMANDS,
+    age: c.age || 'age',
+    skipMetered: c.skipMetered ?? true,
+  };
+}
+
+function die(msg, code = 1) {
+  console.error(`backup: ${msg}`);
+  process.exit(code);
+}
+
+// ---------------------------------------------------------------- small helpers
+
+function run(bin, args, opts = {}) {
+  const r = spawnSync(bin, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * MB, ...opts });
+  return { code: r.error ? r.error.code : r.status, out: r.stdout || '', err: r.stderr || '' };
+}
+const sh = (line, opts = {}) => run('sh', ['-c', line], { timeout: 30_000, ...opts });
+const has = (bin) => sh(`command -v ${bin}`).code === 0;
+const git = (dir, args, opts) => run('git', ['-C', dir, ...args], opts);
+
+/** Glob for one name: `*` is any run of characters, a trailing `/` means folders only. */
+function nameMatcher(patterns) {
+  const compiled = patterns.map((p) => {
+    const dirOnly = p.endsWith('/');
+    const body = dirOnly ? p.slice(0, -1) : p;
+    const re = new RegExp(`^${body.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 'i');
+    return { re, dirOnly, hasSlash: body.includes('/') };
+  });
+  return (rel, name, isDir) =>
+    // A pattern with a slash is a path from the source's root; the walk stops at a match, so its
+    // contents are never visited.
+    compiled.some((c) => (c.dirOnly && !isDir ? false : c.re.test(c.hasSlash ? rel : name)));
+}
+
+/** Expand `*` in path segments (`~/.claude/projects/*\/memory`). */
+function expandGlob(pattern) {
+  const abs = expandHome(pattern);
+  const parts = abs.split(path.sep).filter(Boolean);
+  let found = [path.sep];
+  for (const part of parts) {
+    const next = [];
+    for (const base of found) {
+      if (!part.includes('*')) {
+        const p = path.join(base, part);
+        if (fs.existsSync(p)) next.push(p);
+        continue;
+      }
+      const re = new RegExp(`^${part.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
+      let names = [];
+      try {
+        names = fs.readdirSync(base);
+      } catch {
+        // not a folder
+      }
+      for (const n of names.sort()) if (re.test(n)) next.push(path.join(base, n));
+    }
+    found = next;
+  }
+  return found;
+}
+
+// Second-mate homes from a Firstmate home's data/secondmates.md: "(home: <path>; ...)" per local route.
+function registeredHomes(home) {
+  try {
+    return fs
+      .readFileSync(path.join(home, 'data', 'secondmates.md'), 'utf8')
+      .split('\n')
+      .filter((l) => l.startsWith('- ') && !/\(host:/.test(l))
+      .map((l) => l.match(/\(home: ([^;)]+)[;)]/)?.[1]?.trim())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The folders and files to back up, each { abs, exclude }. A source is a path (with `*`
+ * segments), or { path, parts?, when?, exclude?, registry? }: `parts` are sub-paths taken from
+ * each match, `when` a file that must exist in a match, `registry: true` adds every second-mate
+ * home the match's data/secondmates.md lists.
+ */
+export function resolveSources(sources) {
+  const out = [];
+  for (const src of sources) {
+    const s = typeof src === 'string' ? { path: src } : src;
+    let roots = expandGlob(s.path);
+    if (s.registry) roots = [...roots, ...roots.flatMap(registeredHomes).filter((h) => fs.existsSync(h))];
+    if (s.when) roots = roots.filter((r) => fs.existsSync(path.join(r, s.when)));
+    for (const root of roots) {
+      for (const part of s.parts || ['']) {
+        const abs = path.join(root, part);
+        if (!fs.existsSync(abs)) continue;
+        if (!(abs === HOME || abs.startsWith(HOME + path.sep))) die(`source ${abs} is outside your home folder; only home folders are backed up`, 2);
+        out.push({ abs, exclude: s.exclude || [] });
+      }
+    }
+  }
+  // A path listed twice (a glob and the registry) is walked once; the first spec wins.
+  const seen = new Set();
+  return out.filter((s) => (seen.has(s.abs) ? false : seen.add(s.abs)));
+}
+
+// ---------------------------------------------------------------- the walk
+
+/**
+ * Walk the sources: returns { entries, checkouts, excluded } where entries are files, links and
+ * folders relative to home. Checkouts with a remote are recorded instead of copied.
+ */
+function walk(config, log) {
+  const isSecret = nameMatcher(SECRET_NAMES);
+  const isBulk = nameMatcher(config.exclude);
+  const entries = new Map();
+  const checkouts = [];
+  const excluded = { secretName: [], tooLarge: [], other: 0 };
+  const rel = (abs) => path.relative(HOME, abs).split(path.sep).join('/');
+  const addDirChain = (abs) => {
+    for (let d = abs; d !== HOME && d.startsWith(HOME + path.sep); d = path.dirname(d)) {
+      const r = rel(d);
+      if (entries.has(r)) break;
+      const st = fs.lstatSync(d);
+      entries.set(r, { p: r, t: 'd', m: st.mode & 0o7777, mt: Math.floor(st.mtimeMs) });
+    }
+  };
+
+  const visit = (abs, srcRoot, srcExclude, st) => {
+    const r = rel(abs);
+    const name = path.basename(abs);
+    const isDir = st.isDirectory();
+    const inSrc = path.relative(srcRoot, abs).split(path.sep).join('/');
+    if (isSecret(r, name, isDir)) return excluded.secretName.push(r);
+    if (inSrc && (isBulk(inSrc, name, isDir) || nameMatcher(srcExclude)(inSrc, name, isDir))) return (excluded.other += 1);
+    if (st.isSymbolicLink()) {
+      entries.set(r, { p: r, t: 'l', l: fs.readlinkSync(abs), mt: Math.floor(st.mtimeMs) });
+      return;
+    }
+    if (st.isFile()) {
+      if (st.size > config.maxFileMB * MB) return excluded.tooLarge.push({ p: r, size: st.size });
+      entries.set(r, { p: r, t: 'f', m: st.mode & 0o7777, mt: Math.floor(st.mtimeMs), s: st.size, ino: st.ino, dev: st.dev });
+      return;
+    }
+    if (!isDir) return; // sockets, pipes, devices
+    entries.set(r, { p: r, t: 'd', m: st.mode & 0o7777, mt: Math.floor(st.mtimeMs) });
+    let names;
+    try {
+      names = fs.readdirSync(abs);
+    } catch (err) {
+      log(`cannot read ${tilde(abs)}: ${err.code}`);
+      return;
+    }
+    if (names.includes('.git') && config.checkouts === 'reclone') {
+      const co = checkoutOf(abs, r);
+      if (co) {
+        checkouts.push(co);
+        for (const f of co.changed) {
+          const fabs = path.join(abs, f);
+          let fst;
+          try {
+            fst = fs.lstatSync(fabs);
+          } catch {
+            continue;
+          }
+          if (fst.isDirectory()) continue;
+          addDirChain(path.dirname(fabs));
+          visit(fabs, srcRoot, srcExclude, fst);
+        }
+        return;
+      }
+    }
+    for (const n of names.sort()) {
+      let cst;
+      try {
+        cst = fs.lstatSync(path.join(abs, n));
+      } catch {
+        continue; // removed while walking
+      }
+      visit(path.join(abs, n), srcRoot, srcExclude, cst);
+    }
+  };
+
+  const roots = resolveSources(config.sources);
+  for (const s of roots) {
+    addDirChain(path.dirname(s.abs));
+    visit(s.abs, s.abs, s.exclude, fs.lstatSync(s.abs));
+  }
+  return { entries, checkouts, excluded, roots: roots.map((s) => rel(s.abs)) };
+}
+
+/**
+ * A git checkout that can be cloned again: it has a remote URL and its commit is on a remote
+ * branch. Returns null for one that cannot, so it is copied whole.
+ */
+function checkoutOf(abs, r) {
+  const url = git(abs, ['config', '--get', 'remote.origin.url']).out.trim();
+  const head = git(abs, ['rev-parse', '--verify', '-q', 'HEAD']).out.trim();
+  if (!url || !head || /^(\/|\.|file:)/.test(url)) return null;
+  if (!git(abs, ['branch', '-r', '--contains', head]).out.trim()) return null;
+  const branch = git(abs, ['symbolic-ref', '--short', '-q', 'HEAD']).out.trim();
+  const st = run('git', ['-C', abs, 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames']);
+  if (st.code !== 0) return null;
+  const changed = [];
+  const deleted = [];
+  for (const item of st.out.split('\0').filter(Boolean)) {
+    const code = item.slice(0, 2);
+    const file = item.slice(3);
+    if (code.includes('D')) deleted.push(file);
+    else changed.push(file);
+  }
+  return { p: r, url, head, branch, changed, deleted };
+}
+
+// ---------------------------------------------------------------- blobs
+
+const blobPath = (store, id) => path.join(store, 'blobs', id.slice(0, 2), `${id}.age`);
+
+/** The salted ids of a file's chunks, read in chunkMB pieces. */
+function chunkIds(abs, size, salt, chunkMB) {
+  const chunk = chunkMB * MB;
+  const ids = [];
+  const fd = fs.openSync(abs, 'r');
+  try {
+    const buf = Buffer.alloc(Math.min(chunk, Math.max(size, 1)));
+    let pos = 0;
+    do {
+      const n = fs.readSync(fd, buf, 0, buf.length, pos);
+      ids.push(crypto.createHash('sha256').update(salt).update(buf.subarray(0, n)).digest('hex'));
+      pos += n;
+      if (n === 0) break;
+    } while (pos < size);
+  } finally {
+    fs.closeSync(fd);
+  }
+  return ids;
+}
+
+function readChunk(abs, index, chunkMB) {
+  const chunk = chunkMB * MB;
+  const fd = fs.openSync(abs, 'r');
+  try {
+    const buf = Buffer.alloc(chunk);
+    const n = fs.readSync(fd, buf, 0, chunk, index * chunk);
+    return buf.subarray(0, n);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** Run an async job per item, `limit` at a time. */
+async function pool(items, limit, job) {
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) await job(items[next++]);
+  });
+  await Promise.all(workers);
+}
+
+function ageEncrypt(config, input, out) {
+  return new Promise((resolve, reject) => {
+    const args = ['-e', ...config.recipients.flatMap((r) => ['-r', r]), '-o', out];
+    const p = spawn(config.age, args, { stdio: ['pipe', 'ignore', 'pipe'] });
+    let err = '';
+    p.stderr.on('data', (d) => (err += d));
+    p.on('error', reject);
+    p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`age failed (${code}): ${err.trim()}`))));
+    p.stdin.end(input);
+  });
+}
+
+function ageDecrypt(config, identity, file) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(config.age, ['-d', '-i', identity, file], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const chunks = [];
+    let err = '';
+    p.stdout.on('data', (d) => chunks.push(d));
+    p.stderr.on('data', (d) => (err += d));
+    p.on('error', reject);
+    p.on('close', (code) => (code === 0 ? resolve(Buffer.concat(chunks)) : reject(new Error(`age could not decrypt ${path.basename(file)}: ${err.trim()}`))));
+  });
+}
+
+const decryptJson = async (config, identity, file) => JSON.parse(zlib.gunzipSync(await ageDecrypt(config, identity, file)).toString('utf8'));
+
+/** The whole index: index.age, with the entries of every shard it names in `entries`. */
+async function readIndex(config, identity) {
+  const file = path.join(config.store, 'index.age');
+  if (!fs.existsSync(file)) die(`no index.age in ${tilde(config.store)}; clone the backup repository there first (--store)`, 2);
+  const index = await decryptJson(config, identity, file);
+  index.entries = [];
+  for (const s of index.shards) index.entries.push(...(await decryptJson(config, identity, path.join(config.store, 'index', `${s.name}.age`))));
+  return index;
+}
+
+/**
+ * The index shard an entry belongs to: its source root plus the first folder under it (one
+ * project or job), so a daily run rewrites only the shards of the folders that changed.
+ */
+function shardOf(p, roots) {
+  const root = roots.filter((r) => p === r || p.startsWith(`${r}/`)).sort((a, b) => b.length - a.length)[0];
+  if (root === undefined) return '';
+  const rest = p.slice(root.length + 1);
+  return rest ? `${root}/${rest.split('/')[0]}` : root;
+}
+
+// ---------------------------------------------------------------- secret scan
+
+/**
+ * Paths (relative to home) that gitleaks or the built-in patterns flag, among `files`. A file
+ * that is gone by the time it is read is flagged too, so it is left out of this run.
+ */
+function secretScan(config, files, log) {
+  const flagged = new Set();
+  for (const f of files) {
+    if (f.s > 8 * MB) continue;
+    let buf;
+    try {
+      buf = fs.readFileSync(path.join(HOME, f.p));
+    } catch {
+      flagged.add(f.p);
+      continue;
+    }
+    if (buf.includes(0)) continue; // binary
+    if (SECRET_PATTERN.test(buf.toString('utf8'))) flagged.add(f.p);
+  }
+  const gone = flagged.size;
+  if (!files.length) return flagged;
+  if (!config.gitleaks) die('config.json sets no gitleaks command; the backup does not run without its secret scan', 2);
+  // gitleaks scans a folder, so the files to scan are COPIED into a scratch folder. Never linked:
+  // a second hard link to a live file is itself a change other tools check for and refuse.
+  // Pictures, audio and video are not copied (gitleaks skips binary files anyway), nor files over
+  // the 64 MB gitleaks reads. The scratch folder goes when the scan ends, however it ends.
+  const tmp = fs.mkdtempSync(path.join(config.state, 'scan-'));
+  tempDirs.push(tmp);
+  try {
+    const stage = path.join(tmp, 'files');
+    for (const f of files) {
+      if (flagged.has(f.p) || f.s > 64 * MB || MEDIA.test(f.p)) continue;
+      const to = path.join(stage, f.p);
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      try {
+        fs.copyFileSync(path.join(HOME, f.p), to);
+      } catch {
+        flagged.add(f.p); // removed since the walk
+      }
+    }
+    const report = path.join(tmp, 'report.json');
+    const r = run(config.gitleaks, ['dir', stage, '--no-banner', '--redact', '--exit-code', '0', '--report-format', 'json', '--report-path', report, '--max-target-megabytes', '64'], {
+      timeout: 2 * 3600_000,
+    });
+    if (r.code !== 0) throw new Error(`gitleaks failed (${r.code}): ${(r.err || r.out).trim().split('\n').at(-1)}`);
+    for (const finding of JSON.parse(fs.readFileSync(report, 'utf8') || '[]')) {
+      const p = path.relative(stage, path.resolve(stage, finding.File)).split(path.sep).join('/');
+      flagged.add(p);
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  if (flagged.size) log(`held back ${flagged.size} file(s) that look like they hold a secret or were removed during the run (${gone} before the scan)`);
+  return flagged;
+}
+
+// ---------------------------------------------------------------- the restore plan
+
+// What a restore asks you to sign in to again: nothing that signs in is ever in the backup.
+export const DEFAULT_SIGNINS = [
+  'GitHub: gh auth login, then gh auth setup-git (before the restore, to clone the private repositories)',
+  'Claude Code: run claude once and sign in; open the Claude desktop app once',
+  'Every MCP server and CLI that holds its own sign-in or key (the installer lists them under "Left for you to do")',
+  'API keys in environment variables (CLICKUP_TOKEN, CONTEXT7_API_KEY, OPENROUTER_API_KEY and any of your own)',
+  'SSH and GPG keys: from your own safe copy, never from this backup',
+];
+
+/**
+ * The repositories a restore clones before anything else (dotfiles, the vault, a raw-files mirror,
+ * this setup's own clone): each one's remote, branch and commit as they are now. `setup` is a
+ * command run in the clone afterwards, `copyTo` a folder its files are copied to.
+ */
+function repoPlan(config) {
+  return config.repos.map((r) => {
+    const abs = expandHome(r.path);
+    const out = { ...r, p: path.relative(HOME, abs).split(path.sep).join('/') };
+    delete out.path;
+    if (!fs.existsSync(path.join(abs, '.git'))) return { ...out, missing: true };
+    out.url = git(abs, ['config', '--get', 'remote.origin.url']).out.trim();
+    out.head = git(abs, ['rev-parse', 'HEAD']).out.trim();
+    out.branch = git(abs, ['symbolic-ref', '--short', '-q', 'HEAD']).out.trim();
+    out.pushed = Boolean(out.head && git(abs, ['branch', '-r', '--contains', out.head]).out.trim());
+    if (r.copyTo) out.copyTo = path.relative(HOME, expandHome(r.copyTo)).split(path.sep).join('/');
+    return out;
+  });
+}
+
+// ---------------------------------------------------------------- manifest
+
+export const DEFAULT_VERSION_COMMANDS = {
+  node: 'node --version',
+  npm: 'npm --version',
+  git: 'git --version',
+  gh: 'gh --version',
+  claude: 'claude --version',
+  uv: 'uv --version',
+  age: 'age --version',
+  gitleaks: 'gitleaks version',
+};
+
+const sha256File = (abs) => crypto.createHash('sha256').update(fs.readFileSync(abs)).digest('hex');
+
+/** Every tool and version this machine has, as a restore can pin it. */
+export function manifest(config) {
+  const m = { at: new Date().toISOString(), platform: process.platform, arch: process.arch, release: os.release() };
+  try {
+    m.os = /PRETTY_NAME="?([^"\n]+)/.exec(fs.readFileSync('/etc/os-release', 'utf8'))?.[1];
+  } catch {
+    // not Linux
+  }
+  m.versions = {};
+  for (const [name, line] of Object.entries(config.versionCommands)) {
+    if (!has(line.split(/\s+/)[0])) continue;
+    const r = sh(line, { timeout: 15_000 });
+    if (r.code === 0) m.versions[name] = (r.out || r.err).trim().split('\n')[0];
+  }
+  // Node versions installed with nvm, the default alias, and each one's global npm packages.
+  const nvmDir = process.env.NVM_DIR || path.join(HOME, '.nvm');
+  const versionsDir = path.join(nvmDir, 'versions', 'node');
+  if (fs.existsSync(versionsDir)) {
+    m.nvm = { default: fs.existsSync(path.join(nvmDir, 'alias', 'default')) ? fs.readFileSync(path.join(nvmDir, 'alias', 'default'), 'utf8').trim() : null, node: {} };
+    for (const v of fs.readdirSync(versionsDir).sort()) {
+      const npm = path.join(versionsDir, v, 'bin', 'npm');
+      const r = run(npm, ['ls', '-g', '--depth=0', '--json'], { env: { ...process.env, PATH: `${path.join(versionsDir, v, 'bin')}:${process.env.PATH}` }, timeout: 60_000 });
+      let deps = {};
+      try {
+        deps = JSON.parse(r.out).dependencies || {};
+      } catch {
+        // npm missing or broken for this version
+      }
+      m.nvm.node[v] = Object.fromEntries(Object.entries(deps).map(([k, d]) => [k, d.version]));
+    }
+  }
+  if (has('uv')) {
+    m.uvTools = {};
+    for (const line of sh('uv tool list', { timeout: 30_000 }).out.split('\n')) {
+      const t = /^(\S+) v(\S+)/.exec(line);
+      if (t) m.uvTools[t[1]] = t[2];
+    }
+  }
+  if (has('pipx')) {
+    try {
+      const venvs = JSON.parse(sh('pipx list --json', { timeout: 60_000 }).out).venvs || {};
+      m.pipx = Object.fromEntries(Object.entries(venvs).map(([k, v]) => [k, v.metadata?.main_package?.package_version]));
+    } catch {
+      // pipx without --json
+    }
+  }
+  if (has('cargo')) {
+    m.cargo = {};
+    for (const line of sh('cargo install --list', { timeout: 30_000 }).out.split('\n')) {
+      const t = /^(\S+) v(\S+):/.exec(line);
+      if (t) m.cargo[t[1]] = t[2];
+    }
+  }
+  // Standalone programs and scripts in ~/.local/bin: what each is, so a restore can tell what differs.
+  const localBin = path.join(HOME, '.local', 'bin');
+  if (fs.existsSync(localBin)) {
+    m.localBin = {};
+    for (const n of fs.readdirSync(localBin).sort()) {
+      const abs = path.join(localBin, n);
+      const st = fs.lstatSync(abs);
+      if (st.isSymbolicLink()) m.localBin[n] = { link: fs.readlinkSync(abs) };
+      else if (st.isFile()) m.localBin[n] = { size: st.size, sha256: sha256File(abs) };
+    }
+  }
+  if (process.platform === 'linux' && has('apt-mark')) m.aptManual = sh('apt-mark showmanual', { timeout: 60_000 }).out.split('\n').filter(Boolean);
+  if (has('snap')) m.snap = sh('snap list', { timeout: 30_000 }).out.split('\n').slice(1).filter(Boolean).map((l) => l.split(/\s+/).slice(0, 2).join(' '));
+  return m;
+}
+
+// ---------------------------------------------------------------- run: the backup
+
+function loadCache(config) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(config.state, 'cache.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function ensureStore(config) {
+  const { store } = config;
+  if (!fs.existsSync(path.join(store, '.git'))) {
+    if (config.remote && run('git', ['ls-remote', config.remote], { timeout: 120_000 }).code === 0 && run('git', ['clone', '-q', config.remote, store], { timeout: 3 * 3600_000 }).code === 0) return;
+    fs.mkdirSync(store, { recursive: true });
+    git(store, ['init', '-q', '-b', 'main']);
+    if (config.remote) git(store, ['remote', 'add', 'origin', config.remote]);
+  }
+  // A clone of an empty repository has no branch yet: the backup always uses main.
+  if (git(store, ['rev-parse', '-q', '--verify', 'HEAD']).code !== 0) git(store, ['symbolic-ref', 'HEAD', 'refs/heads/main']);
+  const attrs = path.join(store, '.gitattributes');
+  if (!fs.existsSync(attrs)) fs.writeFileSync(attrs, '*.age binary -delta\n');
+}
+
+function commitAndPush(config, message) {
+  const { store } = config;
+  git(store, ['add', '-A']);
+  if (git(store, ['diff', '--cached', '--quiet']).code !== 0) {
+    const c = git(store, ['-c', 'user.name=backup', '-c', 'user.email=backup@localhost', 'commit', '-q', '--no-verify', '-m', message]);
+    if (c.code !== 0) die(`git commit failed: ${c.err.trim()}`);
+  }
+  if (!config.remote) return;
+  const p = git(store, ['push', '-q', '-u', 'origin', 'main'], { timeout: 3 * 3600_000 });
+  if (p.code !== 0) die(`push failed: ${(p.err || p.out).trim().split('\n').at(-1)}`);
+}
+
+async function backupRun() {
+  const config = loadConfig();
+  const log = (line) => (flag('--verbose') || dryRun ? console.error(`backup: ${line}`) : undefined);
+  if (!config.recipients.length) die('config.json lists no recipients (age public keys); nothing can be encrypted', 2);
+  if (config.recipients.some((r) => /SECRET/i.test(r))) die('a recipient in config.json is a private key; put only the public key (age1...) there', 2);
+  for (const bin of ['git', config.age, ...(config.gitleaks ? [config.gitleaks] : [])]) if (!has(bin)) die(`${bin} is not installed`, 2);
+  fs.mkdirSync(config.state, { recursive: true });
+  // A first upload is gigabytes, so a metered connection (a phone hotspot) waits for the next run.
+  if (config.skipMetered && !dryRun && has('nmcli')) {
+    const devices = sh("nmcli -t -f DEVICE,STATE dev | awk -F: '$2==\"connected\"{print $1}'").out.split('\n').filter(Boolean);
+    if (devices.some((d) => /^yes/.test(sh(`nmcli -g GENERAL.METERED dev show ${d}`).out.trim()))) {
+      console.log('backup: skipped, the connection is metered; the next run tries again');
+      return 0;
+    }
+  }
+
+  const started = Date.now();
+  const { entries, checkouts, excluded, roots } = walk(config, log);
+  const cache = loadCache(config) || {};
+  const salt = cache.salt || crypto.randomBytes(32).toString('hex');
+  const known = cache.files || {};
+  const files = [...entries.values()].filter((e) => e.t === 'f');
+
+  // Unchanged files (same size, time and inode) keep their ids; the rest are hashed again.
+  const fresh = [];
+  for (const f of files) {
+    const k = known[f.p];
+    if (k && k.s === f.s && k.mt === f.mt && k.ino === f.ino) {
+      if (k.held) f.held = true;
+      else f.b = k.b;
+      continue;
+    }
+    try {
+      f.b = chunkIds(path.join(HOME, f.p), f.s, salt, config.chunkMB);
+      fresh.push(f);
+    } catch (err) {
+      log(`skipped ${f.p}: ${err.code || err.message}`);
+      entries.delete(f.p);
+    }
+  }
+  const flagged = secretScan(config, fresh, log);
+  for (const f of fresh) if (flagged.has(f.p)) f.held = true;
+  const held = files.filter((f) => f.held).map((f) => f.p);
+  for (const p of held) entries.delete(p);
+
+  // Blobs to write: chunks no stored blob has yet.
+  const stored = new Set();
+  if (fs.existsSync(path.join(config.store, 'blobs'))) {
+    for (const d of fs.readdirSync(path.join(config.store, 'blobs'))) for (const n of fs.readdirSync(path.join(config.store, 'blobs', d))) stored.add(n.replace(/\.age$/, ''));
+  }
+  const todo = [];
+  const want = new Set();
+  for (const e of entries.values()) {
+    if (e.t !== 'f') continue;
+    e.b.forEach((id, i) => {
+      want.add(id);
+      if (!stored.has(id)) todo.push({ id, p: e.p, i, size: Math.min(config.chunkMB * MB, e.s - i * config.chunkMB * MB) });
+    });
+  }
+  const unique = [...new Map(todo.map((t) => [t.id, t])).values()];
+  const newBytes = unique.reduce((n, t) => n + t.size, 0);
+  const summary = `${files.length - held.length} file(s), ${checkouts.length} checkout(s) to re-clone, ${unique.length} new blob(s) (${(newBytes / MB).toFixed(1)} MB), ${held.length} held back, ${excluded.secretName.length} secret-named, ${excluded.tooLarge.length} over ${config.maxFileMB} MB`;
+  if (dryRun) {
+    console.log(`dry run: ${summary}`);
+    if (flag('--list')) {
+      for (const p of held) console.log(`held back (secret pattern): ${p}`);
+      for (const p of excluded.secretName) console.log(`left out (secret name): ${p}`);
+      for (const t of excluded.tooLarge) console.log(`left out (${(t.size / MB).toFixed(0)} MB): ${t.p}`);
+      for (const c of checkouts) console.log(`re-clone: ${c.p} ${c.url} ${c.head.slice(0, 12)} (${c.changed.length} changed, ${c.deleted.length} deleted)`);
+      // Where the new bytes are: by folder (index shard) and by file kind.
+      const byShard = new Map();
+      const byKind = new Map();
+      for (const t of unique) {
+        const k = shardOf(t.p, roots);
+        byShard.set(k, (byShard.get(k) || 0) + t.size);
+        const ext = path.extname(t.p).slice(1).toLowerCase() || '(none)';
+        byKind.set(ext, (byKind.get(ext) || 0) + t.size);
+      }
+      const top = (m) => [...m].sort((x, y) => y[1] - x[1]).slice(0, 20);
+      for (const [k, n] of top(byShard)) console.log(`size by folder: ${(n / MB).toFixed(0).padStart(6)} MB  ${k}`);
+      for (const [k, n] of top(byKind)) console.log(`size by kind: ${(n / MB).toFixed(0).padStart(6)} MB  .${k}`);
+    }
+    return 0;
+  }
+
+  ensureStore(config);
+  // Write new blobs in batches that stay under GitHub's 2 GB push limit.
+  const batches = [[]];
+  let batchBytes = 0;
+  for (const t of unique) {
+    if (batchBytes > config.pushBatchMB * MB) batches.push([]), (batchBytes = 0);
+    batches.at(-1).push(t);
+    batchBytes += t.size;
+  }
+  const parallel = Math.max(2, os.cpus().length);
+  for (const [n, batch] of batches.entries()) {
+    await pool(batch, parallel, async (t) => {
+      const out = blobPath(config.store, t.id);
+      fs.mkdirSync(path.dirname(out), { recursive: true });
+      const data = readChunk(path.join(HOME, t.p), t.i, config.chunkMB);
+      // The file changed between hashing and reading: leave the blob out, the next run takes it.
+      if (crypto.createHash('sha256').update(salt).update(data).digest('hex') !== t.id) return;
+      await ageEncrypt(config, zlib.gzipSync(data), `${out}.tmp`);
+      fs.renameSync(`${out}.tmp`, out);
+      stored.add(t.id);
+    });
+    if (batches.length > 1 && n < batches.length - 1) commitAndPush(config, `backup ${new Date().toISOString().slice(0, 10)} part ${n + 1} of ${batches.length}`);
+  }
+  // A file whose blob is missing (it changed while being read) is left out of this index.
+  for (const e of [...entries.values()]) if (e.t === 'f' && !e.b.every((id) => stored.has(id))) entries.delete(e.p);
+
+  // Shards whose entries did not change keep their file, so they add nothing to the history.
+  const shardDir = path.join(config.store, 'index');
+  fs.mkdirSync(shardDir, { recursive: true });
+  const groups = new Map();
+  for (const { ino, dev, held: _h, ...e } of entries.values()) {
+    const key = shardOf(e.p, roots);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(e);
+  }
+  const shards = [];
+  const shardHashes = {};
+  for (const [key, list] of groups) {
+    const name = crypto.createHash('sha256').update(salt).update(`shard:${key}`).digest('hex').slice(0, 32);
+    const json = JSON.stringify(list);
+    const hash = crypto.createHash('sha256').update(json).digest('hex');
+    const file = path.join(shardDir, `${name}.age`);
+    if (cache.shards?.[name] !== hash || !fs.existsSync(file)) {
+      await ageEncrypt(config, zlib.gzipSync(json), `${file}.tmp`);
+      fs.renameSync(`${file}.tmp`, file);
+    }
+    shards.push({ name, count: list.length });
+    shardHashes[name] = hash;
+  }
+  for (const n of fs.readdirSync(shardDir)) if (!shardHashes[n.replace(/\.age$/, '')]) fs.rmSync(path.join(shardDir, n), { force: true });
+
+  const index = {
+    version: 1,
+    at: new Date().toISOString(),
+    host: os.hostname(),
+    home: HOME,
+    salt,
+    chunkMB: config.chunkMB,
+    shards,
+    checkouts,
+    held,
+    leftOut: { secretName: excluded.secretName, tooLarge: excluded.tooLarge },
+    repos: repoPlan(config),
+    signins: config.signins,
+    manifest: manifest(config),
+  };
+  await ageEncrypt(config, zlib.gzipSync(JSON.stringify(index)), path.join(config.store, 'index.age.tmp'));
+  fs.renameSync(path.join(config.store, 'index.age.tmp'), path.join(config.store, 'index.age'));
+  // Blobs no file uses any more leave the tip (git history keeps them for an older restore).
+  for (const id of stored) if (!want.has(id)) fs.rmSync(blobPath(config.store, id), { force: true });
+  commitAndPush(config, `backup ${index.at.slice(0, 10)}`);
+
+  const nextCache = { salt, shards: shardHashes, files: {} };
+  for (const f of files) {
+    if (f.held) nextCache.files[f.p] = { s: f.s, mt: f.mt, ino: f.ino, held: true };
+    else if (entries.has(f.p)) nextCache.files[f.p] = { s: f.s, mt: f.mt, ino: f.ino, b: f.b };
+  }
+  fs.writeFileSync(path.join(config.state, 'cache.json'), JSON.stringify(nextCache));
+  fs.writeFileSync(path.join(config.state, 'last.json'), JSON.stringify({ at: index.at, seconds: Math.round((Date.now() - started) / 1000), summary, held, leftOut: index.leftOut }, null, 2));
+  // daily-sync reports any output; a quiet backup prints nothing.
+  // A repository the restore clones must have its commit on its remote, or a restore cannot get it.
+  for (const r of index.repos) {
+    if (r.missing) console.log(`backup: ${r.name || r.p}: no git clone at ~/${r.p}, so a restore cannot clone it`);
+    else if (!r.pushed) console.log(`backup: ${r.name || r.p}: commit ${r.head.slice(0, 12)} is on no remote branch; push it, or a restore gets an older one`);
+  }
+  if (held.length) console.log(`backup: held back ${held.length} file(s) that look like they hold a secret (paths in ${tilde(path.join(config.state, 'last.json'))})`);
+  return 0;
+}
+
+// ---------------------------------------------------------------- restore
+
+
+const wrappedKey = (config) => path.join(config.store, 'keys', 'data-key.age');
+const holdersFile = (config) => path.join(config.store, 'keys', 'holders.txt');
+const readHolders = (config) => (fs.existsSync(holdersFile(config)) ? fs.readFileSync(holdersFile(config), 'utf8').split('\n').map((l) => l.split('#')[0].trim()).filter(Boolean) : []);
+
+/** The holder identity given with --identity: a YubiKey identity file or a software age key. */
+function holderIdentity() {
+  const id = option('--identity');
+  if (!id || !fs.existsSync(expandHome(id))) die('give the private key file with --identity <file> (a YubiKey identity file or an age key)', 2);
+  return expandHome(id);
+}
+
+/**
+ * The identity that opens the blobs. The blobs are encrypted to one data key, and the store
+ * keeps that key only wrapped (keys/data-key.age) for its holders: YubiKeys, or an interim
+ * software key. The holder opens it once (one PIN and touch on a YubiKey); the open key lives in a
+ * private temporary file (RAM where /dev/shm exists) for this run only.
+ */
+async function needIdentity(config) {
+  const holder = holderIdentity();
+  if (!fs.existsSync(wrappedKey(config))) return holder;
+  const key = await ageDecrypt(config, holder, wrappedKey(config));
+  const dir = fs.mkdtempSync(path.join(fs.existsSync('/dev/shm') ? '/dev/shm' : os.tmpdir(), 'backup-key-'));
+  tempDirs.push(dir);
+  const file = path.join(dir, 'data-key.txt');
+  fs.writeFileSync(file, key, { mode: 0o600 });
+  return file;
+}
+
+const isRecipient = (r) => /^age1[0-9a-z]+$/.test(r);
+
+/** Wrap the data key for `holders` and commit it; the open key is only ever in memory. */
+async function wrapFor(config, key, holders) {
+  if (!holders.length || !holders.every(isRecipient)) die('every --holder must be a public age recipient (age1...)', 2);
+  fs.mkdirSync(path.dirname(wrappedKey(config)), { recursive: true });
+  const tmp = `${wrappedKey(config)}.tmp`;
+  await ageEncrypt({ ...config, recipients: holders }, key, tmp);
+  fs.renameSync(tmp, wrappedKey(config));
+  fs.writeFileSync(holdersFile(config), `# Public keys that can open keys/data-key.age (never a private key)\n${holders.join('\n')}\n`);
+}
+
+/** init-key: make the data key, wrap it for the holders, and point config.json at its public key. */
+async function initKey() {
+  const config = loadConfig();
+  const holders = argv.flatMap((a, i) => (argv[i - 1] === '--holder' ? [a] : []));
+  ensureStore(config);
+  if (fs.existsSync(wrappedKey(config))) die(`${tilde(wrappedKey(config))} already exists; it is never replaced (use add-holder or remove-holder)`, 2);
+  const r = run('age-keygen', []);
+  const pub = /public key: (age1[0-9a-z]+)/i.exec(`${r.out}\n${r.err}`)?.[1];
+  if (r.code !== 0 || !pub) die(`age-keygen failed: ${r.err.trim()}`);
+  await wrapFor(config, Buffer.from(r.out), holders);
+  const raw = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+  raw.recipients = [pub];
+  fs.writeFileSync(configFile, `${JSON.stringify(raw, null, 2)}\n`);
+  commitAndPush(config, 'data key: wrapped for its first holders');
+  console.log(pub);
+  return 0;
+}
+
+/** add-holder / remove-holder: open the data key with --identity and wrap it again for the new set. */
+async function changeHolder(add) {
+  const config = loadConfig();
+  const change = option('--holder');
+  if (!change || !isRecipient(change)) die('give the public key with --holder age1...', 2);
+  const key = await ageDecrypt(config, holderIdentity(), wrappedKey(config));
+  const now = readHolders(config);
+  const next = add ? [...new Set([...now, change])] : now.filter((h) => h !== change);
+  if (!next.length) die('that would leave no holder, and nobody could open the backup', 2);
+  // A new holder is proven before it counts: --check-identity opens the new wrap with it.
+  const check = option('--check-identity');
+  await wrapFor(config, key, next);
+  if (check && (await ageDecrypt(config, expandHome(check), wrappedKey(config))).toString() !== key.toString()) {
+    await wrapFor(config, key, now);
+    die('the new holder could not open the data key; nothing was changed', 1);
+  }
+  commitAndPush(config, `data key: ${add ? 'added' : 'removed'} a holder`);
+  console.log(`holders now: ${next.length}`);
+  return 0;
+}
+
+const sameContent = (abs, e, salt, chunkMB) => {
+  try {
+    const st = fs.lstatSync(abs);
+    return st.isFile() && st.size === e.s && chunkIds(abs, e.s, salt, chunkMB).join() === e.b.join();
+  } catch {
+    return false;
+  }
+};
+
+/** Move a file that is in the way to the set-aside folder, keeping its path. */
+function setAside(abs, asideRoot) {
+  const to = path.join(asideRoot, path.relative(HOME, abs));
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.renameSync(abs, to);
+  return to;
+}
+
+async function restore() {
+  const config = loadConfig({ required: false });
+  const identity = await needIdentity(config);
+  const root = expandHome(option('--root') || HOME);
+  const only = option('--only');
+  const index = await readIndex(config, identity);
+  const target = (p) => path.join(root, p);
+  const inScope = (p) => !only || p === only || p.startsWith(`${only.replace(/\/$/, '')}/`);
+  const aside = path.join(config.state, 'set-aside', new Date().toISOString().replace(/[:.]/g, '-'));
+  const counts = { written: 0, same: 0, setAside: 0, links: 0, cloned: 0 };
+  // Inside a checkout cloned just now, a file from the backup replaces the clone's own copy.
+  const cloned = [];
+  const inClone = (abs) => cloned.some((d) => abs.startsWith(d + path.sep));
+
+  // Checkouts first, so their changed files from the backup land on top of the clone.
+  for (const c of index.checkouts.filter((c) => inScope(c.p))) {
+    const dir = target(c.p);
+    if (fs.existsSync(path.join(dir, '.git'))) {
+      if (git(dir, ['rev-parse', 'HEAD']).out.trim() === c.head) continue;
+      console.log(`checkout ${c.p}: already there at another commit; left as it is`);
+      continue;
+    }
+    if (dryRun) {
+      console.log(`would clone ${c.url} into ${c.p} at ${c.head.slice(0, 12)}`);
+      continue;
+    }
+    if (fs.existsSync(dir) && fs.readdirSync(dir).length) setAside(dir, aside), (counts.setAside += 1);
+    fs.mkdirSync(path.dirname(dir), { recursive: true });
+    const cl = run('git', ['clone', '-q', '--no-checkout', c.url, dir], { timeout: 3600_000 });
+    if (cl.code !== 0) {
+      console.log(`checkout ${c.p}: clone failed: ${cl.err.trim().split('\n').at(-1)}`);
+      continue;
+    }
+    const co = c.branch ? git(dir, ['checkout', '-q', '-B', c.branch, c.head]) : git(dir, ['checkout', '-q', '--detach', c.head]);
+    if (co.code !== 0) console.log(`checkout ${c.p}: could not check out ${c.head.slice(0, 12)}: ${co.err.trim()}`);
+    if (c.branch) git(dir, ['branch', '-q', '--set-upstream-to', `origin/${c.branch}`, c.branch]);
+    for (const f of c.deleted) fs.rmSync(path.join(dir, f), { force: true });
+    cloned.push(dir);
+    counts.cloned += 1;
+  }
+
+  const entries = index.entries.filter((e) => inScope(e.p));
+  const files = entries.filter((e) => e.t === 'f');
+  const parallel = Math.max(2, os.cpus().length);
+  for (const d of entries.filter((e) => e.t === 'd')) if (!dryRun) fs.mkdirSync(target(d.p), { recursive: true });
+  await pool(files, parallel, async (e) => {
+    const abs = target(e.p);
+    if (sameContent(abs, e, index.salt, index.chunkMB)) {
+      counts.same += 1;
+      if (!dryRun) fs.chmodSync(abs, e.m), fs.utimesSync(abs, e.mt / 1000, e.mt / 1000);
+      return;
+    }
+    if (dryRun) return (counts.written += 1);
+    const parts = [];
+    for (const id of e.b) {
+      const part = zlib.gunzipSync(await ageDecrypt(config, identity, blobPath(config.store, id)));
+      if (crypto.createHash('sha256').update(index.salt).update(part).digest('hex') !== id) throw new Error(`a blob of ${e.p} does not match its id; the store is damaged`);
+      parts.push(part);
+    }
+    const data = Buffer.concat(parts);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    if ((fs.existsSync(abs) || isLink(abs)) && !inClone(abs)) setAside(abs, aside), (counts.setAside += 1);
+    const tmp = `${abs}.restore-tmp`;
+    fs.writeFileSync(tmp, data, { mode: e.m });
+    fs.chmodSync(tmp, e.m);
+    fs.renameSync(tmp, abs);
+    fs.utimesSync(abs, e.mt / 1000, e.mt / 1000);
+    counts.written += 1;
+  });
+  for (const l of entries.filter((e) => e.t === 'l')) {
+    const abs = target(l.p);
+    if (isLink(abs) && fs.readlinkSync(abs) === l.l) continue;
+    if (dryRun) {
+      counts.links += 1;
+      continue;
+    }
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    if (fs.existsSync(abs) || isLink(abs)) setAside(abs, aside), (counts.setAside += 1);
+    fs.symlinkSync(l.l, abs);
+    try {
+      fs.lutimesSync(abs, l.mt / 1000, l.mt / 1000);
+    } catch {
+      // a link's own time cannot be set on every system
+    }
+    counts.links += 1;
+  }
+  // Folder modes and times last, deepest first, since writing into a folder changes its time.
+  if (!dryRun) {
+    for (const d of entries.filter((e) => e.t === 'd').sort((a, b) => b.p.length - a.p.length)) {
+      fs.chmodSync(target(d.p), d.m);
+      fs.utimesSync(target(d.p), d.mt / 1000, d.mt / 1000);
+    }
+  }
+  // Prime the local cache, so the next backup from this machine reuses the stored blobs.
+  if (!dryRun && root === HOME && !only) {
+    fs.mkdirSync(config.state, { recursive: true });
+    const cache = { salt: index.salt, files: {} };
+    for (const e of files) {
+      const st = fs.lstatSync(target(e.p));
+      cache.files[e.p] = { s: e.s, mt: Math.floor(st.mtimeMs), ino: st.ino, b: e.b };
+    }
+    fs.writeFileSync(path.join(config.state, 'cache.json'), JSON.stringify(cache));
+  }
+  console.log(
+    `${dryRun ? 'would restore' : 'restored'}: ${counts.written} file(s) written, ${counts.same} already the same, ${counts.links} link(s), ${counts.cloned} checkout(s) cloned` +
+      (counts.setAside ? `, ${counts.setAside} older file(s) set aside in ${tilde(aside)}` : ''),
+  );
+  if (index.held.length) console.log(`not in the backup (held back as possible secrets): ${index.held.length} file(s); run \`plan\` to list them`);
+}
+
+const isLink = (abs) => {
+  try {
+    return fs.lstatSync(abs).isSymbolicLink();
+  } catch {
+    return false;
+  }
+};
+
+// ---------------------------------------------------------------- verify
+
+async function verify() {
+  const config = loadConfig({ required: false });
+  const index = await readIndex(config, await needIdentity(config));
+  const root = expandHome(option('--root') || HOME);
+  const diffs = [];
+  const say = (p, what) => diffs.push(`${p}: ${what}`);
+  for (const e of index.entries) {
+    const abs = path.join(root, e.p);
+    let st;
+    try {
+      st = fs.lstatSync(abs);
+    } catch {
+      say(e.p, 'missing');
+      continue;
+    }
+    const type = st.isSymbolicLink() ? 'l' : st.isDirectory() ? 'd' : st.isFile() ? 'f' : '?';
+    if (type !== e.t) {
+      say(e.p, `is a ${type}, was a ${e.t}`);
+      continue;
+    }
+    if (e.t === 'l') {
+      if (fs.readlinkSync(abs) !== e.l) say(e.p, `link points to ${fs.readlinkSync(abs)}, was ${e.l}`);
+      continue;
+    }
+    if ((st.mode & 0o7777) !== e.m) say(e.p, `mode ${(st.mode & 0o7777).toString(8)}, was ${e.m.toString(8)}`);
+    if (e.t === 'f') {
+      if (st.size !== e.s) say(e.p, `size ${st.size}, was ${e.s}`);
+      else if (chunkIds(abs, e.s, index.salt, index.chunkMB).join() !== e.b.join()) say(e.p, 'content differs');
+    }
+    if (Math.floor(st.mtimeMs) !== e.mt) say(e.p, `time ${new Date(st.mtimeMs).toISOString()}, was ${new Date(e.mt).toISOString()}`);
+  }
+  for (const c of index.checkouts) {
+    const head = git(path.join(root, c.p), ['rev-parse', 'HEAD']).out.trim();
+    if (head !== c.head) say(c.p, head ? `checkout at ${head.slice(0, 12)}, was ${c.head.slice(0, 12)}` : 'checkout missing');
+  }
+  const kinds = {};
+  for (const d of diffs) {
+    const k = d.replace(/^.*?: /, '').split(' ')[0];
+    kinds[k] = (kinds[k] || 0) + 1;
+  }
+  console.log(`checked ${index.entries.length} entr(ies) and ${index.checkouts.length} checkout(s) from the backup of ${index.at}: ${diffs.length} difference(s)${diffs.length ? ` (${Object.entries(kinds).map(([k, n]) => `${n} ${k}`).join(', ')})` : ''}`);
+  for (const d of diffs.slice(0, Number(option('--max')) || 200)) console.log(`  ${d}`);
+  return diffs.length ? 1 : 0;
+}
+
+// ---------------------------------------------------------------- tools: the pinned versions
+
+async function tools() {
+  const config = loadConfig({ required: false });
+  const m = (await readIndex(config, await needIdentity(config))).manifest;
+  const steps = [];
+  const nvm = `. "${process.env.NVM_DIR || path.join(HOME, '.nvm')}/nvm.sh"`;
+  if (m.nvm) {
+    for (const [v, pkgs] of Object.entries(m.nvm.node)) {
+      steps.push(`${nvm} && nvm install ${v}`);
+      const wanted = Object.entries(pkgs).filter(([n]) => !['npm', 'corepack'].includes(n));
+      if (wanted.length) steps.push(`${nvm} && nvm exec ${v} npm install -g ${wanted.map(([n, ver]) => `${n}@${ver}`).join(' ')}`);
+    }
+    if (m.nvm.default) steps.push(`${nvm} && nvm alias default ${m.nvm.default}`);
+  }
+  for (const [n, v] of Object.entries(m.uvTools || {})) steps.push(`uv tool install --force ${n}==${v}`);
+  for (const [n, v] of Object.entries(m.pipx || {})) if (v) steps.push(`pipx install --force ${n}==${v}`);
+  for (const [n, v] of Object.entries(m.cargo || {})) steps.push(`cargo install ${n} --version ${v}`);
+  const claude = /(\d+\.\d+\.\d+)/.exec(m.versions?.claude || '')?.[1];
+  if (claude) steps.push(`curl -fsSL https://claude.ai/install.sh | bash -s ${claude}`);
+  let failed = 0;
+  for (const s of steps) {
+    if (dryRun) {
+      console.log(`would run: ${s}`);
+      continue;
+    }
+    console.log(`run: ${s}`);
+    const r = spawnSync('bash', ['-c', s], { stdio: 'inherit' });
+    if (r.status !== 0) (failed += 1), console.log(`  FAILED (exit ${r.status})`);
+  }
+  // What a package manager cannot pin: report every program in ~/.local/bin that differs.
+  const now = manifest(config);
+  for (const [n, want] of Object.entries(m.localBin || {})) {
+    const have = now.localBin?.[n];
+    if (!have) console.log(`~/.local/bin/${n}: missing${want.link ? ` (was a link to ${want.link})` : ''}`);
+    else if (want.sha256 && have.sha256 !== want.sha256) console.log(`~/.local/bin/${n}: a different build than the backup's`);
+    else if (want.link && have.link !== want.link) console.log(`~/.local/bin/${n}: links to ${have.link}, was ${want.link}`);
+  }
+  for (const [n, v] of Object.entries(m.versions || {})) if (now.versions[n] !== v) console.log(`${n}: ${now.versions[n] || 'missing'}, was ${v}`);
+  return failed ? 1 : 0;
+}
+
+// ---------------------------------------------------------------- main
+
+async function main() {
+  switch (cmd) {
+    case 'run':
+      return backupRun();
+    case 'manifest':
+      console.log(JSON.stringify(manifest(loadConfig({ required: false })), null, 2));
+      return 0;
+    case 'keygen': {
+      const file = argv[1] && expandHome(argv[1]);
+      if (!file) die('give the file for the new private key: keygen <file>', 2);
+      if (fs.existsSync(file)) die(`${tilde(file)} already exists; it is never overwritten`, 2);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const r = run('age-keygen', ['-o', file]);
+      if (r.code !== 0) die(`age-keygen failed: ${r.err.trim()}`);
+      fs.chmodSync(file, 0o600);
+      console.log(/age1[0-9a-z]+/.exec(r.err)?.[0] || '');
+      return 0;
+    }
+    case 'plan': {
+      const config = loadConfig({ required: false });
+      const index = await readIndex(config, await needIdentity(config));
+      const { entries, manifest: _m, salt: _s, ...rest } = index;
+      console.log(JSON.stringify({ ...rest, files: entries.filter((e) => e.t === 'f').length, checkouts: index.checkouts.map((c) => ({ p: c.p, url: c.url, head: c.head })) }, null, 2));
+      return 0;
+    }
+    case 'init-key':
+      return initKey();
+    case 'add-holder':
+      return changeHolder(true);
+    case 'remove-holder':
+      return changeHolder(false);
+    case 'restore':
+      return restore();
+    case 'verify':
+      return verify();
+    case 'tools':
+      return tools();
+    default:
+      console.error('usage: backup.mjs run|manifest|keygen|init-key|add-holder|remove-holder|plan|restore|verify|tools (see the top of this file)');
+      return 2;
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().then(
+    (code) => (process.exitCode = code || 0),
+    (err) => {
+      console.error(`backup: ${err.message}`);
+      process.exitCode = 1;
+    },
+  );
+}
