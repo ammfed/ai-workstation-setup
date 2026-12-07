@@ -55,6 +55,8 @@ const option = (name) => {
   return i >= 0 ? argv[i + 1] : undefined;
 };
 const HOME = os.homedir();
+// A clone or push that needs a sign-in fails at once instead of waiting for a password nobody types.
+process.env.GIT_TERMINAL_PROMPT = '0';
 const expandHome = (p) => path.resolve(String(p).replace(/^~(?=$|[\\/])/, HOME));
 const tilde = (p) => (p === HOME || p.startsWith(HOME + path.sep) ? `~${p.slice(HOME.length)}` : p);
 const dryRun = flag('--dry-run');
