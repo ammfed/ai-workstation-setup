@@ -1,11 +1,12 @@
 // Tests for the optional pieces: the Pixel Agents settings and office-names patch, the
-// office-names helper, the stow reminder, the merge permission, the link-open guard, the
+// office-names helper, the stow reminder, the Firstmate session names, the merge permission, the link-open guard, the
 // lavish-axi wrapper, skill updates, OpenWhispr AppImage detection, and the value checks
 // behind their questions, and the clone folders of the backpass gate. Invented values and
 // invented program text only; a temporary folder stands in for the home.
 // Run: node --test test/optional-pieces.test.mjs
 
 import assert from 'node:assert/strict';
+import { backupsOf } from './backups-helper.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,11 +19,11 @@ import { installSkill, setHook, settingsPath } from '../lib/claude.mjs';
 import { cswapThreshold, researchBrowserPort } from '../modules/agent-clis/module.mjs';
 import { createHash } from 'node:crypto';
 import { PATCH_MARKER, PRISTINE_SHA256, earlierOfficeNamesHelper, mergePixelSettings, patchPixelAgents, patchPixelCli, planPixelPatch } from '../modules/agent-clis/pixel-agents.mjs';
-import { PR_MERGE_RULES, registerContextReminder, reminderTokens } from '../modules/claude-code/module.mjs';
-import backpass from '../modules/backpass/module.mjs';
+import { GIT_HOOK_NAMES, GITLEAKS, PR_MERGE_RULES, registerContextReminder, reminderTokens } from '../modules/claude-code/module.mjs';
+import backpass, { scheduledCrontab } from '../modules/backpass/module.mjs';
 import { cloneRootDirs, listCloneRoots } from '../templates/backpass/bin/backpass-gate.mjs';
-import { findOpenWhisprAppImage, lavishUnits, openGuardSeconds } from '../modules/extras/module.mjs';
-import firstmate, { isLinkedWorktree, stowTokens } from '../modules/firstmate/module.mjs';
+import { MARKITDOWN_SPEC, findOpenWhisprAppImage, installMarkitdown, lavishUnits, openGuardSeconds } from '../modules/extras/module.mjs';
+import firstmate, { WEEKLY_ITEM, hasWeeklyItem, isLinkedWorktree, nextMonday, stowTokens } from '../modules/firstmate/module.mjs';
 import openrouter, { MODEL_CHOICES, withEnv } from '../modules/openrouter/module.mjs';
 import dotfiles, { parseLinks } from '../modules/dotfiles/module.mjs';
 import preferences from '../modules/preferences/module.mjs';
@@ -30,6 +31,7 @@ import { renderBriefInclude } from '../modules/preferences/render.mjs';
 import skills, { writeBundledSkill } from '../modules/skills/module.mjs';
 import { cursorBlinkMs } from '../modules/terminal/module.mjs';
 import { officeNames } from '../templates/pixel-agents/bin/pixel-office-names.mjs';
+import { taskTitle, titleFor } from '../templates/claude-code/bin/firstmate-session-name.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const unix = process.platform !== 'win32';
@@ -142,12 +144,12 @@ test('the installer step restores a hand-patched cli.js from its untouched copy 
   try {
     await patchPixelAgents(ctx);
     assert.equal(fs.readFileSync(path.join(dist, 'cli.js'), 'utf8'), patchPixelCli(FAKE_CLI, '1.4.1'));
-    const backups = fs.readdirSync(dist).filter((n) => n.startsWith('cli.js.bak-'));
+    const backups = backupsOf(home, path.join(dist, 'cli.js'));
     assert.equal(backups.length, 1);
-    assert.equal(fs.readFileSync(path.join(dist, backups[0]), 'utf8'), HAND_PATCHED);
+    assert.equal(fs.readFileSync(backups[0], 'utf8'), HAND_PATCHED);
     assert.equal(fs.readFileSync(path.join(dist, 'cli.js.orig'), 'utf8'), FAKE_CLI);
     await patchPixelAgents(ctx);
-    assert.equal(fs.readdirSync(dist).filter((n) => n.startsWith('cli.js.bak-')).length, 1);
+    assert.equal(backupsOf(home, path.join(dist, 'cli.js')).length, 1);
   } finally {
     PRISTINE_SHA256['1.4.1'] = saved;
   }
@@ -266,8 +268,8 @@ test('a stow reminder hook lands only in the settings file it is given', () => {
   fs.writeFileSync(local, JSON.stringify({ env: { SAMPLE: '1' } }));
   process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
   try {
-    setHook(ctx, 'UserPromptSubmit', 'context-reminder.mjs', 'node "context-reminder.mjs" 200000 "Run /stow now"', local);
-    setHook(ctx, 'UserPromptSubmit', 'context-reminder.mjs', 'node "context-reminder.mjs" 300000 "Run /stow now"', local);
+    setHook(ctx, 'UserPromptSubmit', 'context-reminder.mjs', 'node "context-reminder.mjs" 200000 "Run /stow now"', { file: local });
+    setHook(ctx, 'UserPromptSubmit', 'context-reminder.mjs', 'node "context-reminder.mjs" 300000 "Run /stow now"', { file: local });
     const s = JSON.parse(fs.readFileSync(local, 'utf8'));
     assert.equal(s.env.SAMPLE, '1');
     assert.deepEqual(s.hooks.UserPromptSubmit, [{ hooks: [{ type: 'command', command: 'node "context-reminder.mjs" 300000 "Run /stow now"' }] }]);
@@ -399,7 +401,7 @@ test('writeFile replace keeps a backup and writes without asking', async () => {
   const ctx = context(home);
   assert.equal(await ctx.writeFile(file, 'new', { onConflict: 'replace' }), true);
   assert.equal(fs.readFileSync(file, 'utf8'), 'new');
-  assert.equal(fs.readdirSync(home).filter((f) => f.startsWith('tool.js.bak-')).length, 1);
+  assert.equal(backupsOf(home, file).length, 1);
   assert.equal(await context(home, { dryRun: true }).writeFile(file, 'newer', { onConflict: 'replace' }), true);
   assert.equal(fs.readFileSync(file, 'utf8'), 'new');
 });
@@ -495,7 +497,8 @@ test('a backup of a file inside a skill folder goes to the setup backups folder,
   const copies = fs.readdirSync(kept).filter((n) => n.startsWith('SKILL.md.bak-'));
   assert.equal(copies.length, 1);
   assert.equal(fs.readFileSync(path.join(kept, copies[0]), 'utf8'), 'old\n');
-  assert.equal(fs.readdirSync(home).filter((n) => n.startsWith('notes.txt.bak-')).length, 1, 'other files keep their backup beside them');
+  assert.equal(backupsOf(home, other).length, 1, 'other files go to the same backups folder');
+  assert.deepEqual(fs.readdirSync(home).filter((n) => n.includes('.bak-')), [], 'none beside the file');
 });
 
 test('a service file that differs only in its PATH line is up to date', async () => {
@@ -597,24 +600,55 @@ test('the playbook sets the review stakes once per project at capture: full run 
   assert.match(rule, /an agent never lowers them on its own/);
 });
 
+test('the capture line sets once per project whether paperwork merges on green checks, and only the owner picks it', () => {
+  const text = fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', 'SKILL.md'), 'utf8');
+  const rule = text.slice(text.indexOf('8. **Set the review stakes once per project, at capture.**'), text.indexOf('## 3. Evidence and research'));
+  assert.match(rule, /\*\*Merges:\*\* .*Paperwork merges when its checks pass \(notes, research, decision records, documents, prototypes\), or every merge waits for the owner's word/);
+  // What always waits, and the one-line notice, live in the merge rule of working-preferences.md.
+  assert.match(rule, /What always waits for the owner's word, and the one-line notice for each automatic merge, follow the merge rule in working-preferences\.md \(Safety\)\./);
+  assert.doesNotMatch(rule, /Product code, sign-in, real data/);
+  assert.match(rule, /This choice is the owner's alone.*Until the owner picks, every merge waits/s);
+});
+
 test('the playbook names every skill the installer offers, once: as a phase owner, as the supervisor or in its table of skills that own no phase', () => {
   const text = fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', 'SKILL.md'), 'utf8');
   const section = text.slice(text.indexOf('## Phases'), text.indexOf('## 1. Stage gates'));
   const cells = (l) => l.split('|').slice(1, -1).map((c) => c.trim());
   const owners = section.split('\n').filter((l) => /^\| \d+\. /.test(l) && cells(l).length === 7).map((l) => cells(l)[4]).join(' ');
-  const supervisor = section.match(/^\| Phase \| The \/([\w-]+) check \|$/m)?.[1];
-  assert.equal(supervisor, 'kun', 'the phases section has a per-phase check table for its supervisor skill');
-  const rest = section.slice(section.indexOf('**Skills that own no phase.**'));
-  assert.ok(rest.length > 0 && section.includes('**Skills that own no phase.**'), 'the phases section has a table of skills that own no phase');
-  const table = rest.slice(rest.indexOf('\n| Skill |'), rest.indexOf('\n\n', rest.indexOf('\n| Skill |')));
-  const noPhase = table.split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| Skill |') && !l.startsWith('| ---')).map((l) => cells(l)[0].replace(/ \(owner starts it\)$/, ''));
+  // The supervisor's check table and the table of skills that own no phase live in the companion phase-checks.md.
+  const companion = fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', 'phase-checks.md'), 'utf8');
+  const supervisor = companion.match(/^\| Phase \| The \/([\w-]+) check \|$/m)?.[1];
+  assert.equal(supervisor, 'kun', 'phase-checks.md has a per-phase check table for its supervisor skill');
+  assert.ok(section.includes('**Skills that own no phase.**') && section.includes('`phase-checks.md` lists each one'), 'the phases section points to the table of skills that own no phase');
+  const start = companion.indexOf('\n| Skill |');
+  assert.ok(start > 0, 'phase-checks.md has a table of skills that own no phase');
+  const end = companion.indexOf('\n\n', start);
+  const table = companion.slice(start, end < 0 ? undefined : end);
+  const noPhase = table.split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| Skill |') && !l.startsWith('| ---')).map((l) => cells(l)[0].replace(/ \((owner starts it|when installed)\)$/, ''));
   const named = (name, where) => new RegExp(`(^|[^\\w-])${name}([^\\w-]|$)`).test(where);
   const offered = skills.questions.find((q) => q.key === 'SKILLS').choices.flatMap((c) => [c.value, ...(c.helpers ?? [])]).filter((n) => n !== 'workflow-playbook');
   for (const name of offered) {
     const places = [named(name, owners), noPhase.includes(name), name === supervisor].filter(Boolean).length;
     assert.equal(places, 1, `${name} is named exactly once: as a phase owner, as the supervisor or as a skill that owns no phase`);
   }
-  for (const name of noPhase) assert.ok(offered.includes(name), `${name} in the playbook is a skill the installer offers`);
+  // shot-prompts ships with the playbook, so it is installed with it and never offered on its own.
+  const bundled = ['shot-prompts'];
+  // A skill this setup does not install is named only with "(when installed)", so the playbook works without it.
+  const optional = table.split('\n').filter((l) => / \(when installed\) \|/.test(l)).map((l) => cells(l)[0].replace(/ \(when installed\)$/, ''));
+  assert.deepEqual(optional, ['create-system-design']);
+  for (const name of optional) assert.ok(!offered.includes(name), `${name} is offered, so it needs no "(when installed)"`);
+  for (const name of noPhase) assert.ok(offered.includes(name) || bundled.includes(name) || optional.includes(name), `${name} in the playbook is a skill the installer offers`);
+});
+
+test('the playbook loads Kun lightly: the route file at session start, the other files only when a check names them', () => {
+  const text = fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', 'SKILL.md'), 'utf8');
+  const line = text.split('\n').find((l) => l.startsWith('- Load Kun lightly.'));
+  assert.ok(line, 'the Kun paragraph has the light-load line');
+  // The ENTRY.md-only start itself lives in the Kun rule of working-preferences.md.
+  assert.match(line, /The `ENTRY\.md`-only start in working-preferences\.md holds even where the kun skill says to read all of its files\./);
+  assert.match(line, /Open the tools list \(`TOOLS\.md`\) at capture and at improve/);
+  assert.match(line, /Open the opinions file \(`OPINIONS\.md`\) only when a check needs Kun's view on a named question/);
+  assert.match(line, /Never load the voice file \(`VOICE\.md`\) for this work/);
 });
 
 test('the playbook gives every phase one /kun check, in phase order', () => {
@@ -623,7 +657,9 @@ test('the playbook gives every phase one /kun check, in phase order', () => {
   const cells = (l) => l.split('|').slice(1, -1).map((c) => c.trim());
   const rows = section.split('\n').filter((l) => /^\| \d+\. /.test(l));
   const phases = rows.filter((l) => cells(l).length === 7).map((l) => cells(l)[0]);
-  const checks = rows.filter((l) => cells(l).length === 2).map((l) => cells(l)[0]);
+  const companion = fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', 'phase-checks.md'), 'utf8');
+  const checks = companion.split('\n').filter((l) => /^\| \d+\. /.test(l) && cells(l).length === 2).map((l) => cells(l)[0]);
+  assert.match(section, /run the phase's \/kun check: its row in `phase-checks\.md`/);
   assert.equal(phases.length, 10);
   assert.deepEqual(checks, phases, 'one /kun check row per phase, in phase order');
 });
@@ -633,10 +669,11 @@ test('picking workflow-playbook installs kun with it, once, even when kun is unt
   const without = skillsDryRun(`SKILLS=tdd,workflow-playbook\nSKILLS_OFFERED=${offered}\n`);
   assert.equal(without.code, 0, without.out);
   assert.match(without.out, /would install: tdd, workflow-playbook, kun \(for workflow-playbook\)\n/);
-  assert.equal(without.out.match(/skills add kunchenguid\/kun --skill kun /g)?.length, 1, without.out);
+  assert.equal(without.out.match(/skills add kunchenguid\/kun#6c43e629927e2d2387ece67af6b200dc481db600 --skill kun /g)?.length, 1, without.out);
+  assert.match(without.out, /would download Kun's ENTRY\.md, TOOLS\.md, OPINIONS\.md, VOICE\.md at 6c43e62 to /, 'a pinned kun brought by the playbook gets its pinned copy too');
   const withKun = skillsDryRun(`SKILLS=kun,workflow-playbook\nSKILLS_OFFERED=${offered}\n`);
   assert.match(withKun.out, /would install: kun, workflow-playbook\n/);
-  assert.equal(withKun.out.match(/skills add kunchenguid\/kun --skill kun /g)?.length, 1, withKun.out);
+  assert.equal(withKun.out.match(/skills add kunchenguid\/kun#6c43e629927e2d2387ece67af6b200dc481db600 --skill kun /g)?.length, 1, withKun.out);
   const alone = skillsDryRun(`SKILLS=tdd\nSKILLS_OFFERED=${offered}\n`);
   assert.doesNotMatch(alone.out, /kunchenguid\/kun /);
 });
@@ -690,6 +727,28 @@ test('the lavish-axi wrapper sets no-open and runs the next lavish-axi on PATH',
   assert.equal(alone.status, 127);
 });
 
+test('only the last three backups of a file are kept, and a fourth removes the oldest', () => {
+  const home = tempHome();
+  const file = path.join(home, 'rules', 'note.md');
+  const other = path.join(home, 'rules', 'other.md');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, 'now');
+  fs.writeFileSync(other, 'other');
+  const folder = path.join(home, '.config', 'ai-workstation-setup', 'backups', 'files', 'rules');
+  fs.mkdirSync(folder, { recursive: true });
+  for (const stamp of ['20260101-000001', '20260101-000002', '20260101-000003']) {
+    fs.writeFileSync(path.join(folder, `note.md.bak-${stamp}`), stamp);
+  }
+  fs.writeFileSync(path.join(folder, 'other.md.bak-20250101-000001'), 'keep');
+  context(home).backup(file); // the fourth copy
+  const kept = backupsOf(home, file).map((f) => path.basename(f));
+  assert.equal(kept.length, 3);
+  assert.ok(!kept.includes('note.md.bak-20260101-000001'), 'the oldest copy is gone');
+  assert.ok(kept.includes('note.md.bak-20260101-000003'));
+  assert.equal(backupsOf(home, other).length, 1, 'another file keeps its own copies');
+  assert.deepEqual(fs.readdirSync(path.dirname(file)).sort(), ['note.md', 'other.md'], 'nothing beside the file');
+});
+
 test('a file this run created is not backed up when the same run changes it again', async () => {
   const home = tempHome();
   const file = path.join(home, 'settings.json');
@@ -703,7 +762,7 @@ test('a file this run created is not backed up when the same run changes it agai
   // A file that was there before the run is still backed up, once.
   const next = context(home);
   next.updateJson(file, (s) => (s.c = 3));
-  assert.equal(fs.readdirSync(home).filter((f) => f.startsWith('settings.json.bak-')).length, 1);
+  assert.equal(backupsOf(home, file).length, 1);
 });
 
 test('addUserPath adds a folder to PATH in the shell profile once, and skips one already on PATH', { skip: !unix }, async () => {
@@ -848,7 +907,7 @@ test('the end of the install lists the skills installed and skipped, then says t
   const { code, out } = skillsDryRun();
   assert.equal(code, 0, out);
   const tail = out.slice(out.indexOf('\nSummary'));
-  assert.match(tail, /would install: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, diagnosing-bugs, wayfinder, domain-modeling \(for wayfinder\), research \(for wayfinder\), prototype \(for wayfinder\), find-docs, stow, retro, writing-for-agents \(for retro\), workflow-playbook, motion-designer\n/);
+  assert.match(tail, /would install: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, setup-matt-pocock-skills, triage, diagnosing-bugs, wayfinder, domain-modeling \(for wayfinder\), research \(for wayfinder\), prototype \(for wayfinder\), find-docs, stow, retro, writing-for-agents \(for retro\), workflow-playbook, motion-designer\n/);
   assert.match(tail, /skipped: no-mistakes: the no-mistakes CLI is not installed/);
   assert.match(tail, /skipped: composio-cli: the composio CLI is not installed/);
   assert.doesNotMatch(tail, /failed:/);
@@ -901,7 +960,7 @@ function firstmateFixture() {
   return { home, dir, ops, standalone, linked };
 }
 
-async function runFirstmate(f) {
+async function runFirstmate(f, extra = {}) {
   const answers = {
     FIRSTMATE_DIR: f.dir,
     FIRSTMATE_HOME: f.ops,
@@ -909,6 +968,7 @@ async function runFirstmate(f) {
     FIRSTMATE_DISPATCH: 'none',
     FIRSTMATE_STOW_REMINDER: 'no',
     FIRSTMATE_WATCH_UPDATES: 'no',
+    ...extra,
   };
   const ctx = new Context({
     platform: { ...detectPlatform(), os: 'linux', shell: 'bash', home: f.home },
@@ -920,7 +980,11 @@ async function runFirstmate(f) {
   });
   ctx.beginModule('firstmate');
   ctx.ensureTool = async () => {};
-  ctx.run = () => {};
+  // CI runners have no tasks-axi; the weekly item step only needs it on PATH.
+  const has = ctx.has.bind(ctx);
+  ctx.has = (tool) => tool === 'tasks-axi' || has(tool);
+  ctx.ran = [];
+  ctx.run = (cmd) => ctx.ran.push(cmd);
   for (const q of firstmate.questions) if (!q.when || q.when(ctx)) await ctx.ask(q);
   await capture(() => firstmate.install(ctx));
   return ctx;
@@ -928,6 +992,59 @@ async function runFirstmate(f) {
 
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const settingsOf = (where) => path.join(where, '.claude', 'settings.local.json');
+
+test('the firstmate module writes only into the second-mate homes FIRSTMATE_MATE_HOMES names, and never touches one left out', { skip: !unix }, async () => {
+  const f = firstmateFixture();
+  const ctx = await runFirstmate(f, { FIRSTMATE_MATE_HOMES: 'mate-linked', FIRSTMATE_STOW_REMINDER: 'yes', FIRSTMATE_WEEKLY_ITEM: 'yes' });
+  assert.deepEqual(ctx.record.failures, []);
+  assert.deepEqual(fs.readdirSync(f.standalone), ['.fm-secondmate-home'], 'the home left out gets no settings, backlog or anything else');
+  assert.ok(ctx.record.skips.some((s) => s.includes(`${f.standalone} is not in FIRSTMATE_MATE_HOMES`)));
+  assert.ok(fs.existsSync(settingsOf(f.linked)), 'the chosen home gets its stow reminder');
+  assert.ok(ctx.ran.some((cmd) => cmd.includes('tasks-axi add') && cmd.includes(f.linked)), 'and its weekly item');
+  assert.ok(!ctx.ran.some((cmd) => cmd.includes(f.standalone)), 'no command names the home left out');
+  // "all", the default, keeps every registered home; "none" touches none.
+  assert.equal((await runFirstmate(firstmateFixture())).get('FIRSTMATE_MATE_HOMES'), 'all');
+  const g = firstmateFixture();
+  const none = await runFirstmate(g, { FIRSTMATE_MATE_HOMES: 'none', FIRSTMATE_WEEKLY_ITEM: 'yes' });
+  for (const m of [g.standalone, g.linked]) assert.ok(!none.ran.some((cmd) => cmd.includes(m)), m);
+});
+
+test('a retired file that a settings file of any home still registers as a hook is kept, as the stow gate was', { skip: !unix }, async () => {
+  const f = firstmateFixture();
+  const claude = path.join(f.home, '.claude');
+  const saved = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = claude;
+  try {
+    const ctx = new Context({
+      platform: { ...detectPlatform(), os: 'linux', shell: 'bash', home: f.home },
+      dryRun: false,
+      interactive: false,
+      answers: new Map(Object.entries({ FIRSTMATE_DIR: f.dir, FIRSTMATE_HOME: f.ops })),
+      prompter: null,
+      repoRoot,
+    });
+    ctx.beginModule('claude-code');
+    const gate = path.join(claude, 'hooks', 'stow-gate.mjs');
+    await capture(() => ctx.writeFile(gate, '// the stow gate\n'));
+    // Only a second-mate home, not the user's own settings, still registers it (the 30 Nov case).
+    fs.mkdirSync(path.join(f.standalone, '.claude'), { recursive: true });
+    const hook = { hooks: { PreToolUse: [{ hooks: [{ type: 'command', command: `node "${gate}" 150000` }] }] } };
+    fs.writeFileSync(settingsOf(f.standalone), JSON.stringify(hook));
+    let removed;
+    await capture(() => (removed = ctx.removeShipped(gate, 'retired')));
+    assert.equal(removed, false);
+    assert.ok(fs.existsSync(gate), 'a registered hook file stays');
+    assert.ok(ctx.record.todos.some((t) => t.includes('still a hook in') && t.includes(settingsOf(f.standalone))));
+    // The same file with no registration left goes, as before.
+    fs.writeFileSync(settingsOf(f.standalone), JSON.stringify({ hooks: {} }));
+    await capture(() => (removed = ctx.removeShipped(gate, 'retired')));
+    assert.equal(removed, true);
+    assert.ok(!fs.existsSync(gate));
+  } finally {
+    if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = saved;
+  }
+});
 
 test('isLinkedWorktree tells a git worktree from a main checkout and a plain folder', { skip: !unix }, () => {
   const f = firstmateFixture();
@@ -969,13 +1086,13 @@ test('a re-run over an older install removes the clone pin and the rc export, an
   fs.writeFileSync(rc, ['alias ll="ls -l"', `export FM_HOME="${f.ops}"  # ai-workstation-setup`, 'export OTHER=1  # ai-workstation-setup', 'export FM_HOME_NOTE=mine', ''].join('\n'));
   await runFirstmate(f);
   assert.deepEqual(readJson(settingsOf(f.dir)), { env: { KEEP: '1' }, permissions: { allow: ['Bash(ls)'] } });
-  assert.ok(fs.readdirSync(path.join(f.dir, '.claude')).some((n) => n.startsWith('settings.local.json.bak-')));
+  assert.ok(backupsOf(f.home, settingsOf(f.dir).replace(/settings\.json$/, 'settings.local.json')).length > 0);
   const text = fs.readFileSync(rc, 'utf8');
   assert.doesNotMatch(text, /^export FM_HOME=/m);
   assert.match(text, /alias ll="ls -l"/);
   assert.match(text, /export OTHER=1/);
   assert.match(text, /export FM_HOME_NOTE=mine/);
-  assert.ok(fs.readdirSync(f.home).some((n) => n.startsWith('.bashrc.bak-')));
+  assert.ok(backupsOf(f.home, rc).length > 0);
 
   // A pin that was the only setting leaves no empty env behind.
   fs.writeFileSync(settingsOf(f.dir), JSON.stringify({ env: { FM_HOME: f.ops } }));
@@ -1001,6 +1118,58 @@ test('without an operational home the firstmate run removes an older export and 
   for (const q of firstmate.questions) if (!q.when || q.when(ctx)) await ctx.ask(q);
   await capture(() => firstmate.install(ctx));
   assert.equal(fs.readFileSync(rc, 'utf8'), 'export FM_HOME=/mine\n');
+});
+
+test('the weekly improvement item comes up from the next Monday, and a backlog that has it, open or closed, is left alone', () => {
+  assert.equal(nextMonday(new Date('2026-11-24T10:00:00Z')), '2026-11-30');
+  assert.equal(nextMonday(new Date('2026-11-29T23:00:00Z')), '2026-11-30');
+  assert.equal(nextMonday(new Date('2026-11-30T08:00:00Z')), '2026-12-07');
+  assert.equal(hasWeeklyItem(''), false);
+  assert.equal(hasWeeklyItem('## Queued\n- [ ] weekly-improvement-2 - Something else (kind: task)\n'), false);
+  assert.equal(hasWeeklyItem(`## Queued\n- [ ] ${WEEKLY_ITEM.id} - x (kind: task) (hold-kind: future)\n`), true);
+  assert.equal(hasWeeklyItem(`## Done\n- [x] ${WEEKLY_ITEM.id} - x (kind: task)\n`), true);
+  // No timer: the item is a backlog row, and nothing in it schedules a run.
+  assert.doesNotMatch(JSON.stringify(WEEKLY_ITEM), /cron|systemd|launchd|schedule/i);
+});
+
+test('each home backlog gets one weekly improvement item through tasks-axi, held until next Monday, and a re-run adds none', { skip: !unix }, async () => {
+  const f = firstmateFixture();
+  const run = async (extra = {}) => {
+    const ctx = new Context({
+      platform: { ...detectPlatform(), os: 'linux', shell: 'bash', home: f.home },
+      dryRun: false,
+      interactive: false,
+      answers: new Map(Object.entries({ FIRSTMATE_DIR: f.dir, FIRSTMATE_HOME: f.ops, FIRSTMATE_DISPATCH: 'none', FIRSTMATE_STOW_REMINDER: 'no', FIRSTMATE_WATCH_UPDATES: 'no', ...extra })),
+      prompter: null,
+      repoRoot,
+    });
+    ctx.beginModule('firstmate');
+    ctx.ensureTool = async () => {};
+    const commands = [];
+    ctx.run = (cmd) => commands.push(cmd);
+    ctx.has = (bin) => bin === 'tasks-axi';
+    for (const q of firstmate.questions) if (!q.when || q.when(ctx)) await ctx.ask(q);
+    await capture(() => firstmate.install(ctx));
+    assert.deepEqual(ctx.record.failures, []);
+    return commands.filter((c) => c.startsWith('tasks-axi '));
+  };
+  const first = await run();
+  // The main home and both second-mate homes, each an add then a dated future hold on its own backlog.
+  assert.equal(first.length, 6, first.join('\n'));
+  for (const home of [f.ops, f.standalone, f.linked]) {
+    const file = `'${path.join(home, 'data', 'backlog.md')}'`;
+    const mine = first.filter((c) => c.endsWith(`--file ${file}`));
+    assert.match(mine[0], new RegExp(`^tasks-axi add ${WEEKLY_ITEM.id} '.*\\(recurring, weekly\\)' --kind task --queue --body '`));
+    assert.match(mine[1], new RegExp(`^tasks-axi hold ${WEEKLY_ITEM.id} --reason '[^()]+' --kind future --until \\d{4}-\\d{2}-\\d{2} `));
+  }
+  // A home whose backlog already has it gets nothing; FIRSTMATE_WEEKLY_ITEM=no adds none anywhere.
+  for (const home of [f.ops, f.standalone, f.linked]) {
+    fs.mkdirSync(path.join(home, 'data'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'data', 'backlog.md'), `## Queued\n- [ ] ${WEEKLY_ITEM.id} - x (kind: task)\n`);
+  }
+  assert.deepEqual(await run(), []);
+  fs.rmSync(path.join(f.standalone, 'data', 'backlog.md'));
+  assert.deepEqual(await run({ FIRSTMATE_WEEKLY_ITEM: 'no' }), []);
 });
 
 // The openrouter module with invented answers; a temporary folder stands in for the Firstmate home.
@@ -1040,7 +1209,7 @@ test('opting in adds the two dispatch lines to a Firstmate .env and keeps its ot
   assert.doesNotMatch(out, /OPENROUTER_API_KEY in/);
 
   // A re-run changes nothing and makes no second backup.
-  const backups = () => fs.readdirSync(fmHome).filter((n) => n.startsWith('.env.bak-')).length;
+  const backups = () => backupsOf(home, env).length;
   assert.equal(backups(), 1);
   const again = await runOpenrouter(home, fmHome, { OPENROUTER_FIRSTMATE: 'yes' });
   assert.equal(fs.readFileSync(env, 'utf8'), `${HOME_ENV}FM_DISPATCH_PROVIDER=openrouter\nFM_DISPATCH_MODEL=typesafe/jev-1.13\n`);
@@ -1300,4 +1469,355 @@ test('dotfiles leaves a ~/.dotfiles that points elsewhere and refuses paths outs
   ctx.values.DOTFILES_LINKS = '../outside';
   assert.match(await capture(() => dotfiles.install(ctx)), /must be a path inside your dotfiles clone/);
   assert.deepEqual(parseLinks(' .bashrc, ,.config/x.toml '), ['.bashrc', '.config/x.toml']);
+});
+
+// An invented launch record in an operational-inbox folder, and the doorbell line naming it.
+function launchRecord(body) {
+  const dir = path.join(tempHome(), 'state', 'operational-inbox');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, '1-test.msg');
+  fs.writeFileSync(file, body);
+  return { file, prompt: `: Firstmate operational input waiting: read '${file}' and handle its contents as Firstmate operational input.` };
+}
+
+test('a task id becomes a session name in full words', () => {
+  assert.equal(taskTitle('ai-workstation-mate'), 'AI workstation mate');
+  assert.equal(taskTitle('session-names'), 'Session names');
+  assert.equal(taskTitle('aws-followup-findings'), 'AWS followup findings');
+  assert.equal(taskTitle('daily_sync.stall'), 'Daily sync stall');
+});
+
+test('the session-name hook names a session only from a Firstmate launch brief', () => {
+  const brief = '\u2063FIRSTMATE_OP: v1 launch-brief: # Task\nReport to: echo x >> /srv/fm/state/ai-workstation-mate.status\n';
+  const { file, prompt } = launchRecord(brief);
+  assert.equal(titleFor({ prompt }), 'AI workstation mate');
+  // A session that already has a name keeps it.
+  assert.equal(titleFor({ prompt, session_title: 'mine' }), '');
+  // Any other prompt, or a doorbell for something that is not a launch brief, stays quiet.
+  assert.equal(titleFor({ prompt: 'hello' }), '');
+  fs.writeFileSync(file, '\u2063FIRSTMATE_OP: v1 from-firstmate: see /srv/fm/state/other-task.status');
+  assert.equal(titleFor({ prompt }), '');
+  // A missing record, or a record outside an operational-inbox folder, stays quiet.
+  fs.rmSync(file);
+  assert.equal(titleFor({ prompt }), '');
+  const stray = path.join(tempHome(), 'x.msg');
+  fs.writeFileSync(stray, brief);
+  assert.equal(titleFor({ prompt: `: Firstmate operational input waiting: read '${stray}' and handle it.` }), '');
+});
+
+test('the session-name hook prints the sessionTitle Claude Code reads, and nothing for other prompts', () => {
+  const script = path.join(repoRoot, 'templates', 'claude-code', 'bin', 'firstmate-session-name.mjs');
+  const { prompt } = launchRecord('\u2063FIRSTMATE_OP: v1 launch-brief: status in /h/state/session-names.status\n');
+  const run = (input) => spawnSync(process.execPath, [script], { input, encoding: 'utf8' });
+  const named = run(JSON.stringify({ prompt, session_id: 's' }));
+  assert.equal(named.status, 0);
+  assert.deepEqual(JSON.parse(named.stdout), { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', sessionTitle: 'Session names' } });
+  for (const input of [JSON.stringify({ prompt: 'hello' }), 'not json', '']) {
+    const r = run(input);
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, '');
+  }
+});
+
+test('the firstmate run adds the session-name hook by default and removes it on no', { skip: !unix }, async () => {
+  const f = firstmateFixture();
+  await runFirstmate(f);
+  const settings = path.join(f.home, '.claude', 'settings.json');
+  const hooks = () => (readJson(settings).hooks?.UserPromptSubmit || []).flatMap((m) => m.hooks.map((h) => h.command));
+  const script = path.join(f.home, '.claude', 'hooks', 'firstmate-session-name.mjs');
+  assert.deepEqual(hooks(), [`node "${script}"`]);
+  assert.ok(fs.existsSync(script));
+  await runFirstmate(f, { FIRSTMATE_SESSION_NAMES: 'no' });
+  assert.deepEqual(hooks(), []);
+});
+
+// Runs the shipped stow gate once, as Claude Code would before a tool call, for a session whose
+// transcript holds `entries`. Returns the deny reason, or '' when the call is allowed.
+function gateReply(home, entries, { args = ['auto'], tool = 'Bash', toolInput = {}, cwd = home } = {}) {
+  const transcript = path.join(home, `gate-${Math.random().toString(36).slice(2)}.jsonl`);
+  fs.writeFileSync(transcript, entries.map((e) => JSON.stringify(e)).join('\n') + '\n');
+  const input = { hook_event_name: 'PreToolUse', transcript_path: transcript, cwd, tool_name: tool, tool_input: toolInput };
+  const script = path.join(repoRoot, 'templates', 'claude-code', 'bin', 'stow-gate.mjs');
+  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude') };
+  const r = spawnSync(process.execPath, [script, ...args], { input: JSON.stringify(input), encoding: 'utf8', env });
+  assert.equal(r.status, 0, r.stderr);
+  if (!r.stdout) return '';
+  const out = JSON.parse(r.stdout).hookSpecificOutput;
+  assert.equal(out.permissionDecision, 'deny');
+  return out.permissionDecisionReason;
+}
+
+const turn = (tokens) => ({ type: 'assistant', message: { usage: { input_tokens: tokens, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } });
+const stowCall = (tokens) => ({ type: 'assistant', message: { usage: turn(tokens).message.usage, content: [{ type: 'tool_use', name: 'Skill', input: { skill: 'stow' } }] } });
+
+test('the stow gate refuses tool calls past three quarters of the auto-compact window until a stow starts', () => {
+  const home = tempHome();
+  writeSettings(path.join(home, '.claude', 'settings.json'), { autoCompactWindow: 400000 });
+  assert.equal(gateReply(home, [turn(290000)]), '', 'below the line every call runs');
+  assert.match(gateReply(home, [turn(310000)]), /Stow gate: context is 310000 tokens, past the stow line of 300000 \(auto-compaction at 400000\)/);
+  assert.equal(gateReply(home, [turn(310000)], { tool: 'Skill', toolInput: { skill: 'stow' } }), '', 'the stow skill itself runs');
+  assert.equal(gateReply(home, [turn(305000), stowCall(310000), turn(320000)]), '', 'a started stow opens the gate');
+  assert.equal(gateReply(home, [turn(305000), { type: 'user', message: { content: '<command-name>/stow</command-name>' } }, turn(320000)]), '', 'a typed /stow counts');
+  assert.match(gateReply(home, [stowCall(100000), turn(320000)]), /past the stow line/, 'a stow far below the line does not count');
+  assert.match(gateReply(home, [stowCall(310000), { subtype: 'compact_boundary' }, turn(310000)]), /past the stow line/, 'a compaction re-arms the gate');
+  assert.equal(gateReply(home, [turn(200000)], { args: ['250000'] }), '');
+  assert.match(gateReply(home, [turn(260000)], { args: ['250000'] }), /stow line of 250000/);
+});
+
+test('the stow gate without a window gates at 150000 and allows the call on bad input', () => {
+  const home = tempHome();
+  assert.equal(gateReply(home, [turn(140000)]), '');
+  assert.match(gateReply(home, [turn(160000)]), /stow line of 150000\./);
+  const script = path.join(repoRoot, 'templates', 'claude-code', 'bin', 'stow-gate.mjs');
+  const r = spawnSync(process.execPath, [script], { input: 'not json', encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, '');
+});
+
+test('the stow gate answers without waiting for stdin to close', async () => {
+  const home = tempHome();
+  const transcript = path.join(home, 't.jsonl');
+  fs.writeFileSync(transcript, JSON.stringify(turn(160000)) + '\n');
+  const { spawn } = await import('node:child_process');
+  const script = path.join(repoRoot, 'templates', 'claude-code', 'bin', 'stow-gate.mjs');
+  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude') };
+  const run = (payload) =>
+    new Promise((resolve) => {
+      const child = spawn(process.execPath, [script], { env });
+      let out = '';
+      child.stdout.on('data', (d) => { out += d; });
+      const started = Date.now();
+      const kill = setTimeout(() => child.kill(), 10000);
+      child.on('exit', (code) => { clearTimeout(kill); resolve({ code, out, ms: Date.now() - started }); });
+      if (payload) child.stdin.write(payload); // stdin is never closed
+    });
+  const full = await run(JSON.stringify({ transcript_path: transcript, cwd: home, tool_name: 'Bash', tool_input: {} }));
+  assert.equal(full.code, 0);
+  assert.match(full.out, /"permissionDecision":"deny"/, 'a complete payload is answered at once');
+  assert.ok(full.ms < 1500, `took ${full.ms} ms`);
+  const silent = await run('');
+  assert.equal(silent.code, 0);
+  assert.equal(silent.out, '', 'no payload in 2 seconds allows the call');
+  assert.ok(silent.ms < 5000, `took ${silent.ms} ms`);
+});
+
+test('the stow gate is off by default and a dry run registers it on PreToolUse when chosen', () => {
+  const home = tempHome();
+  const answers = path.join(home, 'answers.env');
+  fs.writeFileSync(answers, 'CLAUDE_STOW_GATE=yes\nCLAUDE_STOW_GATE_TOKENS=250000\n');
+  const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude') };
+  const r = spawnSync(process.execPath, [path.join(repoRoot, 'lib', 'installer.mjs'), '--dry-run', '--yes', '--modules', 'claude-code', '--answers', answers], { encoding: 'utf8', env });
+  assert.match(r.stdout, /PreToolUse hook stow-gate\.mjs/, r.stdout + r.stderr);
+  assert.ok(r.stdout.includes(`would write ${path.join(home, '.claude', 'hooks', 'stow-gate.mjs')}`), r.stdout);
+  const example = fs.readFileSync(path.join(repoRoot, 'answers.example.env'), 'utf8');
+  assert.match(example, /^CLAUDE_STOW_GATE=no$/m);
+});
+
+// Runs the shipped helper model gate once, as Claude Code would before an Agent call.
+// Returns the deny reason, or '' when the call is allowed.
+function helperGateReply(toolInput, { tool = 'Agent', env = {}, raw, home = tempHome(), cwd = home } = {}) {
+  const script = path.join(repoRoot, 'templates', 'claude-code', 'bin', 'helper-model-gate.mjs');
+  const input = raw ?? JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: toolInput, cwd });
+  const childEnv = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude'), ...env };
+  if (!('CLAUDE_CODE_SUBAGENT_MODEL_FORCE' in env)) delete childEnv.CLAUDE_CODE_SUBAGENT_MODEL_FORCE;
+  const r = spawnSync(process.execPath, [script], { input, encoding: 'utf8', env: childEnv });
+  assert.equal(r.status, 0, r.stderr);
+  if (!r.stdout) return '';
+  const out = JSON.parse(r.stdout).hookSpecificOutput;
+  assert.equal(out.hookEventName, 'PreToolUse');
+  assert.equal(out.permissionDecision, 'deny');
+  return out.permissionDecisionReason;
+}
+
+test('the helper model gate refuses a helper with no model named and allows a named one', () => {
+  const task = { description: 'Find endpoints', prompt: 'List the API endpoints', subagent_type: 'general-purpose' };
+  const reason = helperGateReply(task);
+  assert.match(reason, /^Helper model gate: name a model for this helper\./);
+  assert.match(reason, /models-and-research skill/);
+  assert.ok(!reason.includes('\n'), 'the reason is one line');
+  assert.match(helperGateReply({ ...task, model: '' }), /name a model/, 'an empty model is not a name');
+  assert.match(helperGateReply({ ...task, model: '  ' }), /name a model/);
+  assert.match(helperGateReply(task, { tool: 'Task' }), /name a model/, 'the old Task name is gated too');
+  assert.match(helperGateReply({ prompt: 'x' }), /name a model/, 'no subagent_type is still a helper');
+  assert.equal(helperGateReply({ ...task, model: 'haiku' }), '');
+  assert.equal(helperGateReply({ ...task, model: 'sonnet' }, { tool: 'Task' }), '');
+  assert.equal(helperGateReply({ ...task, subagent_type: 'fork' }), '', 'a fork runs on its parent model by design');
+  assert.equal(helperGateReply(task, { env: { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '1' } }), '', 'a forced model cannot be passed, so nothing is refused');
+  assert.match(helperGateReply(task, { env: { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '' } }), /name a model/);
+  assert.equal(helperGateReply({ command: 'ls' }, { tool: 'Bash' }), '', 'other tools are never touched');
+  assert.equal(helperGateReply(null, { raw: 'not json' }), '', 'bad input allows the call');
+});
+
+const agentFile = (dir, name, model) => {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${name}-file.md`), `---\nname: ${name}\ndescription: sample\n${model === undefined ? '' : `model: ${model}\n`}---\n\nBody.\n`);
+};
+
+test('the helper model gate allows an agent type whose own definition names a model', () => {
+  const home = tempHome();
+  const userAgents = path.join(home, '.claude', 'agents');
+  agentFile(userAgents, 'reader', 'haiku');
+  agentFile(path.join(userAgents, 'nested'), 'deep-reader', '"sonnet"');
+  agentFile(userAgents, 'copycat', 'inherit');
+  agentFile(userAgents, 'plain');
+  const call = (type, opts = {}) => helperGateReply({ description: 'd', prompt: 'p', subagent_type: type }, { home, ...opts });
+  assert.equal(call('reader'), '', 'a user agent with model: haiku runs as defined');
+  assert.equal(call('deep-reader'), '', 'agent folders are scanned recursively and quotes are dropped');
+  assert.match(call('copycat'), /name a model/, 'model: inherit still needs a named model');
+  assert.match(call('plain'), /name a model/, 'a definition with no model still needs a named model');
+  assert.match(call('reader-file'), /name a model/, 'the type is the frontmatter name, not the file name');
+  assert.match(call('general-purpose'), /name a model/, 'a built-in type has no definition to read');
+  assert.match(call('some-plugin:reviewer'), /name a model/, 'a plugin type has no definition to read');
+
+  const repo = path.join(home, 'repo');
+  const sub = path.join(repo, 'pkg', 'app');
+  fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
+  fs.mkdirSync(sub, { recursive: true });
+  agentFile(path.join(repo, '.claude', 'agents'), 'project-helper', 'sonnet');
+  agentFile(path.join(sub, '.claude', 'agents'), 'reader', 'inherit');
+  assert.equal(call('project-helper', { cwd: sub }), '', 'project agents are found from cwd up to the repository root');
+  assert.match(call('project-helper'), /name a model/, 'a project agent outside cwd is not used');
+  assert.match(call('reader', { cwd: sub }), /name a model/, 'the closest definition wins over the user one');
+});
+
+test('the helper model gate is on by default and installs beside existing PreToolUse hooks', () => {
+  const home = tempHome();
+  const ctx = context(home);
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const mine = { matcher: 'Agent', hooks: [{ type: 'command', command: 'my-own-agent-check' }] };
+    writeSettings(settingsPath(ctx), { hooks: { PreToolUse: [mine] } });
+    const command = 'node "/x/.claude/hooks/helper-model-gate.mjs"';
+    setHook(ctx, 'PreToolUse', 'helper-model-gate.mjs', 'node "/old/helper-model-gate.mjs"');
+    setHook(ctx, 'PreToolUse', 'helper-model-gate.mjs', command, { matcher: 'Agent|Task' });
+    setHook(ctx, 'PreToolUse', 'helper-model-gate.mjs', command, { matcher: 'Agent|Task' });
+    const s = readJson(settingsPath(ctx));
+    assert.deepEqual(s.hooks.PreToolUse, [mine, { matcher: 'Agent|Task', hooks: [{ type: 'command', command }] }]);
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  }
+  const answers = path.join(home, 'answers.env');
+  fs.writeFileSync(answers, '');
+  const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude') };
+  const r = spawnSync(process.execPath, [path.join(repoRoot, 'lib', 'installer.mjs'), '--dry-run', '--yes', '--modules', 'claude-code', '--answers', answers], { encoding: 'utf8', env });
+  assert.match(r.stdout, /PreToolUse hook helper-model-gate\.mjs/, r.stdout + r.stderr);
+  assert.ok(r.stdout.includes(`would write ${path.join(home, '.claude', 'hooks', 'helper-model-gate.mjs')}`), r.stdout);
+  assert.match(fs.readFileSync(path.join(repoRoot, 'answers.example.env'), 'utf8'), /^CLAUDE_HELPER_MODEL_GATE=yes$/m);
+});
+
+test('markitdown installs one pinned, Office-only spec through uv or pipx, with a version check', async () => {
+  assert.equal(MARKITDOWN_SPEC, 'markitdown[docx,pptx,xlsx]==0.1.9');
+  for (const extra of ['pdf', 'audio', 'az-doc-intel', 'az-content-understanding', 'all']) assert.ok(!MARKITDOWN_SPEC.includes(extra));
+  const ctx = context(tempHome(), { dryRun: true });
+  ctx.platform.simulated = true;
+  let spec;
+  const orig = ctx.ensureTool.bind(ctx);
+  ctx.ensureTool = (s) => { spec = s; return orig(s); };
+  await installMarkitdown(ctx);
+  assert.equal(spec.name, 'markitdown');
+  assert.match(spec.check.cmd, /^markitdown --version$/);
+  assert.ok(spec.check.expect.test('markitdown 0.1.9'));
+  const ran = [];
+  await spec.install.default({ dryRun: false, platform: { simulated: false }, has: (n) => n === 'uv', run: (c) => ran.push(c) });
+  assert.deepEqual(ran, [`uv tool install '${MARKITDOWN_SPEC}'`]);
+  assert.throws(() => spec.install.default({ dryRun: false, platform: {}, has: () => false, run() {} }), Skip);
+});
+
+test('backpass: answering none takes away the schedule an earlier run added, and a crontab already right is left alone', () => {
+  const line = '*/30 * * * * node gate.mjs --scheduled >/dev/null 2>&1 # ai-workstation-setup backpass';
+  const other = '0 5 * * * unrelated';
+  assert.equal(scheduledCrontab(`${other}\n${line}\n`, null), `${other}\n`, 'none removes only the backpass line');
+  assert.equal(scheduledCrontab(`${other}\n`, null), null, 'no backpass line: nothing is rewritten');
+  assert.equal(scheduledCrontab(`${other}\n`, line), `${other}\n${line}\n`, '30m adds the line');
+  assert.equal(scheduledCrontab(`${other}\n${line}\n`, line), null, 'already there: nothing is rewritten');
+  assert.equal(scheduledCrontab(`${other}\n${line.replace('gate', 'old')}\n`, line), `${other}\n${line}\n`, 'an older line is replaced');
+});
+
+// Runs the shipped git guard once, as Claude Code would before a Bash call; '' when allowed.
+function gitGuardReply(command, tool = 'Bash') {
+  const script = path.join(repoRoot, 'templates', 'claude-code', 'bin', 'git-guard.mjs');
+  const r = spawnSync(process.execPath, [script], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command } }), encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  if (!r.stdout) return '';
+  const out = JSON.parse(r.stdout).hookSpecificOutput;
+  assert.equal(out.permissionDecision, 'deny');
+  return out.permissionDecisionReason;
+}
+
+test('the git guard blocks force-push, hard reset, clean and deleting a branch, and nothing else', () => {
+  const blocked = [
+    'git push --force', 'git push -f origin main', 'git push origin +main', 'git push --force-with-lease=main:abc origin main', 'git push --mirror',
+    'git push origin --delete old', 'git push origin :old', 'git reset --hard', 'git -C /tmp/x reset --hard HEAD~1', 'git clean -fdx', 'git clean',
+    'git branch -D topic', 'git branch -d topic', 'git branch --delete topic', 'cd x && git push -f', 'sh -c "git push -f"', "bash -lc 'git reset --hard'",
+    'git branch --merged | xargs -n 1 git branch -d', 'FOO=1 git push -f', 'sudo git clean -fd', 'echo $(git reset --hard)', 'git -c core.x=y push --force', 'eval git push -f',
+  ];
+  for (const c of blocked) assert.match(gitGuardReply(c), /^Git guard: blocked, because .*give the user the exact command to run themselves\.$/, c);
+  const allowed = [
+    'git push', 'git push -u origin fm/topic', 'git push --follow-tags', 'git commit -m "never git reset --hard or git push -f"', 'git reset HEAD~1',
+    'git reset --soft HEAD~1', 'git clean -n', 'git clean -nd', 'git clean --dry-run', 'git branch -a', 'git branch -m old new', 'git stash',
+    'git checkout -- .', 'git log --format="%H -f"', 'git fetch --prune', 'echo git', 'gh-axi pr view 3',
+  ];
+  for (const c of allowed) assert.equal(gitGuardReply(c), '', c);
+  assert.equal(gitGuardReply('git push -f', 'Edit'), '', 'only the Bash tool is read');
+  const r = spawnSync(process.execPath, [path.join(repoRoot, 'templates', 'claude-code', 'bin', 'git-guard.mjs')], { input: 'not json', encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, '', 'an unreadable payload allows the call');
+});
+
+test('the git guard and the secret scan are off unless the person says yes, and on they register the hook and the hooks folder', () => {
+  const run = (text) => {
+    const home = tempHome();
+    const answers = path.join(home, 'answers.env');
+    fs.writeFileSync(answers, text);
+    const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude') };
+    const r = spawnSync(process.execPath, [path.join(repoRoot, 'lib', 'installer.mjs'), '--dry-run', '--yes', '--modules', 'claude-code', '--answers', answers], { encoding: 'utf8', env });
+    return { home, out: r.stdout + r.stderr };
+  };
+  const off = run('');
+  assert.doesNotMatch(off.out, /would (write|update).*git-guard|gitleaks|core\.hooksPath/, off.out);
+  const on = run('CLAUDE_GIT_GUARD=yes\nCLAUDE_SECRET_SCAN=yes\n');
+  assert.match(on.out, /PreToolUse hook git-guard\.mjs/, on.out);
+  assert.ok(on.out.includes(`would write ${path.join(on.home, '.claude', 'hooks', 'git-guard.mjs')}`), on.out);
+  for (const name of ['pre-commit', 'pre-push', 'commit-msg']) assert.ok(on.out.includes(`would write ${path.join(on.home, '.config', 'ai-workstation-setup', 'git-hooks', name)}`), `${name}: ${on.out}`);
+  assert.match(on.out, /git config --global core\.hooksPath/);
+  assert.match(fs.readFileSync(path.join(repoRoot, 'answers.example.env'), 'utf8'), /^CLAUDE_GIT_GUARD=no$[\s\S]*^CLAUDE_SECRET_SCAN=no$/m);
+  assert.equal(GITLEAKS.check.cmd, 'gitleaks version');
+  assert.ok(GITLEAKS.check.expect.test('8.30.1'));
+  // Every Windows package manager the installer detects has a package, so the step never skips on one.
+  assert.deepEqual(GITLEAKS.install.windows, { pkg: { winget: 'Gitleaks.Gitleaks', scoop: 'gitleaks', choco: 'gitleaks' } });
+  assert.deepEqual(GITLEAKS.install.macos, { pkg: { brew: 'gitleaks' } });
+});
+
+test('the global pre-commit hook stops a commit gitleaks flags and runs the repository\'s own hooks', { skip: !unix }, () => {
+  const home = tempHome();
+  const hooks = path.join(home, 'git-hooks');
+  fs.mkdirSync(hooks);
+  for (const name of GIT_HOOK_NAMES) {
+    fs.copyFileSync(path.join(repoRoot, 'templates', 'claude-code', 'git-hook.sh'), path.join(hooks, name));
+    fs.chmodSync(path.join(hooks, name), 0o755);
+  }
+  // A stand-in gitleaks: it fails when the staged change holds the word LEAK, as the real one does on a secret.
+  const bin = path.join(home, 'bin');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'gitleaks'), '#!/bin/sh\necho "gitleaks $*" >> "$HOME/gitleaks-calls"\nif git diff --cached | grep -q LEAK; then exit 1; fi\nexit 0\n', { mode: 0o755 });
+  const global = path.join(home, 'gitconfig');
+  fs.writeFileSync(global, `[core]\n\thooksPath = ${hooks}\n[user]\n\tname = tester\n\temail = ${['tester', 'example.invalid'].join('@')}\n`);
+  const env = { ...process.env, HOME: home, GIT_CONFIG_GLOBAL: global, GIT_CONFIG_NOSYSTEM: '1', PATH: `${bin}${path.delimiter}${process.env.PATH}` };
+  const repo = path.join(home, 'repo');
+  const git = (...args) => spawnSync('git', ['-C', repo, ...args], { encoding: 'utf8', env });
+  spawnSync('git', ['init', '-q', repo], { env });
+  fs.writeFileSync(path.join(repo, '.git', 'hooks', 'commit-msg'), '#!/bin/sh\necho own >> "$HOME/own-hook-ran"\n', { mode: 0o755 });
+
+  fs.writeFileSync(path.join(repo, 'a.txt'), 'hello\n');
+  git('add', 'a.txt');
+  assert.equal(git('commit', '-q', '-m', 'clean').status, 0);
+  assert.match(fs.readFileSync(path.join(home, 'gitleaks-calls'), 'utf8'), /^gitleaks git --pre-commit --redact --staged --verbose$/m);
+  assert.equal(fs.readFileSync(path.join(home, 'own-hook-ran'), 'utf8').trim(), 'own', "the repository's own commit-msg hook still runs");
+
+  fs.writeFileSync(path.join(repo, 'b.txt'), 'LEAK\n');
+  git('add', 'b.txt');
+  const stopped = git('commit', '-q', '-m', 'leak');
+  assert.notEqual(stopped.status, 0, 'a flagged commit is stopped');
+  assert.match(stopped.stderr, /Secret scan: gitleaks found what looks like a secret/);
+  assert.equal(git('rev-list', '--count', 'HEAD').stdout.trim(), '1');
 });

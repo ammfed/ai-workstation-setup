@@ -57,6 +57,9 @@ fs.writeFileSync(
 );
 // `fail.cjs <line>` prints the line to stderr and exits 1, as a command that cannot reach its server.
 fs.writeFileSync(path.join(helpers, 'fail.cjs'), 'console.error(process.argv.slice(2).join(" ")); process.exit(1);');
+// `sayfail.cjs <line>...` prints each argument on its own line and exits 1, as a run command
+// whose error comes before its own last steps (a push that still succeeds).
+fs.writeFileSync(path.join(helpers, 'sayfail.cjs'), 'console.log(process.argv.slice(2).join("\\n")); process.exit(1);');
 // Stand-ins for clickup-axi and a TickTick CLI, printing the shapes the real ones print.
 fs.writeFileSync(
   path.join(helpers, 'clickup.cjs'),
@@ -197,6 +200,24 @@ test('the vault step handles 50 raw files a day unless the config sets another l
   assert.match(own.notified()[0], /vault: ingested 10 new raw file\(s\) with the vault's own agent; 50 more wait for the next run/);
 });
 
+// A run command can fail early and still print an ordinary last line: the report quotes the line
+// that names the failure, so it never reads like a success.
+test('a failed vault run quotes its error line, not an ordinary last line', () => {
+  const run = node('sayfail.cjs', 'daily: ERROR: the raw backup refused; no ingest this morning', 'daily: ok: pushed main');
+  const j = job({ vault: { ...vault(rawFolder(), 'would ingest: a'), run } });
+  assert.equal(j.run().code, 1);
+  const [note] = j.notified();
+  assert.match(note, /vault: ingest failed \(exit 1\): daily: ERROR: the raw backup refused; no ingest this morning/);
+  assert.doesNotMatch(note, /ingest failed[^\n]*pushed main/);
+});
+
+test('a failed vault run with no error line still quotes its last line', () => {
+  const run = node('sayfail.cjs', 'daily: started', 'daily: stopped');
+  const j = job({ vault: { ...vault(rawFolder(), 'would ingest: a'), run } });
+  j.run();
+  assert.match(j.notified()[0], /vault: ingest failed \(exit 1\): daily: stopped/);
+});
+
 // The run command can spend its whole time before the ingest (sorting a large pile, say) and
 // still exit 0. Files waited and none was read: that needs a look, it is not a change.
 test('a run command that ends well but ingests none of the waiting files is reported, not counted as a change', () => {
@@ -204,8 +225,48 @@ test('a run command that ends well but ingests none of the waiting files is repo
   assert.equal(j.run().code, 0);
   const [note] = j.notified();
   assert.match(note, /^daily-sync [^\n]*1 need you/);
-  assert.match(note, /Needs you:\n- vault: the run command ended without an error after \d+ minute\(s\) but ingested none of the 3 waiting raw file\(s\); see what it spent its time on\. Last line: daily: sorted 800 files/);
+  assert.match(note, /Needs you:\n- vault: the run command ended without an error after \d+ minute\(s\) but ingested none of the 3 waiting raw file\(s\); see what it spent its time on \(full output: [^)]*vault-run-latest\.log\)\. Last line: daily: sorted 800 files/);
   assert.doesNotMatch(note, /ingested 0 new raw file/);
+});
+
+// The vault's ingest stops on purpose when the quota gate holds it or its time budget ends. That
+// is an expected skip: the report names the stop (and the gate's reason), it is not "Needs you".
+const triage = ['triage: 12 file(s) sorted', 'triage: 2048 file(s) kept for ingest'];
+const gate = 'quota-gate: claude: wait, the week is ahead of pace (80 of 100 used)';
+const afterStop = 'daily: 2026-11-13 08:05 ok: daily pushed main';
+const waiting = ['would ingest: a', 'would ingest: b', 'would ingest: c'];
+
+test('an ingest held at the quota gate is an expected skip with the gate reason, not Needs you', () => {
+  const stop = 'ingest: stopped at the quota gate before raw/a.md; the rest waits for the next run';
+  const j = job({ vault: { ...vault(rawFolder()), dryRun: node('say.cjs', ...waiting), run: node('say.cjs', ...triage, gate, stop, afterStop) } });
+  assert.equal(j.run().code, 0);
+  const latest = j.latest();
+  assert.doesNotMatch(latest, /Needs you|ingested none|need you/);
+  assert.match(latest, /vault: ingest stopped on purpose, 3 raw file\(s\) wait for the next run\. quota-gate: claude: wait, the week is ahead of pace \(80 of 100 used\)\. ingest: stopped at the quota gate before raw\/a\.md/);
+  const full = fs.readFileSync(path.join(j.dir, 'reports', 'vault-run-latest.log'), 'utf8');
+  assert.match(full, /triage: 2048 file\(s\) kept for ingest\nquota-gate: claude: wait[^\n]*\ningest: stopped at the quota gate[^\n]*\ndaily: 2026-11-13 08:05 ok: daily pushed main/);
+});
+
+test('an ingest that ends at its time budget is an expected skip', () => {
+  const stop = 'ingest: stopped at the time budget before raw/a.md; the rest waits for the next run';
+  const j = job({ vault: { ...vault(rawFolder()), dryRun: node('say.cjs', ...waiting), run: node('say.cjs', ...triage, stop, afterStop) } });
+  assert.equal(j.run().code, 0);
+  assert.doesNotMatch(j.latest(), /Needs you|ingested none|need you/);
+  assert.match(j.latest(), /vault: ingest stopped on purpose, 3 raw file\(s\) wait for the next run\. ingest: stopped at the time budget before raw\/a\.md/);
+});
+
+test('a stop line after some files were ingested keeps the changed report and counts what waits', () => {
+  const said = ['ingest (new)  f0', gate, 'ingest: stopped at the quota gate before raw/b.md; the rest waits for the next run'];
+  const j = job({ vault: { ...vault(rawFolder()), dryRun: node('say.cjs', ...waiting), run: node('say.cjs', ...said) } });
+  assert.equal(j.run().code, 0);
+  assert.match(j.notified()[0], /vault: ingested 1 new raw file\(s\) with the vault's own agent; it stopped at the quota gate and 2 more wait for the next run/);
+});
+
+test('zero files ingested without any stop line is still Needs you, with the full output kept', () => {
+  const j = job({ vault: { ...vault(rawFolder()), dryRun: node('say.cjs', ...waiting), run: node('say.cjs', ...triage, afterStop) } });
+  assert.equal(j.run().code, 0);
+  assert.match(j.notified()[0], /Needs you:\n- vault: the run command ended without an error[^\n]*Last line: daily: 2026-11-13 08:05 ok: daily pushed main/);
+  assert.match(fs.readFileSync(path.join(j.dir, 'reports', 'vault-run-latest.log'), 'utf8'), /triage: 12 file/);
 });
 
 // Answers the daily-sync questions the way an unattended run does: given answers first, then
@@ -250,6 +311,15 @@ test('the installer takes the vault run command and limit from the answers', asy
   const blank = (await configFor({ DAILY_SYNC_VAULT: 'yes', DAILY_SYNC_VAULT_RUN: '', DAILY_SYNC_INGEST_LIMIT: 'many' })).vault;
   assert.equal(blank.run, 'node bin/ingest.mjs --limit {limit}');
   assert.equal(blank.limit, 50);
+});
+
+test('the backlogs checked are the Firstmate home and each second-mate home in its registry, and none without a home', async () => {
+  const home = path.join(tmp, `fm-home${++n}`);
+  const mate = path.join(tmp, `mate-home${n}`);
+  fs.mkdirSync(path.join(home, 'data'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'data', 'secondmates.md'), `- design (home: ${mate}; projects: x)\n- far (host: box; home: /elsewhere)\n`);
+  assert.deepEqual((await configFor({ FIRSTMATE_HOME: home })).backlogs, [path.join(home, 'data', 'backlog.md'), path.join(mate, 'data', 'backlog.md')]);
+  assert.equal((await configFor({})).backlogs, undefined);
 });
 
 test('no vault step is written when the vault question is answered no', async () => {
@@ -816,24 +886,41 @@ test('an unsynced system clock is one plain note', () => {
   assert.doesNotMatch(synced.latest(), /clock:/);
 });
 
-test('open review pages with no listener are listed in one line, and the listing never polls', () => {
+test('review pages answered and not collected are one needs-you line, and the step never polls', () => {
+  // Without the answered-pages check: the plain lavish-axi list, where a pending count above 0 is an answer.
   const list = [
     'sessions[4]{file,status,url,pending_prompts,listener}:',
     '  /work/a/page.html,open,"http://127.0.0.1:4387/session/aa",0,none',
-    '  /work/b/page.html,open,"http://127.0.0.1:4387/session/bb",0,agent-listener',
-    '  /work/c/page.html,feedback,"http://127.0.0.1:4387/session/cc",0,none',
-    '  /work/d/page.html,ended,"http://127.0.0.1:4387/session/dd",0,none',
+    '  /work/b/page.html,feedback,"http://127.0.0.1:4387/session/bb",1,agent-listener',
+    '  /work/c/page.html,feedback,"http://127.0.0.1:4387/session/cc",2,none',
+    '  /work/d/page.html,open,"http://127.0.0.1:4387/session/dd",0,agent-listener',
   ];
   const seen = path.join(tmp, 'lavish-args.txt');
   fs.writeFileSync(path.join(helpers, 'lavish.cjs'), `require('fs').appendFileSync(${JSON.stringify(seen)}, process.argv.slice(2).join(' ') + '\\n'); console.log(${JSON.stringify(list.join('\n'))});`);
-  const j = job({ reviewPages: { run: node('lavish.cjs') } });
+  const j = job({ reviewPages: { check: path.join(tmp, 'no-such-check.mjs'), run: node('lavish.cjs') } });
   assert.equal(j.run().code, 0);
   const report = j.latest();
-  assert.match(report, /\nreview pages: 2 open with no listener, may hold an unseen answer .*: \/work\/a\/page\.html, \/work\/c\/page\.html$/);
-  assert.doesNotMatch(report, /\/work\/[bd]\//);
-  assert.deepEqual(j.notified(), [], 'the line alone sends nothing');
+  assert.match(report, /\nNeeds you:\n- review pages: 2 answered and not collected .*: \/work\/b\/page\.html, \/work\/c\/page\.html\n/);
+  assert.doesNotMatch(report, /\/work\/[ad]\//);
+  assert.equal(j.notified().length, 1, 'answers nobody collected are sent, so they are not left waiting');
+  j.run();
+  assert.equal(j.notified().length, 1, 'the same answers are not sent again the next day');
   assert.equal(fs.readFileSync(seen, 'utf8').trim(), '', 'only the plain listing is run, never a poll');
-  // Nothing without a listener, or a listing that fails: the report stays quiet.
+
+  // With the check: its JSON, so a page ended with Send & End counts too, and a collected one does not.
+  const check = path.join(helpers, 'check.mjs');
+  const pages = [
+    { file: '/work/e/page.html', state: 'answered', ended: true },
+    { file: '/work/f/page.html', state: 'answered-collected' },
+    { file: '/work/g/page.html', state: 'waiting' },
+  ];
+  fs.writeFileSync(check, `import fs from 'node:fs'; fs.appendFileSync(${JSON.stringify(seen)}, process.argv.slice(2).join(' ') + '\\n'); console.log(${JSON.stringify(JSON.stringify(pages))});`);
+  const checked = job({ reviewPages: { check, days: 3, run: node('lavish.cjs') } });
+  assert.equal(checked.run().code, 0);
+  assert.match(checked.latest(), /\n- review pages: 1 answered and not collected .*: \/work\/e\/page\.html\n/);
+  assert.equal(fs.readFileSync(seen, 'utf8').trim(), '--json --days 3', 'the check runs read-only, and the list is not run');
+
+  // Nothing answered, or a listing that fails: the report stays quiet.
   fs.writeFileSync(path.join(helpers, 'lavish.cjs'), "console.log('sessions[0]{file,status,url,pending_prompts,listener}:');");
   const none = job({ reviewPages: { run: node('lavish.cjs') } });
   none.run();
@@ -841,4 +928,25 @@ test('open review pages with no listener are listed in one line, and the listing
   const broken = job({ reviewPages: { run: 'exit 3' } });
   assert.equal(broken.run().code, 0, 'a failed listing is never a failed run');
   assert.doesNotMatch(broken.latest(), /FAILED/);
+});
+
+test('backlog items held past their date are listed under Needs you; held ones, closed ones and missing files are not', () => {
+  const file = path.join(tmp, `backlog${++n}.md`);
+  const day = (offset) => new Date(Date.now() + offset * 24 * HOUR_MS).toISOString().slice(0, 10);
+  fs.writeFileSync(
+    file,
+    [
+      '# Backlog',
+      `- [ ] weekly-improvement - Weekly improvement pass (kind: task) (since 2026-01-01) (hold: weekly pass) (hold-kind: future) (hold-until: ${day(-4)})`,
+      `- [ ] later - Not due yet (kind: task) (hold: wait) (hold-kind: future) (hold-until: ${day(3)})`,
+      `- [x] done-one - Closed long ago (kind: task) (hold-until: ${day(-30)})`,
+      '- [ ] plain - No hold at all (kind: task)',
+    ].join('\n'),
+  );
+  const j = job({ backlogs: [file, path.join(tmp, 'no-such-backlog.md')] });
+  assert.equal(j.run().code, 0, 'a missing backlog is never a failed run');
+  const report = j.latest();
+  assert.match(report, new RegExp(`\\n- backlog: weekly-improvement in .*backlog\\d+\\.md was held until ${day(-4)}, a date that has passed; run it or hold it again`));
+  assert.doesNotMatch(report, /later|done-one|plain|FAILED/);
+  assert.equal(j.notified().length, 1);
 });

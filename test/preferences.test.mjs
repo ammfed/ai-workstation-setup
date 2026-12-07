@@ -12,14 +12,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import vm from 'node:vm';
 import { Context, detectPlatform } from '../lib/context.mjs';
 import firstmate from '../modules/firstmate/module.mjs';
 import preferences from '../modules/preferences/module.mjs';
 import { parsePrivateRules } from '../modules/preferences/private-rules.mjs';
-import { BRIEF_BLOCK_END, BRIEF_BLOCK_START, OWNERSHIP_SENTENCE, PREFERENCE_SKILLS, mergeBriefBlock, renderBriefInclude, renderCaptain, renderCaptainShared, renderPreferenceSkills, renderPreferences } from '../modules/preferences/render.mjs';
-import { ALL_ON, RULE_HOMES } from './rule-homes.mjs';
+import { LABELS, githubRepo } from '../modules/preferences/home-repo.mjs';
+import { BRIEF_BLOCK_END, BRIEF_BLOCK_START, OWNERSHIP_SENTENCE, PREFERENCE_SKILLS, briefCopies, mergeBriefBlock, renderBriefInclude, renderCaptain, renderCaptainShared, renderPreferenceSkills, renderPreferences } from '../modules/preferences/render.mjs';
+import { ALL_ON, PLAYBOOK_HOMES, RULE_HOMES } from './rule-homes.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CARDS = path.join(os.tmpdir(), 'decision-cards.html');
@@ -60,36 +61,52 @@ test('the defaults ask through both the question tool and card pages, and grill 
   assert.equal(ctx.get('PREFS_GRILL'), 'every');
   const homes = await renderHomes();
   const decisions = sectionOf(homes.core, 'Decisions');
-  assert.match(decisions, /Ask quick questions with the question tool, one at a time, with a preview on every option and a recommendation\. Put larger or visual decisions on a Lavish decision-card page\./);
+  assert.match(decisions, /Ask quick questions, yes-or-no ones too, with the question tool: a preview on every option, a recommendation, and the open questions in one call \(up to four\)\./);
+  assert.doesNotMatch(decisions, /plain chat/, 'a yes-or-no question goes through the tool too');
   assert.match(decisions, /Every round of questions to the user runs the grilling method/);
   assert.match(decisions, /Keep it balanced\. When the intent and the request are clear enough, go ahead without asking\./);
   assert.match(homes['writing-for-others'], /becomes a short questionnaire for that person/);
   assert.match(sectionOf(homes['review-pages'], 'Opening and sending'), /--no-open/, 'card-page rules still apply with both');
 });
 
-test('grilling asks through the question tool, one question at a time, when the question tool is in use', async () => {
+test('grilling asks through the question tool by the decisions rule, with no line of its own that asks one at a time', async () => {
   const decisions = async (given) => sectionOf((await renderHomes(given)).core, 'Decisions');
-  const line = /When grilling, ask through the question tool, one question at a time\./;
-  assert.match(await decisions({}), line, 'on by default');
-  assert.match(await decisions({ PREFS_DECISIONS: 'tool', PREFS_GRILL: 'gaps' }), line);
-  assert.doesNotMatch(await decisions({ PREFS_DECISIONS: 'chat' }), line);
-  assert.doesNotMatch(await decisions({ PREFS_GRILL: 'off' }), line);
+  for (const given of [{}, { PREFS_DECISIONS: 'tool', PREFS_GRILL: 'gaps' }]) {
+    const text = await decisions(given);
+    assert.match(text, /the open questions in one call \(up to four\)/);
+    assert.doesNotMatch(text, /one question at a time/);
+  }
 });
 
-test('the default status leads with what needs the user, then what is at risk, the table and the links', async () => {
+test('the default status is a headline, a progress chart, action items, what is at risk and the links', async () => {
   assert.equal((await answer()).get('PREFS_STATUS'), 'needs-you');
   const status = sectionOf((await renderHomes())['status-and-away'], 'Status replies');
-  const parts = ['one line of headline counts', 'Then NEEDS YOU: only what the user alone can do', 'Then AT RISK:', 'Then always a table with To do, Doing and Done', 'End with one Links line'];
+  const parts = ['Open with a headline: one line of counts', 'Then a progress chart', 'Then action items', 'Then AT RISK', 'End with one Links line'];
   let at = -1;
   for (const part of parts) {
     const i = status.indexOf(part);
     assert.ok(i > at, `"${part}" missing or out of order`);
     at = i;
   }
-  assert.match(status, /Leave out any empty part except the table/);
-  assert.match(status, /Show progress as counts like "3 of 5"/);
-  assert.doesNotMatch(status, /TODO, DOING, DONE|labelled YOU/, 'the older board shape is not mixed in');
-  assert.doesNotMatch((await renderHomes({ PREFS_STATUS: 'board' }))['status-and-away'], /NEEDS YOU/);
+  // The chart rows share one 10-cell scale, give a counted figure and a word for the state.
+  const rows = status.split('\n').filter((l) => /[█░]/.test(l));
+  assert.equal(rows.length, 3);
+  for (const row of rows) assert.equal(row.match(/[█░]+/)[0].length, 10, row);
+  assert.match(rows[0], /6 of 10 steps · building screens/);
+  assert.match(rows[2], /░{10}  on hold/);
+  assert.match(status, /never an estimated percentage/);
+  assert.match(status, /"after X" or "unblocks Y"/);
+  assert.match(status, /"ultra brief"/);
+  assert.match(status, /When the user asks for detail, add a table with To do, Doing and Done/);
+  assert.match(status, /status "on every reply" for a topic or list/);
+  assert.doesNotMatch(status, /NEEDS YOU|Then always a table|TODO, DOING, DONE|labelled YOU/, 'the older shapes are not mixed in');
+  for (const other of ['board', 'actions', 'brief']) {
+    const text = sectionOf((await renderHomes({ PREFS_STATUS: other }))['status-and-away'], 'Status replies');
+    assert.doesNotMatch(text, /progress chart|ultra brief/, other);
+    assert.match(text, /never an estimated percentage/, other);
+    assert.match(text, /on every reply/, other);
+  }
+  assert.doesNotMatch(await render({ PREFS_STATUS: 'none' }), /Show progress as counts|on every reply/);
 });
 
 test('the board status is still a choice, with a YOU block and never ME', async () => {
@@ -130,6 +147,32 @@ test('building and the everyday habits are written in their sections, and each c
   assert.doesNotMatch(off, /End every reply with the next actions|"Check X"|A statement is a claim/);
 });
 
+test('every helper is named a model: the rule is in the skill and the worker brief, and only comes with the capable routing', async () => {
+  const homes = await renderHomes();
+  const rule = /Name the model of every helper, subagent or workflow agent you start\. A helper with no model copies its parent's model and effort/;
+  assert.match(sectionOf(homes['models-and-research'], 'Models and effort'), rule);
+  assert.match(homes['models-and-research'], /size a fan-out to the work after checking `quota-axi`\. The machine default for an unnamed helper \(`CLAUDE_CODE_SUBAGENT_MODEL` in `~\/\.claude\/settings\.json`\) is a backstop only/);
+  assert.match(homes['models-and-research'], /task-type rules in the models-and-research skill/);
+  const ctx = await answer({ PREFS_TARGETS: 'claude,firstmate' });
+  assert.match(sectionOf(renderBriefInclude((key) => ctx.get(key)), 'Helper models'), rule);
+  const none = await render({ PREFS_MODEL_ROUTING: 'none' });
+  assert.doesNotMatch(none, /Name the model of every helper/);
+  assert.doesNotMatch(await render({ PREFS_QUOTA: 'no' }), /fan-out to the work after checking/);
+});
+
+test('models-and-research carries the helper model table with its sources, names Fable only for the user, and goes with routing none', async () => {
+  const homes = await renderHomes();
+  const text = homes['models-and-research'];
+  const table = sectionOf(text, "Helper model table (Anthropic's own guidance, checked 26 Nov 2026)");
+  for (const part of ['https://platform.claude.com/docs/en/about-claude/models/choosing-a-model', 'https://code.claude.com/docs/en/sub-agents', 'https://platform.claude.com/docs/en/models/overview', 'Fable 5.2 $8/$40', '| Fable 5.2, only when the user names it |', '| Sonnet 5.5 (CLAUDE_CODE_SUBAGENT_MODEL) |', 'none of these sources sets a number']) {
+    assert.ok(table.includes(part), part);
+  }
+  assert.doesNotMatch(table, /only when he names it/);
+  const ctx = await answer({ PREFS_TARGETS: 'claude,firstmate' });
+  assert.match(renderCaptain((key) => ctx.get(key), { cardsPath: CARDS }), /### Helper model table/);
+  for (const other of ['balanced', 'economical', 'none']) assert.doesNotMatch(await render({ PREFS_MODEL_ROUTING: other }), /Helper model table/, other);
+});
+
 test('ownership: the vendor sentence goes into worker briefs for code agents keep building, kept out of the user\'s own files, and one answer turns it all off', async () => {
   const homes = await renderHomes();
   const owner = sectionOf(homes['running-workers'], 'Ownership in briefs');
@@ -152,16 +195,69 @@ test('ownership: the vendor sentence goes into worker briefs for code agents kee
   assert.doesNotMatch(renderBriefInclude((key) => (key === 'PREFS_OWNERSHIP' ? false : ctx.get(key))), /Room to work/);
 });
 
+test('the explicit merge rule lets only paperwork merge on green checks, and only in a project where the user chose it at capture', async () => {
+  const safety = sectionOf((await renderHomes()).core, 'Safety');
+  assert.match(safety, /Merge a pull request only when the user explicitly says to merge that pull request\./);
+  assert.match(safety, /The one exception: paperwork \(notes, research, decision records, documents, prototypes\) in a project where the user chose at capture that it merges on green checks \(workflow-playbook rule 2\.8\)\./);
+  assert.match(safety, /Product code, sign-in, real data, a public repository and anything hard to undo still wait,/);
+  assert.doesNotMatch(sectionOf((await renderHomes({ PREFS_MERGE: 'green' })).core, 'Safety'), /The one exception: paperwork/);
+});
+
+test('worker briefs carry the finishing-work lines with the long-task brief rule, and lose them with it', async () => {
+  const ctx = await answer();
+  const finishing = sectionOf(renderBriefInclude((key) => ctx.get(key)), 'Finishing work');
+  assert.match(finishing, /Do not stop while you still owe work the brief asked for\./);
+  assert.match(finishing, /Stop only when nothing can move without firstmate or the user/);
+  assert.match((await renderHomes())['running-workers'], /In a brief for a long task, name the only stops you want/);
+  assert.doesNotMatch(renderBriefInclude((key) => (key === 'PREFS_MODEL_GUIDE' ? false : ctx.get(key))), /Finishing work|still owe work/);
+});
+
+test('the image model answer writes one rule into the models skill and worker briefs, and an empty answer writes none', async () => {
+  const on = await answer({ PREFS_IMAGE_MODEL: 'example/image-model' });
+  const rule = /Where a task needs generated images \(posters, slides, scenes, illustrations\), use `example\/image-model` unless the user names another model/;
+  assert.match((await renderHomes({ PREFS_IMAGE_MODEL: 'example/image-model' }))['models-and-research'], rule);
+  assert.match(sectionOf(renderBriefInclude((key) => on.get(key)), 'Helper models'), rule);
+  const off = await answer();
+  assert.equal(off.get('PREFS_IMAGE_MODEL'), '');
+  assert.doesNotMatch(await render(), /generated images/);
+  assert.doesNotMatch(renderBriefInclude((key) => off.get(key)), /generated images/);
+});
+
+test('every preference skill has frontmatter a strict YAML reader parses: a description with ": " is double-quoted', async () => {
+  const homes = await renderHomes();
+  for (const name of ['running-workers', 'writing-for-others']) assert.ok(homes[name], name);
+  for (const [name, text] of Object.entries(homes)) {
+    if (name === 'core') continue;
+    const line = text.split('\n').find((l) => l.startsWith('description: '));
+    const value = line.slice('description: '.length);
+    if (value.startsWith('"')) assert.equal(JSON.parse(value), PREFERENCE_SKILLS[name].description, name);
+    else assert.doesNotMatch(value, /: |\s#/, `${name}: a plain description must not hold ": "`);
+  }
+  assert.match(homes['writing-for-others'], /^description: "The user's rules for anything written for other people: documents/m);
+  assert.match(homes['running-workers'], /^description: "/m);
+});
+
 test('the /kun rule is on by default, in sessions and worker briefs, and can be turned off', async () => {
   const building = sectionOf((await renderHomes()).core, 'Before you start');
   assert.match(building, /At the start of real work \(a feature, a bug, a refactor, a plan, research or an explainer\), run \/kun once/);
   assert.match(building, /Later checks in the same session reuse that load; run it again only in a new session or after compaction\./);
   assert.match(building, /Skip it for small clear tasks/);
+  assert.match(building, /At that start read ENTRY\.md only; open its other files only when a check names them\./);
   assert.doesNotMatch(await render({ PREFS_KUN: 'no' }), /run \/kun once/);
   const ctx = await answer({ PREFS_TARGETS: 'claude,firstmate' });
   assert.equal(ctx.get('PREFS_KUN'), true);
   assert.match(renderBriefInclude((key) => ctx.get(key)), /## Building\n\n- At the start of real work .* run \/kun once/);
   assert.doesNotMatch(renderBriefInclude((key) => (key === 'PREFS_KUN' ? false : ctx.get(key))), /\/kun/);
+});
+
+test('with the pinned Kun copy, sessions and worker briefs read Kun from it and never run the pull script', async () => {
+  const kunPath = path.join(os.tmpdir(), 'kun');
+  const building = sectionOf((await renderHomes({}, { cardsPath: CARDS, kunPath })).core, 'Before you start');
+  assert.ok(building.includes(`read Kun's ENTRY.md in \`${kunPath}\` once`), building);
+  assert.match(building, /pinned to a reviewed version, so do not run the kun skill's pull script/);
+  assert.doesNotMatch(building, /run \/kun once/);
+  const ctx = await answer({ PREFS_TARGETS: 'claude,firstmate' });
+  assert.ok(renderBriefInclude((key) => ctx.get(key), { kunPath }).includes(`Kun's ENTRY.md in \`${kunPath}\``));
 });
 
 test('the vault-first line goes to the worker brief only, and names bin/search only when second-brain installed it', async () => {
@@ -228,9 +324,29 @@ test('the route and its build rules are off by default and each writes its own B
   assert.match(building, /a small clear change goes Plan, Build, Ship/);
   assert.match(building, /Build product code test-first at the seams the spec names/);
   assert.match(building, /Prototypes, docs and config are not test-first\./);
-  assert.match(building, /read GLOSSARY\.md and docs\/adr\/ if they exist/);
+  assert.doesNotMatch(building, /GLOSSARY/);
+  const start = sectionOf(homes.core, 'Before you start');
+  assert.match(start, /Every project and every onboarding has a `GLOSSARY\.md` from its first day, before any build/);
+  assert.match(start, /"How the parties relate" section \(who answers to, pays, signs for or receives from whom\), an "Open questions" section/);
+  assert.match(start, /decision record \(ADR\) in `docs\/adr\/` beside the glossary, using the domain-modeling skill's ADR-FORMAT\.md/);
   assert.match(sectionOf(homes['review-pages'], 'Building the page'), /at laptop width and at phone width \(390 px\)/);
   assert.doesNotMatch(await render({ PREFS_TEST_FIRST: 'yes' }), /six steps|GLOSSARY|phone width/);
+});
+
+test('running-workers holds the kit rules for an agent you do not run, and models-and-research keeps saved web pages out of backups, with no setting', async () => {
+  for (const given of [{}, { PREFS_FLEET_WORKFLOW: 'no', PREFS_HABITS: 'no', PREFS_SOURCE_QUALITY: 'no', PREFS_RESEARCH_BROWSER: 'none' }]) {
+    const homes = await renderHomes(given);
+    const kit = sectionOf(homes['running-workers'], 'Agents you do not run');
+    assert.match(kit, /give it a kit and one setup prompt/);
+    assert.match(kit, /In stage 1 the agent reads its own files, changes nothing, reports what it found and waits\./);
+    assert.match(kit, /one question per message/);
+    assert.match(kit, /A kit never edits the files that define the agent itself/);
+    assert.match(kit, /under one shared "Skill kits" heading/);
+    assert.match(kit, /Every kit ends with a removal section\./);
+    assert.match(kit, /give one step at a time\. They paste back each reply\./);
+    assert.match(sectionOf(homes['models-and-research'], 'Research'), /Keep downloaded web pages out of anything that is committed, backed up or archived/);
+  }
+  assert.match((await renderHomes())['running-workers'], /^description: "[^\n]*setting up an agent you do not run with a kit: /m);
 });
 
 test('facts about current products come from a live, dated source, and the rule can be turned off', async () => {
@@ -274,27 +390,41 @@ test('planning effort is checked, and the agent decides process questions from t
   assert.match(models, /check the effort level the agent doing it actually runs at\./);
   assert.match(models, /An agent on a lower effort than these rules pick hands that work to a worker at that effort/);
   assert.doesNotMatch(await render({ PREFS_MODEL_ROUTING: 'economical' }), /hands that work to a worker at that effort/);
-  assert.match(sectionOf(homes.core, 'Decisions'), /For a process or tooling question the user cannot answer, read the primary source/);
+  assert.match(sectionOf(homes['models-and-research'], 'Research'), /For a process or tooling question the user cannot answer, read the primary source/);
   assert.doesNotMatch(await render({ PREFS_AUTONOMY: 'ask' }), /read the primary source/);
 });
 
-test('the capable model rules: Opus 5.5 medium for most work, Fable 5.2 low for hard work, a research orchestrator with Haiku fetchers, small tasks on Sonnet 5.5 medium', async () => {
+test('the capable model rules: effort picked per task, Opus 5.5 high for design, plans and judging, medium for routine work, Fable only when named', async () => {
   const models = sectionOf((await renderHomes())['models-and-research'], 'Models and effort');
-  assert.match(models, /Use Opus 5\.5 at medium effort by default, for building and for everything else\./);
-  assert.match(models, /Give the hard work to Fable 5\.2 at low effort: the design of a new frontend look that is not yet settled \(screens, look, layout, clickable journeys\), a code bug hunt whose cause is unknown, a security audit, a plan that is hard to undo, and research that runs many steps/);
-  assert.match(models, /Give polish of a prototype whose look is already settled \(spacing, copy, states, small layout fixes, fixes from a usability check\), scouts, ordinary audits, plans, specs, slides and documents to Opus 5\.5 at medium effort\./);
-  assert.match(models, /Re-run weak work one step up: weak Opus 5\.5 work on Fable 5\.2 at low, weak Fable 5\.2 work at medium, then once more at high\. Never use extra-high or max by rule, only when the user names it\./);
+  assert.match(models, /Pick the model and effort for each task when it starts, from the rows below\. Never pin one model and effort for all work\./);
+  assert.match(models, /Use Opus 5\.5 at high effort for slides and decks, games, any look or front-end design work \(screens, look, layout, clickable journeys, whether or not the look is settled\), plans, specs, architecture, judging the quality of other work, a security audit, and a code bug hunt whose cause is unknown\./);
+  assert.match(models, /Use Opus 5\.5 at medium effort for routine work: supervision, building or fixing to a settled spec, scouts, ordinary audits, documents, pages, and polish of a look that is already settled \(spacing, copy, states, small layout fixes, fixes from a usability check\)\. Pull request reviews \(no-mistakes\) also run on Opus 5\.5 at medium\./);
+  assert.match(models, /Re-run weak work one step up: weak Sonnet 5\.5 work on Opus 5\.5 at medium, weak Opus 5\.5 medium work once at high\./);
+  assert.match(models, /Run Fable only when the user names it for a task\. Never use extra-high or max effort unless the user names it\./);
   assert.doesNotMatch(models, /usage credits|runs low/);
   assert.match(models, /to Sonnet 5\.5 at medium effort, and re-run it on Opus 5\.5 at medium effort after a failed check\./);
-  assert.match(models, /Run research that runs many steps as one orchestrator on Fable 5\.2 at low effort that plans, splits and checks the work\. It sends direct fetch-and-report tasks to Haiku 5\.5 subagents at medium effort \(for example the reader subagent\), which run in parallel and report back to it, bulk sweeps to the bulk research CLI, and drafting to Sonnet 5\.5 at medium\. A weak fetcher re-runs once on Sonnet 5\.5 at medium\. Many cheap fetchers give wider coverage at low cost/);
+  assert.match(models, /Run research that runs many steps as one orchestrator on Opus 5\.5 that plans, splits and judges the work at high effort\. It sends direct fetch-and-report tasks to Haiku 5\.5 subagents at medium effort \(for example the reader subagent\), which run in parallel and report back to it, bulk sweeps to the bulk research CLI, and drafting to Sonnet 5\.5 at medium\. A weak fetcher re-runs once on Sonnet 5\.5 at medium\. Many cheap fetchers give wider coverage at low cost/);
   assert.match(models, /Give reading, lookup and summary sub-tasks to Haiku 5\.5 at medium effort \(for example the reader subagent\), low for a one-fact lookup\./);
   assert.doesNotMatch(models, /Run research on the most capable model at high effort/);
+  // Fable never gets work by rule: the only line that names it says it runs only when the user names it.
+  for (const line of models.split('\n').filter((l) => /Fable/.test(l))) assert.match(line, /^- Run Fable only when the user names it for a task\./);
+  assert.doesNotMatch(models, /hard work to Fable|Fable 5\.2 at low|on Fable/);
+  // Plans, specs, slides and documents no longer share one medium row.
+  assert.doesNotMatch(models, /plans, specs, slides and documents to Opus 5\.5 at medium/);
   // No rule starts any work at extra-high or max.
   for (const line of models.split('\n').filter((l) => /extra-high|\bmax\b/.test(l))) assert.match(line, /Never use extra-high or max/);
   assert.match(models, /Before planning, investigation or design work starts/);
   const other = await render({ PREFS_MODEL_ROUTING: 'balanced' });
-  assert.doesNotMatch(other, /Fable 5\.2/);
+  assert.doesNotMatch(other, /Fable/);
   assert.doesNotMatch(other, /Run research on the most capable model/);
+  assert.match(other, /Pick the model and effort for each task when it starts/);
+  assert.doesNotMatch(await render({ PREFS_MODEL_ROUTING: 'none' }), /Pick the model and effort for each task/);
+});
+
+test('a rule changes in its one home, and a confirmed fact is never a placeholder', async () => {
+  const homes = await renderHomes();
+  assert.match(homes['models-and-research'], /When a rule changes, change it in its one home; every other file holds only a pointer to it \(workflow-playbook rule 9\.4\)\./);
+  assert.match(homes['writing-for-others'], /When a fact is confirmed \(a name, a date, a figure, a link\), write the fact itself, never a placeholder for it\. Keep a placeholder only for a fact that is still open, and list it as open\./);
 });
 
 test('a fleet checks live state, keeps work moving, and names windows by their labels; a deadline never skips a check', async () => {
@@ -324,15 +454,28 @@ test('every project reply ends with where the work is, and it closes the reply t
   assert.match(await render({ PREFS_ORIENT: 'no' }), /End every reply with the next actions/);
 });
 
-test('the core file stays short: 40 rules or fewer, under 80 lines and about 2,000 tokens, plain bullets under a few headings, and a pointer to each skill', async () => {
+test('the build cap is 3 by default, can be switched off, and one rule says a new build waits in the queue above it', async () => {
+  assert.equal((await answer()).get('PREFS_BUILD_CAP'), '3');
+  assert.match((await renderHomes()).core, /Builds in progress are capped at 3\. A new build above that waits in the queue\./);
+  for (const off of ['', '0']) assert.doesNotMatch(await render({ PREFS_BUILD_CAP: off }), /capped at/, `"${off}"`);
+  for (const bad of ['-2', 'many', '2.5']) assert.doesNotMatch(await render({ PREFS_BUILD_CAP: bad }), /capped at/, bad);
+  assert.match((await renderHomes({ PREFS_BUILD_CAP: '5' })).core, /capped at 5\. A new build above that/);
+  const skill = fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', 'SKILL.md'), 'utf8');
+  assert.match(skill, /Check the build cap at capture[\s\S]*queue the new build[\s\S]*no limit/);
+  assert.match(fs.readFileSync(path.join(repoRoot, 'docs', 'working-preferences.md'), 'utf8'), /`PREFS_BUILD_CAP` \| 3 \|/);
+  assert.match(fs.readFileSync(path.join(repoRoot, 'answers.example.env'), 'utf8'), /^PREFS_BUILD_CAP=3$/m);
+});
+
+test('the core file stays short: 41 rules or fewer, under 80 lines and about 2,000 tokens, plain bullets under a few headings, and a pointer to each skill', async () => {
   const vault = { path: path.join(os.tmpdir(), 'vault'), scripts: true, search: true };
   const ctx = await answer({ PREFS_DELEGATE_RETRIEVAL: 'agy' });
-  const core = renderPreferences((key) => ctx.get(key), { cardsPath: CARDS, hideKitPath: path.join(os.tmpdir(), 'hide-kit.js'), vault });
+  const kunPath = path.join(os.homedir(), '.config', 'ai-workstation-setup', 'kun');
+  const core = renderPreferences((key) => ctx.get(key), { cardsPath: CARDS, hideKitPath: path.join(os.tmpdir(), 'hide-kit.js'), vault, kunPath });
   const lines = core.trimEnd().split('\n');
   const headings = lines.filter((l) => l.startsWith('## '));
   const pointers = sectionOf(core, 'Rules that load when needed').split('\n').filter((l) => l.startsWith('- '));
   const rules = lines.filter((l) => l.startsWith('- ')).length - pointers.length;
-  assert.ok(rules <= 40, `${rules} rules`);
+  assert.ok(rules <= 41, `${rules} rules`);
   assert.ok(lines.length <= 80, `${lines.length} lines`);
   assert.ok(core.length / 4 < 2000, `about ${Math.round(core.length / 4)} tokens`);
   assert.ok(headings.length <= 7, headings.join(', '));
@@ -353,13 +496,13 @@ test('each skill file has a name, a plain description that names its triggers, a
     const description = front.match(/^description: (.*)$/m)[1];
     assert.ok(description.length <= 1024 && /\bUse (before|for|when|whenever)\b/.test(description), `${name}: ${description}`);
     assert.ok(text.split('\n').length < 500, name);
-    assert.doesNotMatch(text, /^\|/m, `${name} has no tables`);
+    if (name !== 'models-and-research') assert.doesNotMatch(text, /^\|/m, `${name} has no tables`);
   }
 });
 
 test('every rule lives in exactly one home, as test/rule-homes.mjs lists, so the split loses none', async () => {
   const yes = Object.fromEntries(preferences.questions.filter((q) => q.type === 'confirm').map((q) => [q.key, 'yes']));
-  const opts = { cardsPath: CARDS, hideKitPath: path.join(os.tmpdir(), 'hide-kit.js'), commentCardsPath: path.join(os.tmpdir(), 'comment-cards.html'), decisionsPath: path.join(os.tmpdir(), 'decisions.md'), vault: { path: path.join(os.tmpdir(), 'vault'), scripts: true, search: true } };
+  const opts = { cardsPath: CARDS, hideKitPath: path.join(os.tmpdir(), 'hide-kit.js'), commentCardsPath: path.join(os.tmpdir(), 'comment-cards.html'), reviewCheckPath: path.join(os.tmpdir(), 'review-pages.mjs'), decisionsPath: path.join(os.tmpdir(), 'decisions.md'), vault: { path: path.join(os.tmpdir(), 'vault'), scripts: true, search: true } };
   const bulletsOf = (text) => text.split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2));
   const homesFor = async (given) => {
     const homes = await renderHomes({ ...yes, ...ALL_ON, ...given }, opts);
@@ -383,6 +526,63 @@ test('every rule lives in exactly one home, as test/rule-homes.mjs lists, so the
   // Both reply-ending rules stay in the core file, word for word.
   assert.ok(all.core.includes("End every reply with the next actions, the user's first."));
   assert.ok(all.core.some((b) => b.startsWith('End every project reply with one plain line')));
+});
+
+// A sentence is a pointer when it names a home other than its own file: a preference skill,
+// working-preferences.md, the playbook or one of its files, or a playbook rule or section number
+// outside SKILL.md. A "Without it:" bullet is the playbook's stand-in for a missing preference skill.
+function ruleSentences(home, text) {
+  const others = [...Object.keys(PREFERENCE_SKILLS), 'working-preferences.md', 'workflow-playbook', 'playbook', ...PLAYBOOK_HOMES].filter((n) => n !== home);
+  const pointer = (s) => others.some((n) => s.includes(n)) || (home !== 'SKILL.md' && /\b(rule|section) \d/.test(s));
+  const body = text.replace(/^---\n[\s\S]*?\n---\n/, '');
+  const start = body.indexOf('\n## ');
+  return body
+    .slice(start === -1 ? 0 : start)
+    .split('\n')
+    .filter((l) => !l.startsWith('#'))
+    .map((l) => l.replace(/^\s*(?:[-*]|\d+\.)\s+/, ''))
+    .filter((l) => !/^Without it:/.test(l))
+    .flatMap((l) => l.split(/(?<=[.!?:])\s+(?=[A-Z"])/))
+    .filter((s) => !pointer(s));
+}
+
+// Two homes repeat a rule when one sentence in each shares a run of RUN words, with "owner" read as
+// "user" (the playbook's word and the preferences' word for the same person). Nine words clear
+// stock phrases such as "retrying a call that is safe to repeat" and catch a copied sentence.
+// STOCK lists the longer phrases that two different rules may share; each is dropped first.
+const RUN = 9;
+const STOCK = ['carry on with the work that does not depend on it'];
+function repeatedSentences(homes) {
+  const words = (s) => STOCK.reduce((t, p) => t.replaceAll(p, ' '), s.toLowerCase().replace(/\bowner\b/g, 'user').replace(/[^a-z0-9]+/g, ' ')).trim().split(' ').filter(Boolean);
+  const seen = new Map();
+  const found = new Set();
+  for (const [home, text] of Object.entries(homes)) {
+    for (const sentence of ruleSentences(home, text)) {
+      const w = words(sentence);
+      for (let i = 0; i + RUN <= w.length; i++) {
+        const key = w.slice(i, i + RUN).join(' ');
+        const first = seen.get(key);
+        if (!first) seen.set(key, { home, sentence });
+        else if (first.home !== home) found.add(`${first.home}: ${first.sentence}\n  ${home}: ${sentence}`);
+      }
+    }
+  }
+  return [...found];
+}
+
+test('each rule sentence lives in one home: no preference file and no playbook file repeats another', async () => {
+  const yes = Object.fromEntries(preferences.questions.filter((q) => q.type === 'confirm').map((q) => [q.key, 'yes']));
+  const playbook = path.join(repoRoot, 'templates', 'skills', 'workflow-playbook');
+  const pb = Object.fromEntries(PLAYBOOK_HOMES.map((f) => [f, fs.readFileSync(path.join(playbook, f), 'utf8')]));
+  const answers = [{}, ...new Map(RULE_HOMES.filter((r) => r.when).map((r) => [JSON.stringify(r.when), r.when])).values()];
+  for (const given of answers) {
+    const { core, ...skills } = await renderHomes({ ...yes, ...ALL_ON, ...given });
+    const repeats = repeatedSentences({ 'working-preferences.md': core, ...skills, ...pb });
+    assert.deepEqual(repeats, [], `under ${JSON.stringify(given)}:\n${repeats.join('\n')}`);
+  }
+  // The check fails on a copy: a playbook rule written again in a preference skill is caught.
+  const copied = { ...pb, 'review-pages': '## Copy\n\n- Add the next checkpoint only when the user says the next stage is good.\n' };
+  assert.equal(repeatedSentences(copied).length, 1);
 });
 
 test('captain.md holds the core rules and every skill\'s rules in one file, with no pointers to skills', async () => {
@@ -414,7 +614,7 @@ test('the skills are written only with the claude target', { skip: process.platf
 
 test('the route starts a map at once for an effort over several sessions, and wayfinder tracks it on request', async () => {
   const building = sectionOf((await renderHomes({ PREFS_ROUTE: 'yes' }))['running-workers'], 'Building something new');
-  assert.match(building, /If the effort takes more than one session, start a map at once without being asked and show it\./);
+  assert.match(building, /If the effort takes more than one session, start the map that workflow-playbook rule 2\.1 describes, without being asked, and show it\./);
   assert.match(building, /When the user types \/wayfinder, wayfinder tracks the map as tickets\./);
 });
 
@@ -422,14 +622,20 @@ test('the route names each skill only the user can start only with the note that
   const building = sectionOf((await renderHomes({ PREFS_ROUTE: 'yes' }))['running-workers'], 'Building something new');
   const notes = {
     wayfinder: 'When the user types /wayfinder, wayfinder tracks',
-    'to-spec': 'Only the user starts to-spec, by typing /to-spec; until then write the spec yourself and offer /to-spec in one line.',
-    'to-tickets': 'Only the user starts to-tickets, by typing /to-tickets; until then cut the tickets yourself and offer /to-tickets in one line.',
+    'to-spec': 'Only the user starts to-spec, by typing /to-spec; until then open its skill file and follow it as the procedure.',
+    'to-tickets': "Only the user starts to-tickets, by typing /to-tickets; until then open its skill file and follow it as the procedure, with the fleet's work queue as the tracker.",
   };
   for (const [name, note] of Object.entries(notes)) {
     const count = (text) => (text.match(new RegExp(`(?<![\\w-])/?${name}(?![\\w-])`, 'g')) ?? []).length;
     assert.ok(building.includes(note), `the route carries the note for ${name}`);
     assert.equal(count(building), count(note), `${name} appears only inside its note`);
   }
+});
+
+test('with Tracking work on, the route names the issues as the tracker instead of the work queue', async () => {
+  const building = sectionOf((await renderHomes({ PREFS_ROUTE: 'yes', PREFS_ISSUES: 'yes' }))['running-workers'], 'Building something new');
+  assert.ok(building.includes('follow it as the procedure, with the issues (Tracking work) as the tracker.'));
+  assert.ok(!building.includes('work queue'));
 });
 
 test('preparing the next stage while a review page waits is the user\'s choice, off by default', async () => {
@@ -493,7 +699,7 @@ test('the stow reminder is on by default when Firstmate is picked', () => {
 test('the card template ships its fonts, colours, waiting strip and phone layout', () => {
   const html = fs.readFileSync(path.join(repoRoot, 'templates/preferences/decision-cards.html'), 'utf8');
   assert.match(html, /fonts\.googleapis\.com\/css2\?family=Inter:wght@600;700;800&family=Roboto\+Mono:wght@500&family=Roboto:wght@400;500;700/);
-  for (const colour of ['#EDEDED', '#B68A35', '#92722A', '#7C5E24', '#F9F7ED', '#1B1D21', '#232528', '#5F646D', '#E1E3E5', '#2F663C', '#F3FAF4', '#B2550B', '#FFFBEB']) {
+  for (const colour of ['#EDEDED', '#B68A35', '#7C5E24','#F9F7ED', '#1B1D21', '#232528', '#5F646D', '#E1E3E5', '#2F663C', '#F3FAF4', '#B2550B', '#FFFBEB']) {
     assert.ok(html.includes(colour), `missing ${colour}`);
   }
   assert.match(html, /--radius:16px/);
@@ -501,6 +707,38 @@ test('the card template ships its fonts, colours, waiting strip and phone layout
   assert.match(html, /@media \(max-width:719px\)/);
   assert.match(html, /previewsTall/);
   assert.match(html, /showModal\(\)/, 'a picture opens full size on tap');
+});
+
+// WCAG 2.2 contrast ratio of two #RGB or #RRGGBB colours (success criterion 1.4.3 asks 4.5 to 1 for text).
+function contrast(a, b) {
+  const lum = (hex) => {
+    const full = hex.length === 4 ? hex.slice(1).replace(/./g, '$&$&') : hex.slice(1);
+    const [r, g, bl] = full.match(/../g).map((x) => parseInt(x, 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+test('the card template text on gold and the small gold labels reach 4.5 to 1 in both themes', () => {
+  const html = fs.readFileSync(path.join(repoRoot, 'templates/preferences/decision-cards.html'), 'utf8');
+  const kit = fs.readFileSync(path.join(repoRoot, 'templates/preferences/hide-kit.js'), 'utf8');
+  const themes = { light: html.match(/:root\{([^}]*)\}/)[1], dark: html.match(/:root\[data-theme="dark"\]\{([^}]*)\}/)[1] };
+  for (const [name, block] of Object.entries(themes)) {
+    const token = (t) => block.match(new RegExp(`--${t}:(#[0-9A-Fa-f]{6})`))[1];
+    const pairs = [
+      ['button text on gold', token('on-accent'), token('accent')],
+      ['small label on the page', token('accent-ink'), token('bg')],
+      ['small label on a card', token('accent-ink'), token('panel')],
+    ];
+    for (const [what, fg, bg] of pairs) {
+      assert.ok(contrast(fg, bg) >= 4.5, `${name}: ${what} ${fg} on ${bg} is ${contrast(fg, bg).toFixed(2)} to 1`);
+    }
+  }
+  for (const [name, rule] of [['light', /^\.hk-tray \.hk-send\{background:(#\w{3,6});[^}]*color:(#\w{3,6})\}/m], ['dark', /^:root\[data-theme="dark"\] \.hk-tray \.hk-send\{background:(#\w{3,6});[^}]*color:(#\w{3,6})\}/m]]) {
+    const [, bg, fg] = kit.match(rule);
+    assert.ok(contrast(fg, bg) >= 4.5, `${name}: the hide tray's send button ${fg} on ${bg} is ${contrast(fg, bg).toFixed(2)} to 1`);
+  }
 });
 
 test('the card template labels its note box and hides an empty waiting strip', () => {
@@ -547,8 +785,139 @@ test('a card with based ends with one "Based on" line, and a card without it ren
   assert.ok(content.endsWith(line), content);
   const without = render({ id: 'c', title: 'C', question: 'Which?', options: [['x', 'X']] });
   assert.doesNotMatch(without, /Based on/);
-  assert.ok(without.endsWith('<button type="button" class="primary" id="next" disabled>Next</button>'), without);
+  assert.ok(without.endsWith('<div class="nav"><button type="button" class="primary" id="next" disabled>Next</button></div>'), without);
   assert.doesNotMatch(render({ id: 'd', title: 'D', body: '<p>Plan</p>' }), /Based on/);
+});
+
+// Runs the card page script against a small fake DOM. storage is the page's localStorage; the
+// #draft block gets 16 fake textareas, so the Lavish replay fields can be read and written.
+function runCardPage(storage) {
+  const html = fs.readFileSync(path.join(repoRoot, 'templates/preferences/decision-cards.html'), 'utf8');
+  const pageScript = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes('function drawCard'));
+  const fields = Array.from({ length: 16 }, () => ({ value: '', events: 0, dispatchEvent() { this.events += 1; } }));
+  const elements = new Map();
+  const element = (id) => ({
+    innerHTML: '', textContent: '', hidden: false, disabled: false, value: '', style: {}, dataset: {},
+    addEventListener() {}, setAttribute() {}, querySelector: () => null, close() {}, showModal() {},
+    querySelectorAll: (sel) => (id === 'draft' && sel === 'textarea' ? fields : []),
+  });
+  const document = {
+    documentElement: { dataset: {} },
+    getElementById: (id) => elements.get(id) || elements.set(id, element(id)).get(id),
+    querySelector: () => null,
+  };
+  const listeners = [];
+  const page = vm.createContext({
+    document, location: { pathname: '/cards.html' }, localStorage: storage, Event: class { constructor(type) { this.type = type; } },
+    window: { addEventListener: (type, fn) => listeners.push([type, fn]) }, setTimeout: (fn) => fn(), HideKit: { attach: () => ({ refresh() {} }) },
+  });
+  vm.runInContext(pageScript, page);
+  const run = (code) => vm.runInContext(code, page);
+  const message = (data) => listeners.filter(([type]) => type === 'message').forEach(([, fn]) => fn({ data }));
+  return { html, fields, run, message, card: () => document.getElementById('card').innerHTML };
+}
+
+function memoryStorage() {
+  const map = new Map();
+  return { map, getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k) };
+}
+
+test('the card template saves every pick, note and answer, restores them after a reload, and clears them on Send', () => {
+  const storage = memoryStorage();
+  const first = runCardPage(storage);
+  assert.match(first.html, /<div id="draft" hidden data-lavish-question="decision-cards-draft">/, 'the draft rides in a field Lavish replays');
+  assert.match(first.html, /\$\('card'\)\.addEventListener\('input', saveDraft\)/, 'typing saves');
+  assert.match(first.html, /\$\('card'\)\.addEventListener\('change', saveDraft\)/, 'a pick saves');
+  assert.match(first.html, /if \(window\.lavish\) clearDraft\(\);/, 'Send clears the draft');
+  // One answered card, then a pick and a note on the next card.
+  first.run(`answers.push({ id: 'layout', title: 'Report layout', value: 'sections', label: 'A section per area', note: 'kept' }); index = 1; shown = { chart: 'table' }; saveDraft();`);
+  const key = 'decision-cards-draft:/cards.html';
+  assert.ok(storage.map.has(key), 'saved to localStorage under the page path');
+  assert.equal(first.fields.map((f) => f.value).join(''), storage.map.get(key), 'the same draft sits in the Lavish fields');
+  assert.ok(first.fields[0].events > 0, 'the fields announce the change to Lavish');
+
+  // A reload: a fresh page with the same storage comes back on the same card with the answer.
+  const second = runCardPage(storage);
+  assert.equal(second.run('index'), 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(second.run('answers'))), [{ id: 'layout', title: 'Report layout', value: 'sections', label: 'A section per area', note: 'kept' }]);
+  assert.equal(second.run('shown.chart'), 'table');
+
+  // Inside Lavish localStorage throws; the draft comes back from the replayed fields instead.
+  const throwing = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
+  const lavish = runCardPage(throwing);
+  assert.equal(lavish.run('index'), 0, 'nothing to restore yet');
+  const saved = storage.map.get(key);
+  lavish.fields.forEach((f, i) => { f.value = saved.slice(i * 1900, (i + 1) * 1900); });
+  lavish.message({ type: 'lavish:restoreReviewState' });
+  assert.equal(lavish.run('index'), 1);
+  assert.equal(lavish.run('answers.length'), 1);
+
+  // A draft larger than one field is split and joined again.
+  lavish.run(`answers[0].note = 'x'.repeat(5000); saveDraft();`);
+  assert.ok(lavish.fields[2].value.length > 0, 'a long draft spans several fields');
+  lavish.run('answers.length = 0; index = 0;');
+  lavish.message({ type: 'lavish:restoreReviewState' });
+  assert.equal(lavish.run('answers[0].note.length'), 5000);
+
+  // An answer for a card that is gone is dropped; Send clears both stores.
+  storage.setItem(key, JSON.stringify({ at: 'chart', answers: [{ id: 'gone', value: 'x' }, { id: 'layout', value: 'one-page' }], shown: { chart: 'nope' } }));
+  const third = runCardPage(storage);
+  assert.deepEqual(JSON.parse(JSON.stringify(third.run('answers'))).map((a) => a.id), ['layout']);
+  assert.equal(third.run('shown.chart'), undefined, 'a preview for an option that is gone is dropped');
+  third.run('clearDraft()');
+  assert.ok(!storage.map.has(key));
+  assert.equal(third.fields.map((f) => f.value).join(''), '');
+  for (const m of third.html.matchAll(/localStorage\.(?:getItem|setItem|removeItem)/g)) {
+    assert.match(third.html.slice(Math.max(0, m.index - 80), m.index), /try\s*\{[^}]*$/, 'storage access is wrapped in try/catch');
+  }
+});
+
+test('every card but the first, and the recap, has Back, which returns with the pick and note filled in', () => {
+  const page = runCardPage(memoryStorage());
+  page.run(`CARDS.length = 0; CARDS.push(
+    { id: 'a', title: 'A', question: 'A?', options: [['x', 'X'], ['y', 'Y']] },
+    { id: 'info', title: 'Info', body: '<p>Read</p>' },
+    { id: 'b', title: 'B', question: 'B?', options: [['p', 'P'], ['q', 'Q']] });
+    index = 0; answers.length = 0; pending = {}; drawCard();`);
+  assert.doesNotMatch(page.card(), /id="back"/, 'the first card has no Back');
+  page.run('index = 1; drawCard();');
+  assert.match(page.card(), /<div class="nav"><button type="button" class="secondary" id="back">Back<\/button><button type="button" class="primary" id="next">Next<\/button><\/div>/, 'a content card has Back beside Next');
+  page.run('index = 2; drawCard();');
+  assert.match(page.card(), /id="back">Back<\/button><button type="button" class="primary" id="next" disabled>Next/, 'a decision card has Back beside Next');
+  page.run('index = 3; drawCard();');
+  assert.match(page.card(), /id="back">Back<\/button><button type="button" class="primary" id="send">Send answers/, 'the recap has Back');
+  assert.doesNotMatch(page.html, /Change the last answer/);
+  // Back from the recap lands on the last card, and back again on a decision card whose
+  // answer and unconfirmed pick come back; Next replaces the answer, so nothing counts twice.
+  page.run(`answers.push({ id: 'a', title: 'A', value: 'y', label: 'Y', note: 'first' }, { id: 'b', title: 'B', value: 'p', label: 'P', note: '' }); index = 3; goBack();`);
+  assert.equal(page.run('index'), 2);
+  page.run('goBack(); goBack();');
+  assert.equal(page.run('index'), 0);
+  assert.equal(page.run('answers.length'), 2, 'Back keeps answers for the cards it passes');
+  assert.match(page.html, /function fillCard\(c\) \{\n  const a = pending\[c\.id\] \|\| answers\.find\(\(x\) => x\.id === c\.id\);/, 'a card is filled from its unconfirmed pick, else its answer');
+  assert.match(page.html, /if \(old >= 0\) answers\.splice\(old, 1\);/);
+  // Unconfirmed picks are part of the saved draft, so Back and a reload agree.
+  page.run(`index = 2; drawCard(); document.getElementById('note').value = 'half typed'; saveDraft();`);
+  const draft = JSON.parse(page.fields.map((f) => f.value).join(''));
+  assert.equal(draft.pending.b.note, 'half typed');
+  assert.equal(draft.at, 'b');
+});
+
+test('the card page counts decisions made, keeps the picture at its own height, and groups the recap by the recommendation', () => {
+  const page = runCardPage(memoryStorage());
+  const count = () => page.run(`document.getElementById('count').textContent`);
+  page.run(`CARDS.length = 0; CARDS.push(
+    { id: 'a', title: 'A', question: 'A?', options: [['x', 'X'], ['y', 'Y']], rec: 'x' },
+    { id: 'info', title: 'Info', body: '<p>Read</p>' },
+    { id: 'b', title: 'B', question: 'B?', options: [['p', 'P'], ['q', 'Q']], rec: 'p' },
+    { id: 'c', title: 'C', question: 'C?', options: [['m', 'M'], ['n', 'N']] });
+    index = 2; answers.length = 0; pending = {}; drawCard();`);
+  assert.equal(count(), '0 of 3 decided', 'the third card with nothing answered counts no decisions');
+  page.run(`answers.push({ id: 'a', title: 'A', value: 'y', label: 'Y', note: '' }, { id: 'b', title: 'B', value: 'p', label: 'P', note: '' }, { id: 'c', title: 'C', value: 'm', label: 'M', note: '' }); index = 4; drawCard();`);
+  assert.equal(count(), '3 of 3 decided');
+  assert.equal(page.run(`document.getElementById('fill').style.width`), '100%');
+  assert.match(page.card(), /Not the recommendation \(1\)<\/h3><ul class="recap"><li><b>A:<\/b> Y<\/li><\/ul><h3[^>]*>As recommended \(1\)<\/h3><ul class="recap"><li><b>B:<\/b> P<\/li><\/ul><h3[^>]*>No recommendation \(1\)<\/h3><ul class="recap"><li><b>C:<\/b> M<\/li>/);
+  assert.match(page.html, /\.main\{[^}]*align-items:start/, 'the picture frame does not stretch to the card beside it');
 });
 
 test('the card template is light by default with a guarded dark switch', () => {
@@ -700,7 +1069,8 @@ test('a real run writes the private lines into all three files, warns about an u
     assert.ok(brief.includes(path.join(home, '.claude', 'skills', 'workflow-playbook', 'principles', 'bin', 'principle-check.mjs')), 'the brief names the installed checker');
     assert.match(fs.readFileSync(path.join(home, 'fm', 'data', 'captain-shared.md'), 'utf8'), /- Second mates rule\./);
     const again = (await installInto(home, { PREFS_PRIVATE_RULES: file })).out;
-    assert.equal((again.match(/is already up to date/g) || []).length, 4 + Object.keys(PREFERENCE_SKILLS).length, again);
+    // The rules check, the core file, captain.md, the brief, captain-shared.md and the skills.
+    assert.equal((again.match(/is already up to date/g) || []).length, 5 + Object.keys(PREFERENCE_SKILLS).length, again);
     assert.doesNotMatch(again, /wrote|created/i);
   } finally {
     delete process.env.CLAUDE_CONFIG_DIR;
@@ -717,11 +1087,11 @@ test('a second unattended run with a changed answer refreshes the files this set
     const captain = path.join(home, 'fm', 'data', 'captain.md');
     const brief = path.join(home, 'fm', 'config', 'brief-include.md');
     await installInto(home, { ...given, PREFS_KUN: 'no' });
-    for (const f of [prefsFile, captain, brief]) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /run \/kun once/, f);
+    for (const f of [prefsFile, captain, brief]) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /At the start of real work \(/, f);
 
     const { out } = await installInto(home, { ...given, PREFS_KUN: 'yes' });
     assert.doesNotMatch(out, /left untouched/, out);
-    for (const f of [prefsFile, captain, brief]) assert.match(fs.readFileSync(f, 'utf8'), /run \/kun once/, f);
+    for (const f of [prefsFile, captain, brief]) assert.match(fs.readFileSync(f, 'utf8'), /At the start of real work \(/, f);
 
     // A file edited by hand since is never replaced silently.
     const edited = `${fs.readFileSync(prefsFile, 'utf8')}- My own line.\n`;
@@ -729,7 +1099,7 @@ test('a second unattended run with a changed answer refreshes the files this set
     const third = await installInto(home, { ...given, PREFS_KUN: 'no' });
     assert.equal(fs.readFileSync(prefsFile, 'utf8'), edited);
     assert.match(third.out, /working-preferences\.md exists with different content.*left untouched/);
-    assert.doesNotMatch(fs.readFileSync(captain, 'utf8'), /run \/kun once/);
+    assert.doesNotMatch(fs.readFileSync(captain, 'utf8'), /At the start of real work \(/);
   } finally {
     delete process.env.CLAUDE_CONFIG_DIR;
     fs.rmSync(home, { recursive: true, force: true });
@@ -760,9 +1130,25 @@ test('a home file without markers that holds a copy of the generated sections ge
   assert.ok(merged.startsWith('## Our own rule\n\n- Keep this.\n'), merged);
   assert.equal(merged, `## Our own rule\n\n- Keep this.\n\n${BRIEF_BLOCK_START}\n\n${brief.trimEnd()}\n\n${BRIEF_BLOCK_END}\n`);
   assert.equal(mergeBriefBlock(merged, brief), merged);
-  // A heading of the home's own that only starts like a generated one stays.
-  const own = '## Helper models (our quota rule)\n\n- Ours.\n';
-  assert.ok(mergeBriefBlock(own, brief).startsWith(own), mergeBriefBlock(own, brief));
+  // A heading that only shares the first words with a generated one is a topic of its own and stays.
+  const other = '## Helper models for drafting\n\n- Ours.\n';
+  assert.ok(mergeBriefBlock(other, brief).startsWith(other), mergeBriefBlock(other, brief));
+  assert.deepEqual(briefCopies(other, brief), []);
+});
+
+test('a hand-written section on a generated topic goes, so a worker brief carries one helper rule, not two that disagree', () => {
+  const brief = '## Helper models\n\n- Hand bulk reads to `agy --model gemini-3.8-flash-medium`.\n';
+  const own = '## House style\n\n- Keep this.\n\n## Helper models (our quota rule, 2026-10-11)\n\n1. Use `agy --model gemini-3.8-flash-medium`.\n2. Use the reader.\n\n';
+  const stale = '## Helper models\n\n- Hand bulk reads to `agy --model gemini-3.8-flash-high`.\n';
+  // A home with its own variant above the block, and a stale unmarked copy of the main home's file below it.
+  const current = `${own}${BRIEF_BLOCK_START}\n\n${stale}\n${BRIEF_BLOCK_END}\n\n${stale}`;
+  assert.deepEqual(briefCopies(current, brief), ['## Helper models (our quota rule, 2026-10-11)', '## Helper models']);
+  const merged = mergeBriefBlock(current, brief);
+  assert.equal(merged.match(/^## Helper models/gm).length, 1, merged);
+  assert.doesNotMatch(merged, /flash-high|our quota rule|Use the reader/);
+  assert.equal(merged, `## House style\n\n- Keep this.\n\n${BRIEF_BLOCK_START}\n\n${brief.trimEnd()}\n\n${BRIEF_BLOCK_END}\n`);
+  assert.equal(mergeBriefBlock(merged, brief), merged);
+  assert.deepEqual(briefCopies(merged, brief), []);
 });
 
 test('every local second-mate home in the registry gets the worker lines as a block around its own lines', { skip: process.platform === 'win32' }, async () => {
@@ -800,7 +1186,7 @@ test('every local second-mate home in the registry gets the worker lines as a bl
       const brief = fs.readFileSync(path.join(dir, 'config', 'brief-include.md'), 'utf8');
       assert.ok(brief.includes(main.trimEnd()), `${dir} carries the main home's lines`);
       assert.ok(brief.includes(checker), `${dir} names the principle checker`);
-      assert.match(brief, /run \/kun once/, dir);
+      assert.match(brief, /At the start of real work \(/, dir);
     }
     assert.ok(fs.readFileSync(path.join(mate, 'config', 'brief-include.md'), 'utf8').startsWith(own), 'the home keeps its own lines');
     assert.match(out, /not-a-home is not a second-mate home/);
@@ -810,7 +1196,7 @@ test('every local second-mate home in the registry gets the worker lines as a bl
     await installInto(home, { ...given, PREFS_KUN: 'no' });
     const changed = fs.readFileSync(path.join(mate, 'config', 'brief-include.md'), 'utf8');
     assert.ok(changed.startsWith(own), changed);
-    assert.doesNotMatch(changed, /run \/kun once/);
+    assert.doesNotMatch(changed, /At the start of real work \(/);
     assert.equal(changed.split(BRIEF_BLOCK_START).length, 2, 'one block only');
     const again = (await installInto(home, { ...given, PREFS_KUN: 'no' })).out;
     assert.match(again, new RegExp(`${path.join(mate, 'config', 'brief-include.md').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} is already up to date`));
@@ -973,6 +1359,8 @@ test('a dry run plans the card template, the hide tray script and the five prefe
     assert.ok(r.stdout.includes(`would write ${path.join(dir, 'decision-cards.html')}`), r.stdout);
     assert.ok(r.stdout.includes(`would write ${path.join(dir, 'hide-kit.js')}`), r.stdout);
     assert.ok(r.stdout.includes(`would write ${path.join(dir, 'comment-cards.html')}`), r.stdout);
+    assert.ok(r.stdout.includes(`would write ${path.join(dir, 'review-pages.mjs')}`), r.stdout);
+    assert.ok(r.stdout.includes(`would write ${path.join(dir, 'rules-check.mjs')}`), r.stdout);
     for (const name of Object.keys(PREFERENCE_SKILLS)) {
       assert.ok(r.stdout.includes(`would write ${path.join(home, '.claude', 'skills', name, 'SKILL.md')}`), `${name}: ${r.stdout}`);
     }
@@ -992,8 +1380,12 @@ test('a real run writes the hide tray script next to the card template', { skip:
     assert.equal(fs.readFileSync(path.join(dir, 'hide-kit.js'), 'utf8'), fs.readFileSync(KIT, 'utf8'));
     assert.match(fs.readFileSync(path.join(dir, 'decision-cards.html'), 'utf8'), /HIDE-KIT START/);
     assert.equal(fs.readFileSync(path.join(dir, 'comment-cards.html'), 'utf8'), fs.readFileSync(COMMENT_CARDS, 'utf8'));
+    const starts = JSON.parse(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8')).hooks.SessionStart.flatMap((m) => m.hooks.map((h) => h.command));
+    assert.deepEqual(starts, [`node "${path.join(dir, 'review-pages.mjs')}" --count`], 'sessions start with the review-page count');
     assert.match(fs.readFileSync(path.join(home, '.claude', 'skills', 'review-pages', 'SKILL.md'), 'utf8'), new RegExp(`comment-card template at \`${path.join(dir, 'comment-cards.html').replace(/[.\\]/g, '\\$&')}\``));
     assert.match(fs.readFileSync(path.join(home, '.claude', 'skills', 'review-pages', 'SKILL.md'), 'utf8'), new RegExp(`Paste \`${path.join(dir, 'hide-kit.js').replace(/[.\\]/g, '\\$&')}\``));
+    assert.equal(fs.readFileSync(path.join(dir, 'review-pages.mjs'), 'utf8'), fs.readFileSync(REVIEW_CHECK, 'utf8'));
+    assert.ok(fs.readFileSync(path.join(home, '.claude', 'skills', 'review-pages', 'SKILL.md'), 'utf8').includes(`Run \`node ${path.join(dir, 'review-pages.mjs')}\` before calling any review page open`));
   } finally {
     delete process.env.CLAUDE_CONFIG_DIR;
     fs.rmSync(home, { recursive: true, force: true });
@@ -1054,4 +1446,194 @@ test('the review-page rules send pages for colleagues through the comment-card t
   const get = (key) => ({ PREFS_DECISIONS: 'tool' })[key];
   const none = [renderPreferences(get, { cardsPath: null, commentCardsPath: null }), ...Object.values(renderPreferenceSkills(get, { cardsPath: null, commentCardsPath: null }))].join('\n');
   assert.doesNotMatch(none, /comment-card|ArtifactComments/);
+});
+
+// The answered-pages check (templates/preferences/bin/review-pages.mjs): it reads Lavish's state
+// file only, so a page another agent made shows as answered without its answer being collected.
+const REVIEW_CHECK = path.join(repoRoot, 'templates/preferences/bin/review-pages.mjs');
+
+test('the answered-pages check marks answered pages from the Lavish state file and never changes it', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'review-pages-'));
+  try {
+    const now = Date.now();
+    const at = (daysAgo) => new Date(now - daysAgo * 86400000).toISOString();
+    const user = (text, d = 0) => ({ role: 'user', kind: 'message', text, at: at(d) });
+    const agent = (text, d = 0) => ({ role: 'agent', text, at: at(d) });
+    const session = (file, fields) => ({ key: file, file, url: `http://127.0.0.1:4387/session/${path.basename(file)}`, prompts: [], chat: [], updated_at: at(0), ...fields });
+    const sessions = [
+      // Sent with Send & End and never collected: lavish-axi's own list leaves this page out.
+      session('/work/mate/a.html', { status: 'ended', ended_by: 'user', prompts: [{ prompt: 'Keep\nnote' }], chat: [user('Keep\nnote')] }),
+      // Collected by the agent that made it: lavish-axi shows it as open with 0 pending.
+      session('/work/mate/b.html', { status: 'open', chat: [agent('Pick one'), user('Option B')] }),
+      session('/work/mate/c.html', { status: 'open' }),
+      session('/work/mate/d.html', { status: 'open', chat: [user('Old'), agent('Changed, have a look')] }),
+      session('/work/mate/e.html', { status: 'ended', ended_by: 'agent', chat: [agent('Done')] }),
+      session('/work/main/f.html', { status: 'feedback', prompts: [{ prompt: 'Yes' }], updated_at: at(30) }),
+    ];
+    const state = path.join(dir, 'state.json');
+    fs.writeFileSync(state, JSON.stringify({ sessions: Object.fromEntries(sessions.map((s) => [s.key, s])) }));
+    const before = fs.readFileSync(state, 'utf8');
+    const run = (...args) => spawnSync(process.execPath, [REVIEW_CHECK, ...args], { encoding: 'utf8', env: { ...process.env, LAVISH_AXI_STATE_DIR: dir } });
+    const rows = (out) => out.trim().split('\n').slice(1).map((l) => l.split('\t').slice(0, 2).join(' '));
+
+    const all = run();
+    assert.equal(all.status, 0, all.stderr);
+    assert.match(all.stdout, /^review-pages: 2 answered and not collected, 1 answered and collected, 2 waiting on the user\n/);
+    assert.deepEqual(rows(all.stdout).sort(), ['answered /work/main/f.html', 'answered /work/mate/a.html', 'answered-collected /work/mate/b.html', 'waiting /work/mate/c.html', 'waiting /work/mate/d.html']);
+    assert.match(all.stdout, /answered\t\/work\/mate\/a\.html\t[^\n]*page ended by user[^\n]*answer: "Keep"\n/);
+    assert.match(all.stdout, /answered-collected\t\/work\/mate\/b\.html\t[^\n]*answer: "Option B"/);
+    // The session-start hook prints the count line only, never the list of pages.
+    assert.equal(run('--count').stdout, 'review-pages: 2 answered and not collected, 1 answered and collected, 2 waiting on the user\n');
+
+    // One home, recent pages, every page, and JSON.
+    assert.deepEqual(rows(run('--under', '/work/main').stdout), ['answered /work/main/f.html']);
+    assert.ok(!rows(run('--days', '7').stdout).includes('answered /work/main/f.html'));
+    assert.ok(rows(run('--all').stdout).includes('ended /work/mate/e.html'));
+    const json = JSON.parse(run('--json', '--under', '/work/mate').stdout);
+    assert.deepEqual(json.find((p) => p.file === '/work/mate/a.html'), { ...json.find((p) => p.file === '/work/mate/a.html'), state: 'answered', pending: 1, ended: true, endedBy: 'user', answer: 'Keep' });
+
+    assert.equal(fs.readFileSync(state, 'utf8'), before, 'the check never writes the state file');
+    assert.equal(run('--days', 'soon').status, 2);
+    fs.rmSync(state);
+    const empty = run();
+    assert.equal(empty.status, 0);
+    assert.match(empty.stdout, /no review pages to report/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('tracking work is off by default; on, the core file says where issues go and names the Home Repo', async () => {
+  assert.equal((await answer()).get('PREFS_ISSUES'), false);
+  assert.doesNotMatch(await render(), /Tracking work|Home Repo/);
+  const core = (await renderHomes({ PREFS_ISSUES: 'yes', PREFS_HOME_REPO: path.join(os.tmpdir(), 'home-repo') })).core;
+  const section = sectionOf(core, 'Tracking work');
+  assert.ok(section.includes(`Home Repo (\`${path.join(os.tmpdir(), 'home-repo')}\`) with a \`project:<name>\` label`));
+  assert.match(section, /backlog keeps only running jobs, each linked to its issue/);
+  assert.match(section, /ready-for-agent or approved through to-tickets\. Pull requests wait for the user \(paperwork under rule 2\.8 aside\)\./);
+  assert.doesNotMatch((await renderHomes({ PREFS_ISSUES: 'yes' })).core, /Home Repo \(/, 'no path without a Home Repo answer');
+});
+
+test('githubRepo reads owner/name from https and ssh remotes only', () => {
+  assert.equal(githubRepo('https://github.com/someone/home.git'), 'someone/home');
+  assert.equal(githubRepo('ssh://github.com/someone/home'), 'someone/home');
+  assert.equal(githubRepo('https://gitlab.com/someone/home.git'), null);
+  assert.equal(githubRepo(null), null);
+});
+
+const git = (dir, ...args) => assert.equal(spawnSync('git', ['-C', dir, ...args]).status, 0, `git ${args.join(' ')}`);
+
+test('the Home Repo gets only its missing files, upstream seeds from the installed setup skill, and a second run changes nothing', { skip: process.platform === 'win32' }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const seeds = path.join(home, '.claude', 'skills', 'setup-matt-pocock-skills');
+    fs.mkdirSync(seeds, { recursive: true });
+    for (const f of ['issue-tracker-github.md', 'triage-labels.md', 'domain.md']) fs.writeFileSync(path.join(seeds, f), `seed ${f}\n`);
+    const repo = path.join(home, 'repos', 'dotfiles');
+    const code = path.join(home, 'repos', 'app');
+    for (const d of [repo, code]) fs.mkdirSync(d, { recursive: true });
+    git(repo, 'init', '-q');
+    git(code, 'init', '-q');
+    git(code, 'remote', 'add', 'origin', path.join(home, 'remote', 'app.git'));
+    fs.writeFileSync(path.join(repo, 'CLAUDE.md'), 'my own\n');
+    const given = { PREFS_PRIVATE_RULES: '', PREFS_ISSUES: 'yes', PREFS_HOME_REPO: repo, PREFS_OTHER_REPOS: `${code}, ${repo}`, PREFS_HOME_REPO_GITHUB: 'no' };
+    const { out, ctx } = await installInto(home, given);
+    assert.equal(ctx.record.failures.length, 0, out);
+    const agents = fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8');
+    assert.ok(agents.includes(`- app (a code repo): ${code}. Clone from ${path.join(home, 'remote', 'app.git')} if missing.`), agents);
+    assert.doesNotMatch(agents, /- dotfiles \(/, 'the Home Repo does not point to itself');
+    assert.match(agents, /## Where issues go[\s\S]*## Agent skills\n\n### Issue tracker[\s\S]*### Triage labels[\s\S]*### Domain docs/);
+    assert.equal(fs.readFileSync(path.join(repo, 'CLAUDE.md'), 'utf8'), 'my own\n', 'a file already there is kept');
+    assert.match(fs.readFileSync(path.join(repo, 'GLOSSARY.md'), 'utf8'), /## Open questions/);
+    assert.equal(fs.readFileSync(path.join(repo, 'docs', 'agents', 'issue-tracker.md'), 'utf8'), 'seed issue-tracker-github.md\n');
+    assert.equal(fs.readFileSync(path.join(repo, 'docs', 'agents', 'triage-labels.md'), 'utf8'), 'seed triage-labels.md\n');
+    assert.doesNotMatch(out, /gh (label|repo) create/, 'no GitHub write without PREFS_HOME_REPO_GITHUB');
+    const again = (await installInto(home, given)).out;
+    assert.doesNotMatch(again, /\bwrote\b/, again);
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('a Home Repo folder that is not a git repo is skipped without GitHub writes, and with them a dry run shows the repo and every label', { skip: process.platform === 'win32' }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const repo = path.join(home, 'new-home');
+    const off = await installInto(home, { PREFS_PRIVATE_RULES: '', PREFS_ISSUES: 'yes', PREFS_HOME_REPO: repo, PREFS_HOME_REPO_GITHUB: 'no' });
+    assert.match(off.out, /is not a git repo, and GitHub writes are off/);
+    assert.equal(fs.existsSync(repo), false);
+
+    const answers = new Map(Object.entries({ PREFS_TARGETS: 'claude', PREFS_PRIVATE_RULES: '', PREFS_ISSUES: 'yes', PREFS_HOME_REPO: repo, PREFS_HOME_REPO_GITHUB: 'yes' }));
+    const ctx = new Context({ platform: { ...detectPlatform(), home }, dryRun: true, interactive: false, answers, prompter: null, repoRoot });
+    ctx.beginModule('preferences');
+    for (const q of preferences.questions) if (!q.when || q.when(ctx)) await ctx.ask(q);
+    const out = await capture(() => preferences.install(ctx));
+    assert.match(out, /would run: git init/);
+    assert.match(out, /would run: gh repo create new-home --private --source/);
+    for (const [name] of LABELS) assert.ok(out.includes(`gh label create "${name}" --force`), name);
+    assert.equal(fs.existsSync(repo), false, 'a dry run writes nothing');
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('no tool updates without asking until the person names it: the list is empty by default, and only named tools get the rule', async () => {
+  const q = preferences.questions.find((x) => x.key === 'PREFS_AUTO_UPDATE_TOOLS');
+  assert.equal(q.default, '');
+  assert.doesNotMatch(await render({}), /may update without asking/);
+  const workers = (await renderHomes({ PREFS_AUTO_UPDATE_TOOLS: ' quota-axi , lavish-axi ' }))['running-workers'];
+  assert.match(workers, /These tools may update without asking the user each time: quota-axi, lavish-axi\. Update one only to a named version, keep the old version so the update can be undone/);
+  assert.match(workers, /Every other tool, and every other change to this computer, still waits for the user's word\./);
+});
+
+// The rules check (templates/preferences/bin/rules-check.mjs), which starts each improvement run
+// and every setup update (workflow-playbook rule 9.2).
+const RULES_CHECK = path.join(repoRoot, 'templates/preferences/bin/rules-check.mjs');
+
+test('the rules check lists correction notes no rule file holds, long rule files, and a pinned Kun behind upstream', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rules-check-'));
+  const claude = path.join(home, '.claude');
+  const write = (rel, text, mtime) => {
+    const file = path.join(home, rel);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+    if (mtime) fs.utimesSync(file, mtime, mtime);
+    return file;
+  };
+  const note = (type, words) => `---\nname: n\ndescription: "a note"\nmetadata:\n  type: ${type}\n---\n\nThe user said "${words}".\n`;
+  try {
+    const old = new Date('2026-01-01T00:00:00Z');
+    write('.config/ai-workstation-setup/shipped.json', '{}', new Date('2026-06-01T00:00:00Z'));
+    write('.claude/rules/working-preferences.md', '# Rules\n\n- Always open the page at phone width first.\n');
+    write('.claude/skills/long/SKILL.md', 'x\n'.repeat(501));
+    write('.claude/projects/p/memory/held.md', note('feedback', 'always open the page at phone width'));
+    write('.claude/projects/p/memory/open.md', note('feedback', 'never send a page without a screenshot'));
+    write('.claude/projects/p/memory/project.md', note('project', 'a project fact that is not a rule'));
+    write('.claude/projects/p/memory/before.md', note('feedback', 'an older note from before the update'), old);
+    write('.config/ai-workstation-setup/kun/pin.json', JSON.stringify({ repo: 'kunchenguid/kun', ref: 'a'.repeat(40) }));
+
+    const run = (...args) => spawnSync(process.execPath, [RULES_CHECK, ...args], { encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: claude } });
+    const r = run('--offline');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^1 not held by a rule file yet, each one a card:\n {2}\S*open\.md {2}a note$/m, r.stdout);
+    assert.doesNotMatch(r.stdout, /held\.md|project\.md|before\.md/);
+    assert.match(r.stdout, /3 lines, about \d+ tokens {2}\S*working-preferences\.md\n/);
+    assert.match(r.stdout, /501 lines {2}\S*long[\\/]SKILL\.md {2}\(over 500 lines for a SKILL\.md\)/);
+    assert.match(r.stdout, /pinned Kun: not checked \(offline\) \(https:\/\/github\.com\/kunchenguid\/kun\/compare\/a{40}\.\.\.main\)/);
+    assert.match(run('--since', '2025-12-01', '--offline').stdout, /^2 not held/m, 'an earlier day counts the older note too');
+    assert.equal(run('--since', 'yesterday').status, 2);
+
+    const { kunBehind } = await import(pathToFileURL(RULES_CHECK).href);
+    const pin = path.join(home, '.config/ai-workstation-setup/kun/pin.json');
+    const answer = (status, body) => async () => ({ ok: status === 200, status, json: async () => body });
+    assert.equal((await kunBehind(pin, { fetchImpl: answer(200, { ahead_by: 3 }) })).ahead, 3);
+    assert.match((await kunBehind(pin, { fetchImpl: answer(404, {}) })).note, /GitHub answered 404/);
+    assert.equal((await kunBehind(path.join(home, 'none.json'))).note, 'no pinned Kun copy');
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });

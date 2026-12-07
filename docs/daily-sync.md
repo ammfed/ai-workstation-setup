@@ -42,12 +42,23 @@ days that made a tool call naming the vault, such as
 (`~/.claude/projects`, or `vault.sessionLogs`), keeps only the two counts and copies nothing
 from a session. With no logs it says so instead of printing zero.
 
-The report also ends with one line when open Lavish review pages have no listener, such as
-`review pages: 2 open with no listener, may hold an unseen answer ...`. Lavish shows a page's
-answers in its list only while someone listens, so each of those pages needs
-`timeout 15 lavish-axi poll <file>`. The sync only reads the list. It never polls, because a
-poll consumes the answer. Set `reviewPages` to `null` in `config.json` to turn the line off, or
-`reviewPages.run` to use another list command.
+When you answered a Lavish review page in the last 14 days and no agent has collected the
+answer yet, the report lists it under "Needs you", such as
+`review pages: 2 answered and not collected ...`, and sends it (again only when the list
+changes, or every `remindDays`). The sync reads this with the answered-pages
+check that the `preferences` module installs (`reviewPages.check`, see
+[Review pages](review-pages.md#the-loop)), which also sees pages you ended with Send & End.
+Without the check it reads the plain `lavish-axi` list. It never polls, because a poll takes the
+answer away from the agent that made the page. Set `reviewPages` to `null` in `config.json` to
+turn the line off, `reviewPages.days` to look further back, or `reviewPages.run` to use another
+list command.
+
+It also lists under "Needs you" every open item in a Firstmate backlog whose hold date has
+passed, such as the standing weekly improvement item (`backlog: weekly-improvement in ... was
+held until 2026-01-05, a date that has passed`). A held item comes back only by its date, and
+nothing runs it when that date passes unnoticed. `backlogs` in `config.json` lists the backlog
+files; the installer fills it with the Firstmate home and each second-mate home in its
+registry. It only reads them.
 
 When something changed, something new needs you, or anything failed, the same report is
 piped to your `notify` command (for example Firstmate's inbox: `fm-inbox.sh note -`). Drift
@@ -177,6 +188,12 @@ Paths may start with `~`.
   minutes) before it: the template's `bin/ingest.mjs` starts no file after it and leaves a file
   it cuts off for the next run, and the report then counts the files still waiting. A daily
   script that runs its own ingest should pass it on (`--deadline "$INGEST_DEADLINE"`).
+  An ingest that stops on its own, with `ingest: stopped at the quota gate` or `ingest: stopped at
+  the time budget`, is an expected skip: a run that ingested nothing then adds a plain note (the
+  stop line, and the `quota-gate:` reason line before it) instead of "Needs you". A run that
+  ingests nothing and prints no such stop line is still "Needs you".
+- Every vault run's full output is kept in `reports/vault-run-latest.log` (the latest run only,
+  overwritten each time), so the one line a report quotes can be read in context.
 - A version source is `{ "file" | "dir" | "command", "pattern" }`; the highest version the
   pattern's first group matches on each side is compared.
 - `clickup.lists` can also point at a JSON file you already keep:

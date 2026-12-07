@@ -105,3 +105,7 @@ An agent that updates a person's clone follows these steps:
    (`--add-upstream`).
 5. Never force, reset, stash, merge, rebase, delete or move the person's files or commits to
    make an update go through, and never edit or commit `answers.env`.
+6. Before the real install, run `node ~/.config/ai-workstation-setup/rules-check.mjs` (written
+   by the preferences module) and show its output. It lists the correction notes newer than the
+   last setup update that no rule file holds yet, the size of each rule file, and whether the
+   pinned Kun copy is behind upstream (workflow-playbook rule 9.2).

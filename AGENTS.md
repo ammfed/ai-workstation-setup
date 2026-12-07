@@ -20,6 +20,7 @@ A public, cross-platform installer template. `install.sh` (Linux, macOS, WSL) an
 - Tracked files are the shared template. A person's own material is gitignored (`answers.env`, `local/`, secrets; see `.gitignore`).
 - Everything the installer writes lives outside the clone. `ctx.normalize` refuses a `path` answer inside it.
 - Never make a module write into the repo or read personal data from a tracked file.
+- The optional Home Repo setup (`PREFS_ISSUES`, `modules/preferences/home-repo.mjs`) writes into a repo of the person's own: it adds only missing files, takes upstream text from the installed skill at run time, and writes to GitHub only on `PREFS_HOME_REPO_GITHUB`.
 
 ## Module contract
 
@@ -43,7 +44,7 @@ A public, cross-platform installer template. `install.sh` (Linux, macOS, WSL) an
 ```sh
 shellcheck install.sh update.sh scripts/*.sh templates/*/*.sh
 for f in lib/*.mjs modules/*/*.mjs scripts/*.mjs templates/*/bin/*.mjs; do node --check "$f"; done
-node --test test/update.test.mjs test/update-check.test.mjs test/answers.test.mjs test/tools.test.mjs test/privacy.test.mjs test/daily-sync.test.mjs test/voice-mode.test.mjs test/ledger.test.mjs test/sync.test.mjs test/windows.test.mjs test/news-digest.test.mjs test/refresh.test.mjs test/second-brain.test.mjs test/optional-pieces.test.mjs test/preferences.test.mjs test/models.test.mjs test/wsl.test.mjs test/apply-to-machine.test.mjs test/principles.test.mjs test/prompt.test.mjs test/plan.test.mjs test/signin.test.mjs test/password.test.mjs test/progress.test.mjs test/allset.test.mjs test/start-scripts.test.mjs
+node --test test/update.test.mjs test/update-check.test.mjs test/answers.test.mjs test/tools.test.mjs test/privacy.test.mjs test/daily-sync.test.mjs test/voice-mode.test.mjs test/ledger.test.mjs test/sync.test.mjs test/windows.test.mjs test/news-digest.test.mjs test/refresh.test.mjs test/second-brain.test.mjs test/optional-pieces.test.mjs test/preferences.test.mjs test/models.test.mjs test/wsl.test.mjs test/apply-to-machine.test.mjs test/principles.test.mjs test/prompt.test.mjs test/plan.test.mjs test/signin.test.mjs test/password.test.mjs test/progress.test.mjs test/allset.test.mjs test/start-scripts.test.mjs test/playbook-companions.test.mjs
 for os in linux macos wsl windows; do node lib/installer.mjs --dry-run --yes --modules all --answers answers.example.env --platform "$os"; done
 scripts/privacy-scan.sh --denylist <local denylist>
 ```

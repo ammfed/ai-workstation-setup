@@ -3,8 +3,9 @@
 //
 // Every step is plain scripting: fast-forward clean repos, report watched repos that are
 // behind, run the vault's own ingest on new raw files, run a tool-update check, compare
-// recorded versions with the folder or repo that holds them, and read (never write) ClickUp
-// and TickTick to compare them with what you expect. A model is called only to explain a NEW
+// recorded versions with the folder or repo that holds them, list review-page answers nobody
+// collected and backlog items held past their date, and read (never write) ClickUp and TickTick
+// to compare them with what you expect. A model is called only to explain a NEW
 // drift item a step could not settle itself (at most model.maxCalls per run), so a quiet day
 // makes no model call at all. Every model call is counted in the log and the report.
 //
@@ -76,6 +77,9 @@ function stamp(ms) {
 }
 const lines = (s) => String(s || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 const lastLine = (s) => lines(s).at(-1) || '';
+// The last line that names a failure, else the last line: a run can fail early and still end on
+// an ordinary line (a push that succeeds), which would read like a success in the report.
+const errorLine = (s) => lines(s).findLast((l) => /\b(error|failed|refused|fatal)\b/i.test(l)) || lastLine(s);
 const clip = (s, n = 300) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const sample = (list) => `${list.slice(0, 3).join(', ')}${list.length > 3 ? ` and ${list.length - 3} more` : ''}`;
 const exitText = (r) => (r.code === 'timeout' ? 'timed out' : `exit ${r.code}`);
@@ -464,7 +468,7 @@ function vault(v) {
     return log(`busy vault: another vault job held its lock for the whole ${Math.round(lockWaitMs / 1000)}s wait; ingest is checked again next run`);
   }
   if (wasBusy) log(`vault: another vault job held its lock; it was free after ${Math.round((Date.now() - began) / 1000)}s`);
-  if (d.code !== 0) return add('failed', 'vault:dry-run', `vault: ingest dry run failed (${exitText(d)}): ${clip(lastLine(text))}`);
+  if (d.code !== 0) return add('failed', 'vault:dry-run', `vault: ingest dry run failed (${exitText(d)}): ${clip(errorLine(text))}`);
   const pending = (text.match(/^would (?:ingest|update|retry)\b/gm) || []).length;
   if (!pending) return log(`ok   vault: ${files} raw file(s) in ${tilde(raw)}, nothing new to ingest`);
 
@@ -487,12 +491,23 @@ function vault(v) {
   const out = r.out + r.err;
   const runs = (out.match(/^ingest(?:ing:| \()/gm) || []).length;
   modelCalls.ingest += runs;
+  // The whole run output stays next to the reports: the report quotes one line, this has the rest.
+  const runLog = path.join(FILES.reports, 'vault-run-latest.log');
+  try {
+    fs.mkdirSync(FILES.reports, { recursive: true });
+    fs.writeFileSync(runLog, out);
+  } catch (err) {
+    log(`note vault run output: ${err.message}`);
+  }
   if (r.code === 'timeout') {
     return add('failed', 'vault:ingest', `vault: ingest was stopped at its ${timeoutSec / 60}-minute limit after ${runs} file(s), so anything the run command does after the ingest (such as a commit or push) did not run; lower vault.limit or raise vault.timeoutMin. Last line: ${clip(lastLine(out))}`);
   }
-  if (r.code !== 0) return add('failed', 'vault:ingest', `vault: ingest failed (${exitText(r)}): ${clip(lastLine(out))}`);
+  if (r.code !== 0) return add('failed', 'vault:ingest', `vault: ingest failed (${exitText(r)}): ${clip(errorLine(out))}`);
   const atDeadline = /^ingest: stopped at the deadline/m.test(out);
-  const left = atDeadline ? `; it stopped at its time limit and ${pending - runs} more wait for the next run` : more;
+  // A stop the ingest chose itself: the vault's quota gate held it, or its time budget ended.
+  const stop = out.match(/^ingest: stopped at the (quota gate|time budget)\b.*$/m);
+  const stopWhy = stop && stop[1];
+  const left = atDeadline ? `; it stopped at its time limit and ${pending - runs} more wait for the next run` : stopWhy ? `; it stopped at the ${stopWhy} and ${pending - runs} more wait for the next run` : more;
   // Two failure formats: `<x> failed on: <file>` (bin/ingest.mjs) and `ingest: FAILED <file>: <reason>` (the vault's bash bin/ingest, on stderr).
   const failedOn = [...out.matchAll(/^(?:\S+ failed on:\s*(.+)|ingest: FAILED (.+?): .*)$/gm)].map((m) => (m[1] || m[2]).trim());
   // A failure may print no "ingesting:" line of its own, so a failed file still counts as an attempt.
@@ -504,8 +519,15 @@ function vault(v) {
   }
   // The run command ended well but read no file, though files waited: its time went to something
   // before the ingest (a long sort, a wait). That needs a look, it is not a change.
+  if (attempts === 0 && batch > 0 && stop) {
+    // An expected skip, not a problem: quote the stop line and, before it, the gate's reason.
+    const before = out.slice(0, stop.index).split('\n').reverse().find((l) => /^quota-gate: /.test(l));
+    const why = [before, stop[0]].filter(Boolean).map((l) => clip(l.trim(), 200)).join('. ');
+    notes.push(`vault: ingest stopped on purpose, ${pending} raw file(s) wait for the next run. ${why}. Full run output: ${tilde(runLog)}`);
+    return;
+  }
   if (attempts === 0 && batch > 0) {
-    return add('attention', 'vault:ingest-none', `vault: the run command ended without an error after ${Math.round((Date.now() - ranFrom) / 60000)} minute(s) but ingested none of the ${pending} waiting raw file(s); see what it spent its time on. Last line: ${clip(lastLine(out))}`);
+    return add('attention', 'vault:ingest-none', `vault: the run command ended without an error after ${Math.round((Date.now() - ranFrom) / 60000)} minute(s) but ingested none of the ${pending} waiting raw file(s); see what it spent its time on (full output: ${tilde(runLog)}). Last line: ${clip(lastLine(out))}`);
   }
   add('changed', 'vault:ingest', `vault: ingested ${failedOn.length ? `${ok} of ${attempts}` : runs} new raw file(s) with the vault's own agent${left}`);
   for (const f of failedOn) {
@@ -606,19 +628,42 @@ function expandEnv(env = {}) {
 
 // ---------------------------------------------------------------- review pages
 
-// Read-only. `lavish-axi` with no arguments lists the sessions as rows `file,status,url,pending,listener`.
-// A page nobody listens to (listener `none`) can hold an answer the list does not show, and only
-// `lavish-axi poll` reads it. A poll consumes the answer, so this step never polls.
+// Read-only: pages the user answered whose answer no agent has collected yet. This step never
+// polls, because a poll takes the answer away from the agent that made the page.
+// With the answered-pages check installed (`check`, written by the preferences module), it reads
+// Lavish's state file, which also covers pages ended with Send & End. Without it, `lavish-axi`
+// lists the pages that are not ended as rows `file,status,url,pending,listener`.
 function reviewPages(spec) {
-  const r = sh(spec.run || 'lavish-axi', { timeoutSec: 30 });
-  if (r.code !== 0) throw new Error(`could not list the pages: ${exitText(r)}`);
-  const unheard = [];
-  for (const line of lines(r.out)) {
-    const m = /^(.+?),(open|feedback),"?https?:[^",]*"?,\d+,none$/.exec(line);
-    if (m) unheard.push(m[1]);
+  const check = spec.check && expandHome(spec.check);
+  let answered;
+  if (check && fs.existsSync(check)) {
+    const r = sh(`"${process.execPath}" "${check}" --json --days ${Number(spec.days) || 14}`, { timeoutSec: 30 });
+    if (r.code !== 0) throw new Error(`could not read the pages: ${exitText(r)}`);
+    answered = JSON.parse(r.out).filter((p) => p.state === 'answered').map((p) => p.file);
+  } else {
+    const r = sh(spec.run || 'lavish-axi', { timeoutSec: 30 });
+    if (r.code !== 0) throw new Error(`could not list the pages: ${exitText(r)}`);
+    answered = lines(r.out).map((line) => /^(.+?),(open|feedback),"?https?:[^",]*"?,([1-9]\d*),[^,]*$/.exec(line)).filter(Boolean).map((m) => m[1]);
   }
-  if (!unheard.length) return;
-  notes.push(`review pages: ${unheard.length} open with no listener, may hold an unseen answer (collect with "timeout 15 lavish-axi poll <file>"): ${sample(unheard)}`);
+  if (!answered.length) return;
+  add('attention', 'review:answered', `review pages: ${answered.length} answered and not collected (the agent that made each page collects its answer): ${sample(answered)}`, { track: 'text' });
+}
+
+// ---------------------------------------------------------------- backlogs
+
+// Read-only: open items in a Firstmate backlog (the tasks-axi format) whose hold date has passed.
+// A standing item such as the weekly improvement pass comes back only by its hold date, and
+// nothing runs it when that date passes unnoticed.
+function backlog(file) {
+  const target = expandHome(file);
+  if (!fs.existsSync(target)) return log(`note backlog: ${tilde(target)} not found`);
+  const today = stamp(Date.now()).slice(0, 10);
+  for (const line of fs.readFileSync(target, 'utf8').split('\n')) {
+    const m = /^- \[ \] (\S+) - .*\(hold-until: (\d{4}-\d\d-\d\d)\)/.exec(line);
+    if (m && m[2] < today) {
+      add('attention', `backlog:${target}:${m[1]}`, `backlog: ${m[1]} in ${tilde(target)} was held until ${m[2]}, a date that has passed; run it or hold it again`);
+    }
+  }
 }
 
 // ---------------------------------------------------------------- commands and versions
@@ -911,6 +956,7 @@ function run() {
     soft('vault use', () => vaultUse(config.vault));
   }
   if (config.reviewPages) soft('review pages', () => reviewPages(config.reviewPages));
+  for (const f of config.backlogs || []) soft('backlog', () => backlog(f));
   for (const c of config.commands || []) check(c.name || 'command', () => command(c));
   for (const v of config.versions || []) check(v.name || 'version', () => version(v));
   if (config.clickup) check('clickup', () => clickup(config.clickup));

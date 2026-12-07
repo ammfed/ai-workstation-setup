@@ -21,10 +21,19 @@ const STE_RULES = [
 // Rules written both for sessions and for Firstmate's workers, so the two never drift apart.
 const TEST_FIRST_RULE =
   'Build product code test-first at the seams the spec names (tdd, codebase-design skills when installed). Prototypes, docs and config are not test-first.';
-const KUN_RULE =
-  'At the start of real work (a feature, a bug, a refactor, a plan, research or an explainer), run /kun once (the kun skill, when installed) and follow the route its ENTRY.md gives for that kind of work. ' +
-  'Later checks in the same session reuse that load; run it again only in a new session or after compaction. ' +
-  'Skip it for small clear tasks (a typo, a version bump, a config tweak), status replies and helper subagents.';
+// With the pinned copy the skills module keeps (kunPath), sessions read Kun from it instead of
+// running the kun skill, which fetches Kun's newest text from upstream unreviewed.
+function kunRule(kunPath) {
+  const start = 'At the start of real work (a feature, a bug, a refactor, a plan, research or an explainer), ';
+  const skip = 'Skip it for small clear tasks (a typo, a version bump, a config tweak), status replies and helper subagents.';
+  if (kunPath) {
+    return `${start}read Kun's ENTRY.md in \`${kunPath}\` once and follow the route it gives for that kind of work. That copy is pinned to a reviewed version, so do not run the kun skill's pull script. Open Kun's other files there only when a check names them, and read again only in a new session or after compaction. ${skip}`;
+  }
+  return (
+    `${start}run /kun once (the kun skill, when installed) and follow the route its ENTRY.md gives for that kind of work. At that start read ENTRY.md only; open its other files only when a check names them. ` +
+    `Later checks in the same session reuse that load; run it again only in a new session or after compaction. ${skip}`
+  );
+}
 // Written to worker briefs only when a vault is configured; sessions get the same lines from the
 // second-brain rules file. It names the search tool that rules file names, bin/search, only when
 // second-brain installed it.
@@ -42,7 +51,35 @@ export const OWNERSHIP_SENTENCE = "This codebase is yours: what it's for and how
 const NO_GO_AHEAD =
   'retrying a call that is safe to repeat, fixing a bug your change exposes, merging repeated code in code you own, adding or fixing tests, and updating docs your change made wrong';
 const GLOSSARY_RULE =
-  'Before building, read GLOSSARY.md and docs/adr/ if they exist. Add new terms and decision records in the same change that introduces them. Start these files in any project, but only when a term or a hard-to-reverse decision comes up.';
+  'Every project and every onboarding has a `GLOSSARY.md` from its first day, before any build, even when the work is only collecting emails, meetings or notes. ' +
+  "Create it with the domain-modeling skill (its GLOSSARY-FORMAT.md), in the repo or, for a project with no repo, in the project's working folder. " +
+  'Read it before real work and use its terms, and add each new term as it appears in the material. ' +
+  'Beyond the format\'s term list, keep a "How the parties relate" section (who answers to, pays, signs for or receives from whom), an "Open questions" section for what the material leaves unclear, the source of each fact, and the material\'s own word when it is in another language. ' +
+  'When the user asks about a term or a relationship, answer from the glossary and link to the file; if the answer was missing or wrong there, write it back in the same turn, so the answer never lives only in a chat. ' +
+  "Record a decision that is hard to reverse, surprising and a real trade-off as a decision record (ADR) in `docs/adr/` beside the glossary, using the domain-modeling skill's ADR-FORMAT.md, and read the decision records in an area before changing it.";
+
+// Every helper gets a model named for it, picked from the task-type rows. Shared by the skill and the worker brief.
+function namedHelperRule(get) {
+  const routing = get('PREFS_MODEL_ROUTING');
+  if (!routing || routing === 'none') return '';
+  return `Name the model of every helper, subagent or workflow agent you start. A helper with no model copies its parent's model and effort, so an unnamed helper under an expensive parent runs expensive too. Pick each helper's model from the task-type rules in the models-and-research skill, never by habit, and size a fan-out to the work${
+    get('PREFS_QUOTA') ? ' after checking `quota-axi`' : ''
+  }. The machine default for an unnamed helper (\`CLAUDE_CODE_SUBAGENT_MODEL\` in \`~/.claude/settings.json\`) is a backstop only.`;
+}
+
+// The helper model table, carried as written (sources and links kept) into models-and-research.
+const HELPER_MODEL_TABLE = `Sources: A = "Choosing the right model", https://platform.claude.com/docs/en/about-claude/models/choosing-a-model (official documentation). B = Claude Code "Subagents", https://code.claude.com/docs/en/sub-agents (official documentation). C = "Models overview" prices, https://platform.claude.com/docs/en/models/overview (official documentation): per million tokens in/out, Fable 5.2 $8/$40, Opus 5.5 $4/$20, Sonnet 5.5 $2/$10, Haiku 5.5 from $0.10/$0.50.
+
+| Task kind | Model and effort | Why |
+|---|---|---|
+| Fetch, read, look up, summarise, high-volume extraction | Haiku 5.5 | A: lowest price, "high-volume intelligent processing", "subagent tasks"; B: Claude Code's own web-fetch and docs helpers run on Haiku |
+| Check a finding against its sources, draft, analyse data, small code | Sonnet 5.5, medium | A: "everyday coding, agent, and enterprise workloads", "data analysis, content creation" |
+| Build to a settled spec, supervise, routine review | Opus 5.5, medium | A: "most workloads start with Claude Opus 5.5"; tune effort before changing model |
+| Plan, architecture, judge other work, hard or unknown bugs | Opus 5.5, high | A: "complex agentic coding and enterprise work" |
+| Hours-long lead session, multistep deep research or review carried to a finished document | Fable 5.2, only when the user names it | A: Fable when Opus at xhigh or max still falls short; it costs twice Opus (C) |
+| A helper whose model nobody set | Sonnet 5.5 (CLAUDE_CODE_SUBAGENT_MODEL) | B: a helper with no model takes the parent's; the variable is the fallback before that |
+
+A lead keeps the judgment and hands bulk work to lower-cost models (A, "Combine models"). Size a fan-out to the work and to quota-axi; none of these sources sets a number.`;
 
 function delegateRule(get) {
   const cli = get('PREFS_DELEGATE_RETRIEVAL');
@@ -51,6 +88,13 @@ function delegateRule(get) {
   return `Hand retrieval-heavy work (large document sweeps, broad web reading, bulk page reads) to \`${[cli, get('PREFS_DELEGATE_MODEL') && `--model ${get('PREFS_DELEGATE_MODEL')}`].filter(Boolean).join(' ')}\` and reason over what it returns. Keep decisions and code changes with the main agent.${
     fallback ? ` If it reports a Gemini quota error, use \`${[cli, `--model ${fallback}`].join(' ')}\` instead.` : ''
   }`;
+}
+
+// The image model the user picked for generated images. Shared by the skill and the worker brief.
+function imageModelRule(get) {
+  const model = String(get('PREFS_IMAGE_MODEL') || '').trim();
+  if (!model) return '';
+  return `Where a task needs generated images (posters, slides, scenes, illustrations), use \`${model}\` unless the user names another model for that task. Read its prompting guide first and write prompts the way it says. Brand files never go to the image model; logos are added locally.`;
 }
 
 const bullets = (title, lines) => {
@@ -72,7 +116,7 @@ function tasteSection(tastePreset, also) {
 // build rules, the principle checker and fresh reviewer before done, the taste preset's Everywhere lines when it is on,
 // and the private Everywhere and Workers lines.
 // Empty when none of them applies. `checkerPath` is the installed principle checker, or null.
-export function renderBriefInclude(get, { checkerPath, privateRules, tastePreset, vault } = {}) {
+export function renderBriefInclude(get, { checkerPath, privateRules, tastePreset, vault, kunPath } = {}) {
   const parts = [];
   if (get('PREFS_WRITING_STYLE') === 'ste') {
     parts.push(
@@ -97,9 +141,19 @@ export function renderBriefInclude(get, { checkerPath, privateRules, tastePreset
         'List every change in your report, small ones too, and put any change to how an existing feature behaves on its own line, so the reviewer can find it without reading the whole diff.',
     ]),
   );
+  // The worker's side of the long-task brief rule in running-workers (PREFS_MODEL_GUIDE): keep going
+  // through ordinary obstacles and stop only where nothing can move.
+  parts.push(
+    bullets('Finishing work', [
+      get('PREFS_MODEL_GUIDE') &&
+        'Do not stop while you still owe work the brief asked for. Work through ordinary obstacles (errors, timeouts, locked files, empty results, failing tools): diagnose them, then wait and retry, fix the request, or use another tool. Retrying a call that is safe to repeat needs no approval.',
+      get('PREFS_MODEL_GUIDE') &&
+        'Stop only when nothing can move without firstmate or the user, or when a blocker was put there on purpose. Then say plainly what you found. This does not remove the need for a go-ahead on risky or destructive actions.',
+    ]),
+  );
   parts.push(bullets('Past decisions', [vaultRule(vault)]));
-  parts.push(bullets('Helper models', [delegateRule(get)]));
-  parts.push(bullets('Building', [get('PREFS_KUN') && KUN_RULE, get('PREFS_TEST_FIRST') && TEST_FIRST_RULE, get('PREFS_GLOSSARY_ADR') && GLOSSARY_RULE]));
+  parts.push(bullets('Helper models', [namedHelperRule(get), delegateRule(get), imageModelRule(get)]));
+  parts.push(bullets('Building', [get('PREFS_KUN') && kunRule(kunPath), get('PREFS_TEST_FIRST') && TEST_FIRST_RULE, get('PREFS_GLOSSARY_ADR') && GLOSSARY_RULE]));
   const checker = checkerPath && (/\s/.test(checkerPath) ? JSON.stringify(checkerPath) : checkerPath);
   // Workers run the checks their brief names, so the playbook's fresh reviewer (rule 4.7) is named here too.
   const checks = get('PREFS_PRINCIPLE_CHECKS') && checker;
@@ -119,23 +173,52 @@ export function renderBriefInclude(get, { checkerPath, privateRules, tastePreset
 
 // A second-mate home's config/brief-include.md keeps its own lines, so the generated lines go in
 // a marked block: a re-run replaces only the block, and a file without one gets it at the end.
-// A file without one may be a copy of the main home's file (a new home can start from it), so
-// its sections with the same heading as a generated one go, and the block is their one copy.
+// The block is the one copy of each generated section. A section of the home's own on the same
+// topic goes, whether a copy of the main home's file (no markers) or a hand-written variant: its
+// heading is a generated one, alone or followed by a note in brackets ("## Helper models (ours)").
+// Two copies of one rule drift apart, and a worker then follows whichever it read last.
 export const BRIEF_BLOCK_START = '<!-- ai-workstation-setup: start of generated lines. A re-run replaces this block; keep your own lines outside it. -->';
 export const BRIEF_BLOCK_END = '<!-- ai-workstation-setup: end of generated lines -->';
+
+function blockBounds(text) {
+  const start = text.indexOf('<!-- ai-workstation-setup: start');
+  const end = text.indexOf(BRIEF_BLOCK_END);
+  if (start === -1 && end === -1) return null;
+  if (start === -1 || end < start) throw new Error('the generated-lines block has a missing or misplaced marker; fix the markers by hand');
+  return { start, end: end + BRIEF_BLOCK_END.length };
+}
+
+// Splits text outside the block into the sections it keeps and the headings of those that go.
+function withoutCopies(text, brief) {
+  const generated = brief.split('\n').filter((l) => l.startsWith('## '));
+  const copy = (heading) => generated.some((g) => heading === g || heading.startsWith(`${g} (`));
+  const parts = text.split(/^(?=## )/m);
+  const dropped = parts.map((part) => part.split('\n')[0]).filter(copy);
+  return { kept: parts.filter((part) => !copy(part.split('\n')[0])).join(''), dropped };
+}
+
+/** Headings of the home's own sections that a merge with `brief` removes as copies. */
+export function briefCopies(current, brief) {
+  const text = String(current || '');
+  const at = blockBounds(text);
+  const outside = at ? [text.slice(0, at.start), text.slice(at.end)] : [text];
+  return outside.flatMap((part) => withoutCopies(part, brief).dropped);
+}
+
 export function mergeBriefBlock(current, brief) {
   const block = `${BRIEF_BLOCK_START}\n\n${brief.trimEnd()}\n\n${BRIEF_BLOCK_END}\n`;
   const text = String(current || '');
-  const start = text.indexOf('<!-- ai-workstation-setup: start');
-  const end = text.indexOf(BRIEF_BLOCK_END);
-  if (start === -1 && end === -1) {
-    const generated = new Set(brief.split('\n').filter((l) => l.startsWith('## ')));
-    const own = text.split(/^(?=## )/m).filter((part) => !generated.has(part.split('\n')[0])).join('').trimEnd();
+  const at = blockBounds(text);
+  if (!at) {
+    const own = withoutCopies(text, brief).kept.trimEnd();
     return own ? `${own}\n\n${block}` : block;
   }
-  if (start === -1 || end < start) throw new Error('the generated-lines block has a missing or misplaced marker; fix the markers by hand');
-  const after = text.slice(end + BRIEF_BLOCK_END.length).replace(/^\n/, '');
-  return `${text.slice(0, start)}${block}${after}`;
+  const before = withoutCopies(text.slice(0, at.start), brief);
+  const after = withoutCopies(text.slice(at.end).replace(/^\n/, ''), brief);
+  // Text with nothing removed keeps its own spacing, so a re-run changes only the block.
+  const head = before.dropped.length ? (before.kept.trimEnd() ? `${before.kept.trimEnd()}\n\n` : '') : text.slice(0, at.start);
+  const tail = after.dropped.length ? (after.kept.trim() ? `\n${after.kept.trimEnd()}\n` : '') : after.kept;
+  return `${head}${block}${tail}`;
 }
 
 // Firstmate's data/captain-shared.md in the main home, which every second mate reads (read-only
@@ -183,8 +266,8 @@ export const PREFERENCE_SKILLS = {
   'running-workers': {
     title: 'Running workers and building',
     description:
-      "The user's rules for briefing, supervising and landing work done by worker agents, and for building something new: research first, one whole brief, validation, pull requests, public repositories and deadlines. Use when briefing a worker or helper, starting a build, or opening or landing a pull request.",
-    when: 'before briefing a worker or helper, starting a build, or landing a pull request',
+      "The user's rules for briefing, supervising and landing work done by worker agents, for building something new, and for setting up an agent you do not run with a kit: research first, one whole brief, validation, pull requests, public repositories, deadlines and kits. Use when briefing a worker or helper, starting a build, opening or landing a pull request, bringing a tool into a hosted agent, or guiding someone through a setup you cannot see.",
+    when: 'before briefing a worker or helper, starting a build, landing a pull request, or setting up an agent you do not run',
   },
   'models-and-research': {
     title: 'Models and research',
@@ -194,9 +277,17 @@ export const PREFERENCE_SKILLS = {
   },
 };
 
+// The made-up example rows of the status progress chart: the same 10-cell scale for every
+// project, the counted figure, and the current step or state in words.
+const STATUS_CHART = [
+  'Website       ██████░░░░  6 of 10 steps · building screens',
+  'Data import   ██░░░░░░░░  2 of 9 · waiting on your answers',
+  'Onboarding    ░░░░░░░░░░  on hold',
+];
+
 // Every rule, placed in its home: 'core' or one of PREFERENCE_SKILLS. Each home keeps its
 // sections in the order they are added; empty sections and empty homes are left out.
-function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, decisionsPath } = {}) {
+function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheckPath, decisionsPath, kunPath } = {}) {
   const homes = {};
   const add = (home, title, lines) => {
     const kept = lines.filter(Boolean);
@@ -209,6 +300,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, decisionsPa
 
   const status = get('PREFS_STATUS');
   const days = get('PREFS_STALE_DAYS') || '2';
+  const buildCap = /^[1-9]\d*$/.test(String(get('PREFS_BUILD_CAP') ?? '').trim()) ? String(get('PREFS_BUILD_CAP')).trim() : '';
   const decisions = get('PREFS_DECISIONS');
   const cards = decisions === 'cards' || decisions === 'both';
   const allCards = cards && cardsPath && get('PREFS_PAGES_ALL_CARDS');
@@ -245,10 +337,10 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, decisionsPa
     decisions === 'cards' &&
       'Put decisions on a Lavish decision-card page (lavish-axi): one decision at a time with "1 of N" and a progress fill, a visual preview for every option, a short "why" kept closed, and every answer sent together after a one-screen recap.',
     decisions === 'both' &&
-      'Ask quick questions with the question tool, one at a time, with a preview on every option and a recommendation. Put larger or visual decisions on a Lavish decision-card page.',
-    decisions === 'tool' && 'Ask decisions with the question tool, one question at a time, with a preview on every option.',
+      'Ask quick questions, yes-or-no ones too, with the question tool: a preview on every option, a recommendation, and the open questions in one call (up to four). Put a larger or visual decision, or more questions, on a Lavish decision-card page.',
+    decisions === 'tool' &&
+      'Ask decisions, yes-or-no ones too, with the question tool: a preview on every option, and the open questions in one call (up to four).',
     decisions === 'chat' && 'Ask decisions in chat, one at a time, with a short named list of options and the recommendation first.',
-    decisions !== 'chat' && get('PREFS_YES_NO_IN_CHAT') && 'Ask a simple yes-or-no question in plain chat, not on a review page.',
     !cards && get('PREFS_CHECK_ANSWERS_FIRST') &&
       'Before describing a question as still open, check whether the user already answered it. Never assume it is unanswered.',
     get('PREFS_ASK_BEFORE_CLOSING') &&
@@ -257,8 +349,6 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, decisionsPa
       "For ordinary judgment calls within a direction the user already set (a library, a helper tool, an implementation detail), decide and report the outcome instead of asking first. When unsure whether a call is the user's, act and flag it.",
     act &&
       'Always ask first for a decision only the user can make, a credential or access only they hold, or anything destructive, irreversible or security-sensitive.',
-    act &&
-      'For a process or tooling question the user cannot answer, read the primary source (the official docs or the upstream repository), decide, and say in one line what was chosen and why. Product and stakeholder decisions stay with the user.',
     act && get('PREFS_OWNERSHIP') && `In work you were given, these steps need no go-ahead: ${NO_GO_AHEAD}.`,
     get('PREFS_AUTONOMY') === 'ask' && 'Ask before acting on judgment calls, including small implementation choices.',
     decisionsPath &&
@@ -268,11 +358,9 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, decisionsPa
     grill === 'every' &&
       'Every round of questions to the user runs the grilling method: map the open decisions, ask only the ones that can be answered now, give a recommendation on each, look facts up instead of asking for them, and ask the next round only after the answers.',
     grill === 'every' &&
-      'Keep it balanced. When the intent and the request are clear enough, go ahead without asking. Ask only where a real gap would change the result, and never loop with questions for their own sake.',
+      'Keep it balanced. When the intent and the request are clear enough, go ahead without asking. Ask only where a real gap would change the result, and never ask just to ask.',
     grill === 'gaps' &&
       'Question the user hard about a plan only when it has a real gap: an underspecified instruction, an untested premise, or something irreversible whose reasoning was never tested. Never as the default way to ask.',
-    (grill === 'every' || grill === 'gaps') && (decisions === 'tool' || decisions === 'both') &&
-      'When grilling, ask through the question tool, one question at a time.',
   ]);
 
   add('core', 'Focus and priorities', [
@@ -280,11 +368,13 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, decisionsPa
     habits && '"Check X" is a question, not a go-ahead to widen the work. Ask before adding to a pass.',
     habits && 'Never hand the user a menu of what to run next. Choose, start, and report what started and what waits.',
     get('PREFS_CAPTURE_IDEAS') &&
-      'When the user shares an idea, capture it and weigh it against the current priorities: fold it into current work when it fits, otherwise park it with a clear trigger that brings it back. Say in one line where it landed, and if asked, give a real opinion on it with the reasoning.',
+      'When the user shares an idea, capture it and weigh it against the current priorities: fold it into current work when it fits, otherwise park it with a clear trigger that brings it back. Say in one line where it landed. If asked, give a real opinion with its reason.',
     get('PREFS_ORIENT') &&
       'End every project reply with one plain line that says where the work is on the map, the next step, who takes it and when. Name the step in words, never as a count such as "step 3 of 6". Say when as an event or a day, not a clock time. When the user takes the next step, say exactly what they need to do and link to it.',
     get('PREFS_FINISH_FIRST') &&
       'Prefer finishing over expanding. Once something works, stop instead of proposing the next improvement, and suggest cutting scope at most once.',
+    buildCap &&
+      `Builds in progress are capped at ${buildCap}. A new build above that waits in the queue.`,
     get('PREFS_FINISH_FIRST') &&
       'State the case against a risky choice once, with the consequence named. If the user keeps it, go ahead and do not raise it again.',
   ]);
@@ -292,15 +382,16 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, decisionsPa
   add('core', 'Safety', [
     "Never put secrets, tokens, passwords or personal data in files, commits, pull requests, pages or logs. Secrets come from environment variables or the tool's own sign-in.",
     merge === 'explicit' &&
-      'Merge a pull request only when the user explicitly says to merge that pull request. Approving the work is not a merge instruction.',
+      'Merge a pull request only when the user explicitly says to merge that pull request. Approving the work is not a merge instruction. ' +
+        'The one exception: paperwork (notes, research, decision records, documents, prototypes) in a project where the user chose at capture that it merges on green checks (workflow-playbook rule 2.8). Product code, sign-in, real data, a public repository and anything hard to undo still wait, and each such merge is told in one line.',
     merge === 'green' &&
       'You may merge your own pull requests once every check passes. Still ask before anything destructive, irreversible or security-sensitive.',
     get('PREFS_VERIFY_CAUSE') &&
-      'Do not name a cause for a failure unless you checked it against evidence. Otherwise report the failure and say the cause is unknown.',
+      'Do not name a cause for a failure unless you checked it against evidence. Otherwise report it and say the cause is unknown.',
     get('PREFS_STOP_DIGGING') &&
       'A request to investigate is not proof that something is broken. Confirm the problem from real evidence first, or ask what the user saw. If about two checks turn up nothing, stop and report what is known.',
     get('PREFS_STOP_DIGGING') &&
-      'When the same command or check fails the same way twice, stop repeating it unchanged, because a third identical run only spends tokens. Try one different approach (wait and retry a busy tool, fix the request, or use another tool or source). If that also fails, report the failure with its error and carry on with the work that does not depend on it.',
+      'Before you start an approach, write down what makes it a dead end. When a command, check or approach fails the same way twice, stop repeating it: a third identical run only spends tokens. Decide whether the execution or the approach broke, then try one other way: fix the request, wait for a busy tool, use another source, or change the approach as a whole, not its wording. If that fails too, report it with its error and carry on with the work that does not depend on it.',
     get('PREFS_BLOCKED_COMMANDS') &&
       'When a permission check blocks an install, a schedule, a service change, a push or a pull request, do not look for a way around it. Record the exact one-line command for the user to run, say what it is for, and carry on with the rest.',
     get('PREFS_PRIVATE_STAYS_LOCAL') &&
@@ -312,15 +403,32 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, decisionsPa
     'Say plainly when something was reasoned about rather than tested.',
   ]);
 
-  add('core', 'Before you start', [get('PREFS_KUN') && KUN_RULE]);
+  const issues = get('PREFS_ISSUES');
+  const homeRepo = get('PREFS_HOME_REPO');
+  add('core', 'Tracking work', [
+    issues && 'GitHub Issues is the record of work. A task, a bug or a plan lives in an issue, not only in a chat or a backlog file.',
+    issues &&
+      `A code repo keeps its own issues. Everything else goes to the Home Repo${homeRepo ? ` (\`${homeRepo}\`)` : ''} with a \`project:<name>\` label. Its AGENTS.md points to every other repo.`,
+    issues && "The user's items from a team repo go to the private Home Repo as issues with a link to the team item, never into the team repo.",
+    issues && "The agent supervisor's backlog keeps only running jobs, each linked to its issue.",
+    issues && 'A team tracker (such as ClickUp) is a reporting view, updated from the issues. A personal planner holds personal plans and day reminders only.',
+    issues &&
+      'While the user is away, agents take only issues the user labelled ready-for-agent or approved through to-tickets. Pull requests wait for the user (paperwork under rule 2.8 aside).',
+  ]);
+
+  add('core', 'Before you start', [get('PREFS_KUN') && kunRule(kunPath), get('PREFS_GLOSSARY_ADR') && GLOSSARY_RULE]);
 
   // writing-for-others
   add('writing-for-others', 'Writing as the user', [
     get('PREFS_OUTWARD_AS_USER') &&
       'Anything that goes to other people (documents, emails, pull request text, published pages) is written as the user, in their professional voice.',
     get('PREFS_OUTWARD_AS_USER') && 'Leave out agent and tooling labels, internal ids, source-type tags and speaker notes.',
+    habits &&
+      'When a fact is confirmed (a name, a date, a figure, a link), write the fact itself, never a placeholder for it. Keep a placeholder only for a fact that is still open, and list it as open.',
     get('PREFS_NATURAL_TRANSLATION') &&
       'When writing in another language, write it the way a native speaker in that field would, with the terms they actually use. Never translate literally from English.',
+    get('PREFS_NATURAL_TRANSLATION') &&
+      'Text that an audience fills in, such as a form, uses neutral wording in every language, never direct address. A form in two languages is one form with a language switch, a plain title and a short description.',
     get('PREFS_WRITING_PRINCIPLES') && 'Lead with the real point.',
     get('PREFS_WRITING_PRINCIPLES') && 'Give each strong claim its reason or evidence, and state uncertainty plainly.',
     get('PREFS_WRITING_PRINCIPLES') && 'No corporate filler, and no hedging that hides the actual view.',
@@ -338,14 +446,20 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, decisionsPa
 
   // status-and-away
   add('status-and-away', 'Status replies', [
-    status === 'needs-you' && 'Open every status reply with one line of headline counts (for example "3 need you, 5 finished, 1 at risk").',
     status === 'needs-you' &&
-      'Then NEEDS YOU: only what the user alone can do, ranked by impact, one line each with a rough time cost and one link. Fold older open review pages into one line.',
-    status === 'needs-you' && 'Then AT RISK: anything stuck or slipping, with what it costs the user.',
+      'Every status, progress, catch-up or "where are we" reply uses one shape, for any project or set of projects. Keep it visual and minimal, so a reader gets the whole picture in ten seconds.',
+    status === 'needs-you' && 'Open with a headline: one line of counts (for example "3 need you, 5 finished, 1 at risk").',
     status === 'needs-you' &&
-      'Then always a table with To do, Doing and Done as three columns side by side, one row per project, short cells. Done holds only what finished since the last status.',
-    status === 'needs-you' && 'End with one Links line: the full link of each Done item.',
-    status === 'needs-you' && 'Leave out any empty part except the table, and leave out how the work was done and work that did not change.',
+      `Then a progress chart: one plain bar per project (or per stage when only one project is asked about), all on the same 10-cell scale, with the exact figure and the current step in words:\n\n  \`\`\`\n  ${STATUS_CHART.join('\n  ')}\n  \`\`\``,
+    status === 'needs-you' && 'When a project has no counted total, leave its bar empty. The chart has no dates, no clock times and no radar or gauge charts.',
+    status === 'needs-you' &&
+      'Then action items: a short plain list, never a table. The user\'s own items come first, ranked by impact. Each line gives the action, a rough time cost, one link, and its dependency written as "after X" or "unblocks Y" when there is one. Fold older open review pages into one line.',
+    status === 'needs-you' && 'Then AT RISK, only when something is stuck or slipping, with what it costs the user.',
+    status === 'needs-you' && 'End with one Links line: the full link of each item finished since the last status.',
+    status === 'needs-you' && 'Leave out any empty part, how the work was done, and work that did not change.',
+    status === 'needs-you' &&
+      'When the user asks for "ultra brief", cut every line to its shortest form, and drop AT RISK and the Links line unless they hold something.',
+    status === 'needs-you' && 'When the user asks for detail, add a table with To do, Doing and Done as columns, one row per project, short cells.',
     status === 'board' &&
       'Open every status reply with the current work as one table whose three columns sit side by side: TODO, DOING, DONE. Each column lists its own items, one short line each. Never three stacked lists or three separate rows.',
     status === 'actions' &&
@@ -355,10 +469,13 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, decisionsPa
     status === 'board' && 'Use small text bars and boxes where they carry meaning, and nothing decorative.',
     status === 'brief' && 'Open every status reply with the answer in a sentence or two.',
     status === 'brief' && 'Then give brief action items, grouped by who acts: the user first, then the agent.',
-    status !== 'none' && 'Show progress as counts like "3 of 5". A word always carries the state, never colour alone.',
+    status !== 'none' &&
+      'Show progress as counts like "3 of 5": done items over a named total (steps, cards, files, checks), never an estimated percentage. When no total exists, write "not yet known" or the raw count. A word always carries the state (on hold, waiting on you, blocked, done), never colour or a bar alone.',
+    status !== 'none' &&
+      'When the user asks for status "on every reply" for a topic or list, end every later reply with a one-line version of its progress (its chart row when the status has a chart: bar, figure, current step), until the user says stop or puts that topic on hold. A hold stops the line.',
     get('PREFS_DAILY_CHECK') && 'Once a day, at the top of the first status, run a nothing-forgotten check.',
     get('PREFS_DAILY_CHECK') &&
-      `Show anything real it finds: review-page answers not yet collected, anything waiting on the user for more than ${days} days without being brought back, and standing rules with no evidence that they ran.`,
+      `Show anything real it finds: review-page answers not yet collected${reviewCheckPath ? ` (\`node ${reviewCheckPath} --days 14\` lists them)` : ''}, anything waiting on the user for more than ${days} days without being brought back, and standing rules with no evidence that they ran.`,
     get('PREFS_DAILY_CHECK') && 'Verify each item before calling it dropped.',
   ]);
   add('status-and-away', 'Live state and the queue', [
@@ -390,6 +507,8 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, decisionsPa
     allCards && 'For a diagram on a page, use the diagram-design skill.',
     cards && cardsPath && !allCards && `Start each decision page from the template at \`${cardsPath}\`.`,
     cards && cardsPath &&
+      'Every card but the first, and the recap, has a Back button that returns to the previous card with its pick and note filled in. Before sending a link, click Back on a middle card and check that it works.',
+    cards && cardsPath &&
       'End each card with a short "Based on" line (the template\'s `based` field) that names the types of sources behind it, such as the user\'s notes, a design system or a usability study.',
     cards && hideKitPath &&
       `Every Lavish prototype, slide or doc page carries the hide tray, so the user can hide parts and send the list back as "remove these". Paste \`${hideKitPath}\` into a script just before </body> and call \`HideKit.attach(document.body)\`. The card template already has it.`,
@@ -417,6 +536,8 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, decisionsPa
   add('review-pages', 'Opening and sending', [
     cards && 'Create review pages without launching a browser tab (`--no-open`, or `LAVISH_AXI_NO_OPEN=1`).',
     cards && 'Never re-run the open command just to refresh a page; the running page already updates.',
+    cards &&
+      'Leave a page file as it is while the user has the page open and has not sent or ended it: Lavish reloads the page when its file changes, and that can wipe what they are typing. Queue the change and make it after they send or end the page.',
     cards && "Once the page is checked, open it once in the user's browser at hand-over and give the link: a page that is only linked is easily missed.",
     cards && away && 'While the user is away, open nothing; the link goes into the return brief.',
     cards && get('PREFS_PAGE_CHECK_BEFORE_SEND') &&
@@ -432,13 +553,17 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, decisionsPa
   add('review-pages', 'Answers', [
     cards && get('PREFS_CHECK_ANSWERS_FIRST') &&
       'Before calling a review page open, answered or unanswered, check whether the user already answered it. Never assume it is unanswered.',
+    cards && get('PREFS_CHECK_ANSWERS_FIRST') && reviewCheckPath &&
+      `Run \`node ${reviewCheckPath}\` before calling any review page open, answered or unanswered, including pages that other agents made (workers, second mates). It reads Lavish's own state without collecting anything and marks each page answered (answer waiting to be collected), answered-collected or waiting. Narrow it with \`--under <folder>\` or \`--days <n>\`.`,
     cards && get('PREFS_CHECK_ANSWERS_FIRST') &&
-      '`lavish-axi` lists every session with its status, pending answers and listener. The pending answers it shows are only complete for a page with a listener. For a page whose listener is `none`, run `timeout 15 lavish-axi poll <file>` before calling it open or unanswered.',
+      "Do not trust `lavish-axi` alone for this: its list leaves out ended pages, so an answer sent with Send & End is not shown, and a page whose answer was collected looks the same as one nobody touched.",
+    cards && get('PREFS_CHECK_ANSWERS_FIRST') &&
+      'Poll only the pages you made. A poll takes the answer away from the agent that made the page, so for a page another agent made, read the check and pass the answer to that agent.',
     cards && get('PREFS_CHECK_ANSWERS_FIRST') &&
       'A poll consumes the answer it returns, so act on it or pass it on in the same turn. Answers stay queued until collected, so a long poll for a page you are waiting on can stay running.',
     cards && get('PREFS_CHECK_ANSWERS_FIRST') && 'Never reopen a page the user ended unless they ask.',
     cards && get('PREFS_CHECK_ANSWERS_FIRST') &&
-      'A page that says it ended, or a link that loads, does not mean answers were lost: read the session status and pending answers, and collect them with `lavish-axi poll <file>` first.',
+      'A page that says it ended, or a link that loads, does not mean answers were lost: read the session status and pending answers first. Collect an answer to a page you made with `lavish-axi poll <file>`.',
   ]);
   add('review-pages', 'Pages for invited colleagues', [
     cards && commentCardsPath &&
@@ -454,7 +579,11 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, decisionsPa
   // running-workers
   add('running-workers', 'Briefing and landing', [
     get('PREFS_FLEET_WORKFLOW') && 'Give each worker a brief that names the goal, the branch, where it reports and what done means.',
+    get('PREFS_FLEET_WORKFLOW') &&
+      "Every brief names the phase skill or skills the work needs, taken from the workflow-playbook's phase table, and tells the worker to load them before starting. A worker loads a phase skill only when its brief names it.",
     get('PREFS_FLEET_WORKFLOW') && 'Work that can run in parallel goes to separate workers in separate worktrees.',
+    get('PREFS_FLEET_WORKFLOW') &&
+      'A task that takes time goes to a worker or a helper, not the main conversation. The main session stays on talking with the user and relays outcomes, links and decisions.',
     get('PREFS_FLEET_WORKFLOW') &&
       "When the user must type in an agent's window, name the window by the labels the user sees on screen (for example the workspace and tab names), never by internal ids, and give the exact words to type.",
     get('PREFS_FLEET_WORKFLOW') && 'Each worker lands its work by opening a pull request and watching its checks until they are green. Merging follows the merge rule in working-preferences.md.',
@@ -468,10 +597,11 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, decisionsPa
       `In a brief for code the agents build and keep building (this setup's own repositories, a prototype, a tool or product the user runs with agents), include this sentence word for word: "${OWNERSHIP_SENTENCE}" Without it a worker adds to the existing structure, even repeating code, and reports nearby problems instead of fixing them.`,
     own &&
       "Leave the sentence out, and say the change should stay small, where the user or someone else owns what is changed: the user's hand-written files (answers files, private rules, saved memory), the notes vault, a client's or another team's repository, upstream tools, and a small fix the user wants changed as little as possible. A scope rule elsewhere in the brief does not cancel the sentence, so leaving it out is the only way to turn it off.",
+    // The core file holds the list of steps that need no go-ahead when it is written; point to it then.
     own &&
-      'Name what the worker decides on its own (the shape of the code, the order of the work, its tools and method) and the routine steps that need no go-ahead (retrying a call that is safe to repeat, fixing a bug its change exposes, merging repeated code in code it owns, adding tests, updating docs its change made wrong). A general "act freely" does nothing; named steps do.',
+      `Name what the worker decides on its own (the shape of the code, the order of the work, its tools and method) and the routine steps that need no go-ahead (${act ? 'the list under Decisions in working-preferences.md' : 'retrying a call that is safe to repeat, fixing a bug its change exposes, merging repeated code in code it owns, adding tests, updating docs its change made wrong'}). A general "act freely" does nothing; named steps do.`,
     own &&
-      "Before a worker's pull request is called ready, read its diff, not only its summary. A worker that owns the code makes changes nobody asked for (mostly tests and docs), sometimes changes how an existing feature behaves, and often leaves small changes out of its summary.",
+      "Ask the worker's report to list every change, small ones too, with any change to how an existing feature behaves on its own line. Before a worker's pull request is called ready, read its diff, not only its summary. A worker that owns the code makes changes nobody asked for (mostly tests and docs), sometimes changes how an existing feature behaves, and often leaves small changes out of its summary.",
   ]);
   add('running-workers', 'Building something new', [
     get('PREFS_BUILD_WHOLE_GOAL') &&
@@ -481,16 +611,15 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, decisionsPa
     get('PREFS_BUILD_WHOLE_GOAL') && 'Run the full validation pipeline once the first complete pass exists, not on every step.',
     get('PREFS_ROUTE') &&
       'Take a software project (building or changing an app, a tool or a codebase) through six steps, each with its skill when installed: ' +
-        '1 Plan: write the idea down, judge fit and timing, and say so in one line. If the effort takes more than one session, start a map at once without being asked and show it. When the user types /wayfinder, wayfinder tracks the map as tickets. ' +
+        '1 Plan: write the idea down, judge fit and timing, and say so in one line. If the effort takes more than one session, start the map that workflow-playbook rule 2.1 describes, without being asked, and show it. When the user types /wayfinder, wayfinder tracks the map as tickets. ' +
         '2 Decide: settle the open decisions in rounds of questions and record the answers (grilling, with domain-modeling for the glossary and decision records). ' +
-        '3 Prototype: write a spec that names the test seams, with a throwaway prototype when the look or flow needs judging, and get it approved before building (prototype). Only the user starts to-spec, by typing /to-spec; until then write the spec yourself and offer /to-spec in one line. ' +
-        '4 Breakdown: cut a spec too big for one change into tickets with their blocking edges. Only the user starts to-tickets, by typing /to-tickets; until then cut the tickets yourself and offer /to-tickets in one line. ' +
+        '3 Prototype: write a spec that names the test seams, with a throwaway prototype when the look or flow needs judging, and get it approved before building (prototype). Only the user starts to-spec, by typing /to-spec; until then open its skill file and follow it as the procedure. ' +
+        `4 Breakdown: cut a spec too big for one change into tickets with their blocking edges. Only the user starts to-tickets, by typing /to-tickets; until then open its skill file and follow it as the procedure, with ${issues ? 'the issues (Tracking work)' : "the fleet's work queue"} as the tracker. ` +
         '5 Build: one builder builds the whole spec test-first (tdd, codebase-design). ' +
         '6 Ship: validate, open a pull request, and merge once approved (no-mistakes).',
     get('PREFS_ROUTE') &&
       'Short paths: a small clear change goes Plan, Build, Ship. A bug goes Plan, find the cause (diagnosing-bugs), Build with the reproduction as the regression test, Ship. Documents, review pages, research and one-off tasks do not take the route.',
     get('PREFS_TEST_FIRST') && TEST_FIRST_RULE,
-    get('PREFS_GLOSSARY_ADR') && GLOSSARY_RULE,
     get('PREFS_MODEL_GUIDE') && "When a model is named for a task, read that vendor's official prompting guide first and brief the model the way it says.",
     get('PREFS_MODEL_GUIDE') &&
       'In a brief for a long task, name the only stops you want (nothing can move without the user, or a blocker that was put there on purpose) and ask the worker to work through ordinary errors, timeouts and failing tools, so it does not stop early with a list of what remains.',
@@ -508,25 +637,43 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, decisionsPa
     get('PREFS_MODEL_GUIDE') &&
       'Ask for a final report that a reader who saw none of the work can follow: key points first, plain full sentences. Prefer "mostly short sentences" to hard word limits, which make the prose choppy.',
   ]);
+  add('running-workers', 'Agents you do not run', [
+    "To bring a tool or workflow into a hosted agent you do not run (a cloud assistant, or another person's agent), give it a kit and one setup prompt. The kit is one skill folder with its reference files and the agent's standing goals.",
+    'The setup prompt runs in stages. In stage 1 the agent reads its own files, changes nothing, reports what it found and waits. After that it makes one change at a time, shows each change first and waits for approval.',
+    'The agent asks the person for their details one question per message, from a short list of questions in the kit.',
+    "A kit never edits the files that define the agent itself (its name, character and owner profile). In each file the agent reads at every start, it adds one line that starts with the kit's name, under one shared \"Skill kits\" heading.",
+    'Every kit ends with a removal section. It undoes each line, scheduled job and folder the kit added, and shows each step before it runs.',
+    "When you guide someone through a setup on a device you cannot see, give one step at a time. They paste back each reply. Check it against what the kit's install steps expect, then give them the exact next message to send.",
+  ]);
+  const autoUpdate = String(get('PREFS_AUTO_UPDATE_TOOLS') ?? '').split(',').map((t) => t.trim()).filter(Boolean);
+  add('running-workers', 'Tool updates', [
+    autoUpdate.length &&
+      `These tools may update without asking the user each time: ${autoUpdate.join(', ')}. Update one only to a named version, keep the old version so the update can be undone, and run the tool's own check after it. Then tell the user in one line what changed and how to undo it.`,
+    autoUpdate.length && 'Every other tool, and every other change to this computer, still waits for the user\'s word.',
+  ]);
   add('running-workers', 'Repositories and deadlines', [
     get('PREFS_PUBLIC_REPOS') && 'In a public repository, commit with a no-reply identity and add no trailer that carries an email address.',
     get('PREFS_PUBLIC_REPOS') && 'Pull request text in a public repository is a short plain summary that names no private people, clients, projects or internal tooling.',
     get('PREFS_PUBLIC_REPOS') && 'In a public repository, run the privacy scan before every push; a hit blocks the push.',
     habits && 'When asked to have something ready by a time, keep every normal check and work in dependency order. Never skip a check, a review or an approval to go faster.',
+    habits && 'Never give a time estimate for when work lands. Say what it waits on instead.',
   ]);
 
   // models-and-research
   add('models-and-research', 'Models and effort', [
-    routing === 'capable' && 'Use Opus 5.5 at medium effort by default, for building and for everything else.',
+    routing !== 'none' &&
+      'Pick the model and effort for each task when it starts, from the rows below. Never pin one model and effort for all work.',
     routing === 'capable' &&
-      'Give the hard work to Fable 5.2 at low effort: the design of a new frontend look that is not yet settled (screens, look, layout, clickable journeys), a code bug hunt whose cause is unknown, a security audit, a plan that is hard to undo, and research that runs many steps to a decision or a finished write-up. On the vendor\'s published runs, Fable 5.2 at low already matches Opus 5.5 at its highest effort on hard reasoning, for under a tenth of its cost per task.',
+      'Use Opus 5.5 at high effort for slides and decks, games, any look or front-end design work (screens, look, layout, clickable journeys, whether or not the look is settled), plans, specs, architecture, judging the quality of other work, a security audit, and a code bug hunt whose cause is unknown. At medium effort this work comes out weaker and drops earlier instructions.',
     routing === 'capable' &&
-      'Give polish of a prototype whose look is already settled (spacing, copy, states, small layout fixes, fixes from a usability check), scouts, ordinary audits, plans, specs, slides and documents to Opus 5.5 at medium effort.',
+      'Use Opus 5.5 at medium effort for routine work: supervision, building or fixing to a settled spec, scouts, ordinary audits, documents, pages, and polish of a look that is already settled (spacing, copy, states, small layout fixes, fixes from a usability check). Pull request reviews (no-mistakes) also run on Opus 5.5 at medium.',
     routing === 'capable' &&
-      'Re-run weak work one step up: weak Opus 5.5 work on Fable 5.2 at low, weak Fable 5.2 work at medium, then once more at high. Never use extra-high or max by rule, only when the user names it. Fix or build on Opus 5.5 at medium once the cause is proven or the plan is settled.',
+      'Re-run weak work one step up: weak Sonnet 5.5 work on Opus 5.5 at medium, weak Opus 5.5 medium work once at high. Fix or build on Opus 5.5 at medium once the cause is proven or the plan is settled.',
+    routing === 'capable' &&
+      'Run Fable only when the user names it for a task. Never use extra-high or max effort unless the user names it.',
     routing === 'capable' && 'Give small, clear tasks (a bug with a clear repro, a docs or copy edit, a version bump, a config tweak) to Sonnet 5.5 at medium effort, and re-run it on Opus 5.5 at medium effort after a failed check.',
     routing === 'capable' &&
-      'Run research that runs many steps as one orchestrator on Fable 5.2 at low effort that plans, splits and checks the work. It sends direct fetch-and-report tasks to Haiku 5.5 subagents at medium effort (for example the reader subagent), which run in parallel and report back to it, bulk sweeps to the bulk research CLI, and drafting to Sonnet 5.5 at medium. A weak fetcher re-runs once on Sonnet 5.5 at medium. Many cheap fetchers give wider coverage at low cost, and the orchestrator keeps the judgment.',
+      'Run research that runs many steps as one orchestrator on Opus 5.5 that plans, splits and judges the work at high effort. It sends direct fetch-and-report tasks to Haiku 5.5 subagents at medium effort (for example the reader subagent), which run in parallel and report back to it, bulk sweeps to the bulk research CLI, and drafting to Sonnet 5.5 at medium. A weak fetcher re-runs once on Sonnet 5.5 at medium. Many cheap fetchers give wider coverage at low cost, and the orchestrator keeps the judgment.',
     routing === 'capable' && 'Give reading, lookup and summary sub-tasks to Haiku 5.5 at medium effort (for example the reader subagent), low for a one-fact lookup.',
     routing === 'capable' && 'Before planning, investigation or design work starts, check the effort level the agent doing it actually runs at.',
     routing === 'capable' && 'An agent on a lower effort than these rules pick hands that work to a worker at that effort and only reviews and relays the result.',
@@ -537,14 +684,29 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, decisionsPa
     routing !== 'none' && 'Use a stronger model or a higher effort than these rules pick only when the user names it for a task.',
     get('PREFS_QUOTA') && 'Treat subscription limits as scarce. Check them with `quota-axi` before heavy or parallel work, and take the cheapest path that still answers.',
     get('PREFS_QUOTA') && 'Pause heavy work near a limit and say so.',
+    get('PREFS_QUOTA') &&
+      'When work pauses on a limit or cooldown (a usage window, a provider balance, a rate limit), schedule its resume in the same turn, so it restarts by itself when the limit lifts, and say when.',
+    habits &&
+      'When a rule changes, change it in its one home; every other file holds only a pointer to it (workflow-playbook rule 9.4).',
+    namedHelperRule(get),
     delegateRule(get),
+    imageModelRule(get),
   ]);
+  // Only with the capable routing: the other routings pick models by their own rows, which this table would contradict.
+  if (routing === 'capable') {
+    (homes['models-and-research'] ??= []).push({
+      title: "Helper model table (Anthropic's own guidance, checked 26 Nov 2026)",
+      raw: HELPER_MODEL_TABLE,
+    });
+  }
   add('models-and-research', 'Briefing helpers', [
     get('PREFS_OWNERSHIP') &&
       'Brief a helper with one closed task, why it matters, and what comes back. How it finds the answer (sources, order, tools) is its call, and retrying a call that is safe to repeat needs no go-ahead.',
     get('PREFS_OWNERSHIP') && 'A helper that only reads or drafts changes no code, so its brief carries no ownership sentence. Check what it returns before you use it.',
   ]);
   add('models-and-research', 'Research', [
+    act &&
+      'For a process or tooling question the user cannot answer, read the primary source (the official docs or the upstream repository), decide, and say in one line what was chosen and why. Product and stakeholder decisions stay with the user.',
     browser &&
       "Do web research in a separate, visible browser that belongs to the agent (for example `research-browser axi <command>`), never in the user's own browser profile or an extension running in it.",
     browser && 'Give each research task its own tab, and fill specific page elements instead of typing with global keyboard input.',
@@ -560,6 +722,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, decisionsPa
     get('PREFS_LIVE_FACTS') && "Before advising what to buy or which tool to pick, fetch each product's own pricing page and docs that day.",
     get('PREFS_LIVE_FACTS') &&
       "Mark every claim (price, limits, how it connects, such as an API or an MCP server) as checked on the vendor's page, from a third party only, or not checked, and flag sources that disagree.",
+    "Keep downloaded web pages out of anything that is committed, backed up or archived, including the saved copy of a finished worker's files. Keep the extracted text and the link instead. Saved pages carry site keys (captcha, analytics) that secret scans flag, and one flagged file stops the whole backup.",
     get('PREFS_FINDINGS_TO_CHANGE') &&
       'Research is not finished as a report. It ends in a change the user can see, or a decision they can make that leads to one. If nothing changes because of it, say so plainly.',
   ]);
@@ -567,7 +730,8 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, decisionsPa
   return homes;
 }
 
-const sectionText = ({ title, lines }) => `## ${title}\n\n${lines.map((l) => `- ${l}`).join('\n')}`;
+const bodyText = ({ lines, raw }) => raw ?? lines.map((l) => `- ${l}`).join('\n');
+const sectionText = (s) => `## ${s.title}\n\n${bodyText(s)}`;
 
 // The taste preset and private rules close the file, so they read as the user's own additions.
 function closingSections({ privateRules, tastePreset }) {
@@ -598,6 +762,14 @@ export function renderPreferences(get, opts = {}) {
   return `# Working preferences\n\n${HEADER}\n\n${[...sections, ...closingSections(opts)].join('\n\n')}\n`;
 }
 
+// A frontmatter value as YAML reads it: plain when that is safe, double-quoted (JSON escaping is
+// valid YAML) when it holds ": ", " #" or starts with a character YAML treats as syntax.
+// An unquoted "rules: documents" is a nested mapping to a strict parser such as the skills CLI.
+export function yamlScalar(text) {
+  const s = String(text);
+  return /: |\s#|^[\s\-?:,\[\]{}#&*!|>'"%@`]|\s$/.test(s) ? JSON.stringify(s) : s;
+}
+
 // The on-demand skills as { name: SKILL.md text }, only those that have rules.
 export function renderPreferenceSkills(get, opts = {}) {
   const homes = placeRules(get, opts);
@@ -606,7 +778,7 @@ export function renderPreferenceSkills(get, opts = {}) {
     if (!homes[name]) continue;
     out[name] = `---
 name: ${name}
-description: ${skill.description}
+description: ${yamlScalar(skill.description)}
 ---
 
 # ${skill.title}
@@ -630,7 +802,7 @@ export function renderCaptain(get, opts = {}) {
     ...(homes.core ?? []).map(sectionText),
     ...Object.entries(PREFERENCE_SKILLS)
       .filter(([name]) => homes[name])
-      .map(([name, skill]) => `## ${skill.title}\n\n${homes[name].map((s) => `### ${s.title}\n\n${s.lines.map((l) => `- ${l}`).join('\n')}`).join('\n\n')}`),
+      .map(([name, skill]) => `## ${skill.title}\n\n${homes[name].map((s) => `### ${s.title}\n\n${bodyText(s)}`).join('\n\n')}`),
   ];
   return `# Working preferences\n\n${HEADER}\n\n${[...sections, ...closingSections(opts)].join('\n\n')}\n`;
 }

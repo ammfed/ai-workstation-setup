@@ -25,6 +25,19 @@ export function claudeModelId(model) {
   return id.startsWith('claude-') ? id.replace(/(\d)\.(?=\d)/g, '$1-') : id;
 }
 
+const CRON_MARK = '# ai-workstation-setup backpass';
+
+/**
+ * The crontab with `line` as its one backpass line, or with no backpass line when `line` is null.
+ * Null when the crontab already is that way, so nothing is rewritten.
+ */
+export function scheduledCrontab(current, line) {
+  const all = String(current).split('\n').filter(Boolean);
+  const kept = all.filter((l) => !l.includes(CRON_MARK));
+  const next = [...kept, ...(line ? [line] : [])];
+  return next.length === all.length && next.every((l, i) => l === all[i]) ? null : `${next.join('\n')}\n`;
+}
+
 export default {
   name: 'backpass',
   title: 'backpass (learn from past sessions)',
@@ -123,13 +136,13 @@ export default {
 
     if (ctx.os === 'windows') {
       ctx.info(`to run it on a schedule, add a Task Scheduler task for: node "${runner}" --scheduled`);
-    } else if (ctx.get('BACKPASS_SCHEDULE') === '30m') {
+    } else {
+      // "none" also takes away a schedule an earlier run added, so answering none switches it off.
       await ctx.step('schedule', () => {
-        const line = `*/30 * * * * "${process.execPath}" "${runner}" --scheduled >/dev/null 2>&1 # ai-workstation-setup backpass`;
-        const current = ctx.capture('crontab -l 2>/dev/null') || '';
-        if (current.split('\n').includes(line)) return ctx.ok('backpass schedule already in crontab');
-        const kept = current.split('\n').filter((l) => l && !l.includes('# ai-workstation-setup backpass'));
-        ctx.run('crontab -', { input: `${[...kept, line].join('\n')}\n` });
+        const line = `*/30 * * * * "${process.execPath}" "${runner}" --scheduled >/dev/null 2>&1 ${CRON_MARK}`;
+        const next = scheduledCrontab(ctx.capture('crontab -l 2>/dev/null') || '', ctx.get('BACKPASS_SCHEDULE') === '30m' ? line : null);
+        if (next === null) return ctx.ok(ctx.get('BACKPASS_SCHEDULE') === '30m' ? 'backpass schedule already in crontab' : 'no backpass schedule');
+        ctx.run('crontab -', { input: next });
       });
     }
 

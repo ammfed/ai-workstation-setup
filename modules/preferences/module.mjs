@@ -1,10 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Skip } from '../../lib/context.mjs';
-import { claudeDir } from '../../lib/claude.mjs';
+import { claudeDir, setHook } from '../../lib/claude.mjs';
 import { PRIVATE_HEADINGS, PRIVATE_RULES_DEFAULT, parsePrivateRules } from './private-rules.mjs';
-import { localSecondmateHomes } from '../firstmate/module.mjs';
-import { mergeBriefBlock, renderBriefInclude, renderCaptain, renderCaptainShared, renderPreferenceSkills, renderPreferences } from './render.mjs';
+import { pickHomes, registeredHomes } from '../../lib/firstmate-homes.mjs';
+import { setupHomeRepo } from './home-repo.mjs';
+import { kunDir } from '../skills/module.mjs';
+import { briefCopies, mergeBriefBlock, renderBriefInclude, renderCaptain, renderCaptainShared, renderPreferenceSkills, renderPreferences } from './render.mjs';
 
 // Writes how you want your agents to work (status format, tone, decisions, review
 // pages, building, ideas, away mode, merges, research, quota) as a short rules file every session
@@ -72,6 +74,13 @@ function vaultSetup(ctx) {
   return { path: dir, scripts, search: tools.includes('search') };
 }
 
+// Kun's pinned copy, which the skills module keeps when kun is chosen now (or the playbook brings it), or is already there.
+function kunPath(ctx) {
+  const dir = kunDir(ctx);
+  const chosen = (ctx.values.SKILLS || []).some((s) => s === 'kun' || s === 'workflow-playbook');
+  return chosen || fs.existsSync(path.join(dir, 'ENTRY.md')) ? dir : null;
+}
+
 function cardsPath(ctx) {
   return path.join(ctx.home, '.config', 'ai-workstation-setup', 'decision-cards.html');
 }
@@ -84,6 +93,18 @@ function commentCardsPath(ctx) {
 // The hide tray script, written next to the card template for prototype, slide and doc pages.
 function hideKitPath(ctx) {
   return path.join(ctx.home, '.config', 'ai-workstation-setup', 'hide-kit.js');
+}
+
+// The answered-pages check, next to the card template: it reads Lavish's own state file and
+// says which review pages the user answered, without collecting any answer.
+function reviewCheckPath(ctx) {
+  return path.join(ctx.home, '.config', 'ai-workstation-setup', 'review-pages.mjs');
+}
+
+// The rules check (workflow-playbook rule 9.2), next to the card template: correction notes no
+// rule file holds yet, the size of each rule file, and whether the pinned Kun copy is behind.
+function rulesCheckPath(ctx) {
+  return path.join(ctx.home, '.config', 'ai-workstation-setup', 'rules-check.mjs');
 }
 
 // The Firstmate home: this run's answer when the firstmate module runs too, else the saved one,
@@ -104,6 +125,9 @@ const TARGETS = {
     unsupported: { windows: 'firstmate runs in WSL; .\\install.ps1 --modules wsl sets it up there with this target' },
   },
 };
+
+// Defaults PREFS_DELEGATE_MODEL shipped before; a saved one is moved to the current default.
+const FORMER_DELEGATE_MODELS = ['gemini-3.8-flash-high'];
 
 export default {
   name: 'preferences',
@@ -170,7 +194,7 @@ export default {
       message: 'Reporting: how status replies open',
       default: 'needs-you',
       choices: [
-        { value: 'needs-you', label: 'needs-you - headline counts, then what needs you, what is at risk, a To do, Doing and Done table, and one line of links' },
+        { value: 'needs-you', label: 'needs-you - headline counts, a progress bar per project, action items (yours first), what is at risk, and one line of links' },
         { value: 'actions', label: 'actions - a very short list of action items, then where the full report is' },
         { value: 'board', label: 'board - one table with TODO, DOING and DONE as three side-by-side columns, then what is left grouped by who acts, your block labelled YOU' },
         { value: 'brief', label: 'brief - the answer in a sentence or two, then brief action items' },
@@ -196,13 +220,12 @@ export default {
       message: 'Decisions: how they are put to you',
       default: 'both',
       choices: [
-        { value: 'both', label: "both - quick questions through the agent's question tool with a preview on every option; larger or visual decisions on a Lavish decision-card page" },
+        { value: 'both', label: "both - quick questions, yes-or-no too, through the agent's question tool with a preview on every option, grouped in one call; larger or visual decisions on a Lavish decision-card page" },
         { value: 'cards', label: 'cards - one at a time on a Lavish decision-card page, with a preview for every option (needs lavish-axi)' },
-        { value: 'tool', label: "tool - the agent's question tool, one at a time, a preview on every option" },
+        { value: 'tool', label: "tool - the agent's question tool, a preview on every option, the open questions grouped in one call" },
         { value: 'chat', label: 'chat - in plain chat, one at a time, recommendation first' },
       ],
     },
-    yes('PREFS_YES_NO_IN_CHAT', 'Decisions: ask simple yes-or-no questions in plain chat?', { when: (ctx) => ctx.get('PREFS_DECISIONS') !== 'chat' }),
     yes('PREFS_PREVIEW_BEFORE_BUILD', 'Decisions: show look-and-feel changes on a review page before they are built?'),
     yes('PREFS_CHECK_ANSWERS_FIRST', 'Decisions: check whether you already answered before calling a question open?'),
     yes('PREFS_ASK_BEFORE_CLOSING', 'Decisions: ask before closing finished agents, sessions and review pages?'),
@@ -254,7 +277,7 @@ export default {
     yes('PREFS_ROUTE', 'Building: take software projects through six steps (plan, decide, prototype, breakdown, build, ship), each with its skill (docs/route.md)?', { default: false }),
     yes('PREFS_KUN', 'Building: at the start of real work, run /kun once and follow its route for that kind of work (skipped for small clear tasks)?'),
     yes('PREFS_TEST_FIRST', 'Building: build product code test-first at the seams the spec names (not prototypes, docs or config)?', { default: false }),
-    yes('PREFS_GLOSSARY_ADR', 'Building: read GLOSSARY.md and docs/adr before building, and add new terms and decision records with the change?', { default: false }),
+    yes('PREFS_GLOSSARY_ADR', 'Building: give every project a GLOSSARY.md from its first day, and record hard-to-reverse decisions in docs/adr?', { default: false }),
     yes('PREFS_PROTOTYPE_CHECK', 'Building: check every prototype at your target screen size, then at laptop width (and phone width when review pages are checked on a phone), keep font sizes and column positions the same on every tab, and fix broken layout, unclear labels and dead ends before you see it?', { default: false }),
     yes('PREFS_PRINCIPLE_CHECKS', 'Building: tell every Firstmate worker to run the principle checker (installed with workflow-playbook) before reporting done on anything with a screen, and to have a fresh reviewer check a page before it reaches you?', {
       when: (ctx) => ctx.get('PREFS_TARGETS').includes('firstmate'),
@@ -267,6 +290,12 @@ export default {
     yes('PREFS_RESEQUENCE', 'Ideas: let the agent reorder queued work by what blocks what, then tell you the new order?'),
     yes('PREFS_ORIENT', 'Ideas: end every project reply with one line on where the work is, the next step, who takes it and when?'),
     yes('PREFS_FINISH_FIRST', 'Ideas: once something works, stop instead of proposing the next improvement, and raise a risk once, not repeatedly?'),
+    {
+      key: 'PREFS_BUILD_CAP',
+      type: 'text',
+      message: 'Ideas: the most builds in progress at once (a whole number; 0 or empty means no limit)',
+      default: '3',
+    },
 
     // AI and model use
     {
@@ -275,7 +304,7 @@ export default {
       message: 'Models: effort and model routing',
       default: 'capable',
       choices: [
-        { value: 'capable', label: 'capable - Opus at medium effort for most work, Fable at low for a new frontend look, a bug hunt with an unknown cause, security audits, hard-to-undo plans and long research, a faster model at medium effort for small tasks' },
+        { value: 'capable', label: 'capable - effort picked per task: Opus at high effort for slides, games, look and front-end design, plans, specs, architecture, judging and unknown-cause bug hunts, Opus at medium for routine work, a faster model at medium effort for small tasks, Fable only when you name it' },
         { value: 'economical', label: 'economical - low effort by default, more for planning, design and hard reasoning, the strongest model for building' },
         { value: 'balanced', label: 'balanced - medium effort by default, high for planning, design, hard reasoning and building' },
         { value: 'none', label: 'none - no rule' },
@@ -294,6 +323,14 @@ export default {
       message: 'Models: the model that CLI uses for this work (empty: its own default)',
       default: (ctx) => (String(ctx.get('PREFS_DELEGATE_RETRIEVAL')).trim() === 'agy' ? 'gemini-3.8-flash-medium' : ''),
       when: (ctx) => Boolean(String(ctx.get('PREFS_DELEGATE_RETRIEVAL') || '').trim()),
+      // A saved answer that is only the old shipped default follows the current models rule
+      // (docs/model-map.md); a model the person typed in themselves stays.
+      refresh: (ctx, saved) => {
+        if (!FORMER_DELEGATE_MODELS.includes(saved)) return saved;
+        const now = 'gemini-3.8-flash-medium';
+        ctx.info(`PREFS_DELEGATE_MODEL: ${saved} was the old default; the models rule now uses ${now}`);
+        return now;
+      },
     },
     {
       key: 'PREFS_DELEGATE_FALLBACK_MODEL',
@@ -301,6 +338,12 @@ export default {
       message: 'Models: the model that CLI uses when the first one reports a quota error (empty: none)',
       default: (ctx) => (String(ctx.get('PREFS_DELEGATE_RETRIEVAL')).trim() === 'agy' ? 'claude-sonnet-4-6' : ''),
       when: (ctx) => Boolean(String(ctx.get('PREFS_DELEGATE_MODEL') || '').trim()),
+    },
+    {
+      key: 'PREFS_IMAGE_MODEL',
+      type: 'text',
+      message: 'Models: the model agents use for generated images, such as posters or slides (empty for none)',
+      default: '',
     },
 
     // Research
@@ -337,10 +380,40 @@ export default {
       message: 'Safety: a word that pauses every running agent until you say resume (empty for none)',
       default: 'pause',
     },
-    yes('PREFS_STOP_DIGGING', 'Safety: confirm a problem is real before hunting its cause, stop after a couple of checks that find nothing, and stop repeating a command that fails the same way twice?'),
+    yes('PREFS_STOP_DIGGING', 'Safety: confirm a problem is real before hunting its cause, stop after a couple of checks that find nothing, name what would make an approach a dead end before starting it, and stop repeating a command or approach that fails the same way twice?'),
     yes('PREFS_BLOCKED_COMMANDS', 'Safety: when a permission check blocks an install, schedule, service or push, never work around it; give you the exact command to run?'),
     yes('PREFS_PRIVATE_STAYS_LOCAL', 'Safety: private chats and anything captured from your own sessions never go to an outside model?'),
+    {
+      key: 'PREFS_AUTO_UPDATE_TOOLS',
+      type: 'text',
+      message:
+        'Safety: agent tools your agents may update without asking you each time, comma-separated, such as quota-axi (each update is to a named version, checked, and can be undone; empty: every update waits for your word)',
+      default: '',
+    },
     yes('PREFS_PUBLIC_REPOS', 'Safety: in public repositories, a no-reply commit identity, no email trailers, pull request text naming nothing private, and a privacy scan before each push?'),
+
+    // Tracking work in GitHub Issues with a private Home Repo (optional, off by default)
+    yes('PREFS_ISSUES', 'Tracking work: keep work in GitHub Issues, code repos in their own and everything else in one private Home Repo (works with the triage and setup-matt-pocock-skills skills)?', {
+      default: false,
+    }),
+    {
+      key: 'PREFS_HOME_REPO',
+      type: 'text',
+      path: true,
+      message: 'Tracking work: the local folder of your Home Repo, best an existing private repo such as your dotfiles or config repo (a new folder becomes a new private repo; empty: rules only)',
+      default: '',
+      when: (ctx) => ctx.get('PREFS_ISSUES'),
+    },
+    {
+      key: 'PREFS_OTHER_REPOS',
+      type: 'text',
+      message: 'Tracking work: the local folders of your other repos, separated by commas, for one pointer line each in the Home Repo (empty for none)',
+      default: '',
+      when: (ctx) => Boolean(ctx.get('PREFS_HOME_REPO')),
+    },
+    yes('PREFS_HOME_REPO_GITHUB', 'Tracking work: write to GitHub for the Home Repo (create it as a private repo when it has none, and add the triage, type and priority labels)?', {
+      when: (ctx) => Boolean(ctx.get('PREFS_HOME_REPO')),
+    }),
 
     // The optional taste preset (templates/preferences/taste-preset.md), off unless you turn it on
     yes('PREFS_TASTE_PRESET', "Taste: add the template author's taste preset (screen taste and review habits, written as generic rules)?", { default: false }),
@@ -365,13 +438,22 @@ export default {
       await ctx.step('decision-card template', () => ctx.writeFile(cards, ctx.template('preferences/decision-cards.html'), { onConflict: 'ask' }));
       await ctx.step('hide tray script', () => ctx.writeFile(hideKitPath(ctx), ctx.template('preferences/hide-kit.js'), { onConflict: 'ask' }));
       await ctx.step('comment-card template', () => ctx.writeFile(commentCardsPath(ctx), ctx.template('preferences/comment-cards.html'), { onConflict: 'ask' }));
+      await ctx.step('answered-pages check', () => ctx.writeFile(reviewCheckPath(ctx), ctx.template('preferences/bin/review-pages.mjs'), { onConflict: 'ask' }));
+      // Each Claude Code session starts with a count of the review pages, not the list of every page.
+      if (targets.includes('claude')) {
+        await ctx.step('review-pages count at session start', () => setHook(ctx, 'SessionStart', 'review-pages.mjs', `node "${reviewCheckPath(ctx)}" --count`));
+      }
+    }
+
+    if (targets.includes('claude')) {
+      await ctx.step('rules check', () => ctx.writeFile(rulesCheckPath(ctx), ctx.template('preferences/bin/rules-check.mjs'), { onConflict: 'ask' }));
     }
 
     const log = ctx.get('PREFS_DECISIONS_LOG');
     const privateRules = readPrivateRules(ctx);
     const tastePreset = readTastePreset(ctx);
     const get = (key) => ctx.get(key);
-    const opts = { cardsPath: cards, hideKitPath: cards && hideKitPath(ctx), commentCardsPath: cards && commentCardsPath(ctx), decisionsPath: log ? ctx.path(log) : null, privateRules, tastePreset };
+    const opts = { cardsPath: cards, hideKitPath: cards && hideKitPath(ctx), commentCardsPath: cards && commentCardsPath(ctx), reviewCheckPath: cards && reviewCheckPath(ctx), decisionsPath: log ? ctx.path(log) : null, privateRules, tastePreset, kunPath: kunPath(ctx) };
     for (const name of targets) {
       const target = TARGETS[name];
       await ctx.step(name, () => {
@@ -390,23 +472,32 @@ export default {
       const home = firstmateHome(ctx);
       // config/brief-include.md (Firstmate's docs/configuration.md "Home brief include") is appended
       // to every worker brief: house style, vault-first line, helper model, build rules, principle checker, taste preset, private lines.
-      const brief = renderBriefInclude((key) => ctx.get(key), { checkerPath: checkerPath(ctx), privateRules, tastePreset, vault: vaultSetup(ctx) });
+      const brief = renderBriefInclude((key) => ctx.get(key), { checkerPath: checkerPath(ctx), privateRules, tastePreset, vault: vaultSetup(ctx), kunPath: opts.kunPath });
       if (brief) await ctx.step('firstmate worker briefs', () => ctx.writeFile(path.join(home, 'config', 'brief-include.md'), brief, { onConflict: 'ask' }));
       // Each second-mate home reads only its own include, so the same lines go there as a marked
       // block around which the home's own lines stay. Homes come from the main home's registry.
-      const registry = path.join(home, 'data', 'secondmates.md');
-      const mates = fs.existsSync(registry) ? localSecondmateHomes(fs.readFileSync(registry, 'utf8')) : [];
+      // Only the homes the person chose in the firstmate module (FIRSTMATE_MATE_HOMES); the rest stay untouched.
+      const { chosen: mates, left } = pickHomes(registeredHomes(home), ctx.get('FIRSTMATE_MATE_HOMES') ?? ctx.answers.get('FIRSTMATE_MATE_HOMES'));
+      for (const mate of brief ? left : []) ctx.skip(`${mate} is not in FIRSTMATE_MATE_HOMES; its worker brief was left untouched`);
       for (const mate of brief ? mates : []) {
         await ctx.step(`firstmate worker briefs ${path.basename(mate)}`, () => {
           if (!fs.existsSync(path.join(mate, '.fm-secondmate-home'))) throw new Skip(`${mate} is not a second-mate home (no .fm-secondmate-home)`);
           const file = path.join(mate, 'config', 'brief-include.md');
           const current = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+          for (const heading of briefCopies(current, brief)) {
+            ctx.info(`${file}: "${heading.slice(3)}" repeats a generated section, so the generated one replaces it (a backup is kept)`);
+          }
           return ctx.writeFile(file, mergeBriefBlock(current, brief), { onConflict: 'replace' });
         });
       }
       // data/captain-shared.md in the main home is copied read-only into every second-mate home.
       const shared = renderCaptainShared(privateRules);
       if (shared) await ctx.step('firstmate second mates', () => ctx.writeFile(path.join(home, 'data', 'captain-shared.md'), shared, { onConflict: 'ask' }));
+    }
+    const home = ctx.get('PREFS_ISSUES') && ctx.get('PREFS_HOME_REPO');
+    if (home) {
+      const others = String(ctx.get('PREFS_OTHER_REPOS') ?? '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => ctx.path(s));
+      await setupHomeRepo(ctx, { dir: home, others, github: ctx.get('PREFS_HOME_REPO_GITHUB') });
     }
     ctx.info('edit the written file any time; re-running asks before replacing your edits (and keeps a backup)');
   },
