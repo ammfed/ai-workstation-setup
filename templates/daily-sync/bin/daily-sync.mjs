@@ -77,6 +77,9 @@ function stamp(ms) {
 }
 const lines = (s) => String(s || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 const lastLine = (s) => lines(s).at(-1) || '';
+// The last line that names a failure, else the last line: a run can fail early and still end on
+// an ordinary line (a push that succeeds), which would read like a success in the report.
+const errorLine = (s) => lines(s).findLast((l) => /\b(error|failed|refused|fatal)\b/i.test(l)) || lastLine(s);
 const clip = (s, n = 300) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const sample = (list) => `${list.slice(0, 3).join(', ')}${list.length > 3 ? ` and ${list.length - 3} more` : ''}`;
 const exitText = (r) => (r.code === 'timeout' ? 'timed out' : `exit ${r.code}`);
@@ -465,7 +468,7 @@ function vault(v) {
     return log(`busy vault: another vault job held its lock for the whole ${Math.round(lockWaitMs / 1000)}s wait; ingest is checked again next run`);
   }
   if (wasBusy) log(`vault: another vault job held its lock; it was free after ${Math.round((Date.now() - began) / 1000)}s`);
-  if (d.code !== 0) return add('failed', 'vault:dry-run', `vault: ingest dry run failed (${exitText(d)}): ${clip(lastLine(text))}`);
+  if (d.code !== 0) return add('failed', 'vault:dry-run', `vault: ingest dry run failed (${exitText(d)}): ${clip(errorLine(text))}`);
   const pending = (text.match(/^would (?:ingest|update|retry)\b/gm) || []).length;
   if (!pending) return log(`ok   vault: ${files} raw file(s) in ${tilde(raw)}, nothing new to ingest`);
 
@@ -499,7 +502,7 @@ function vault(v) {
   if (r.code === 'timeout') {
     return add('failed', 'vault:ingest', `vault: ingest was stopped at its ${timeoutSec / 60}-minute limit after ${runs} file(s), so anything the run command does after the ingest (such as a commit or push) did not run; lower vault.limit or raise vault.timeoutMin. Last line: ${clip(lastLine(out))}`);
   }
-  if (r.code !== 0) return add('failed', 'vault:ingest', `vault: ingest failed (${exitText(r)}): ${clip(lastLine(out))}`);
+  if (r.code !== 0) return add('failed', 'vault:ingest', `vault: ingest failed (${exitText(r)}): ${clip(errorLine(out))}`);
   const atDeadline = /^ingest: stopped at the deadline/m.test(out);
   // A stop the ingest chose itself: the vault's quota gate held it, or its time budget ended.
   const stop = out.match(/^ingest: stopped at the (quota gate|time budget)\b.*$/m);

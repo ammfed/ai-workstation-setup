@@ -19,7 +19,7 @@ fewer rules well as the count grows. So the rules are split by how often a sessi
   - `status-and-away`: status replies, the daily check, live state, queue order, away mode.
   - `review-pages`: when to use a page, the card template, layout, checks, sending, answers, pages for invited colleagues.
   - `running-workers`: worker briefs, landing pull requests, building something new, public
-    repositories, deadlines.
+    repositories, deadlines, and kits for an agent you do not run.
   - `models-and-research`: model and effort choice, helpers, quota, research and sources.
 - **This page** explains each rule and why it exists. Agents do not load it.
 
@@ -142,6 +142,14 @@ The first three apply with `PREFS_DECISIONS=both` or `cards`; the starter page a
 | `PREFS_MODEL_GUIDE` | yes | When a model is named for a task, the agent reads that vendor's official prompting guide first and briefs the model the way it says. Worker briefs also follow the main points of the current Claude guides: name the only stops wanted, name the actions that need a go-ahead and the safe steps that need none, say who owns the code (in full under `PREFS_OWNERSHIP` when that is on), keep cautions few and current, lower effort instead of asking for less thinking, name the styles a new look must avoid, and ask for a report a reader who saw none of the work can follow. |
 | `PREFS_OWNERSHIP` | yes | Agents own the code they build and keep building. A brief for that work carries the ownership sentence from Anthropic's Claude Fable 5.2 prompting guide word for word ("This codebase is yours: what it's for and how it's built are your call, and you'll keep building on it."), names what the worker decides on its own, and names the routine steps that need no go-ahead: retrying a call that is safe to repeat, fixing a bug its change exposes, merging repeated code in code it owns, adding tests, updating docs its change made wrong. The sentence stays out where you or someone else owns what is changed (your hand-written files and memory, the notes vault, a client's or another team's repository, upstream tools, a fix you want kept small). Reports list every change, and a change to how an existing feature behaves gets its own line, because an owner makes changes nobody asked for and leaves small ones out of its summary. Review pages and helpers get room too: the page's build is the agent's call, and a helper chooses how it searches. Merging, the confirmation for risky actions and your decisions stay exactly as they are. |
 
+Always included, in running-workers ("Agents you do not run"): a tool brought into a hosted
+agent you do not run goes as a kit (one skill folder, its reference files and standing goals) with
+one setup prompt in stages. The first stage only reads and reports; after that each change is shown
+before it is made, and the person's details are asked one question per message. A kit never edits
+the files that define the agent, adds one line per start-up file under a shared "Skill kits"
+heading, and ends with a removal section. Guiding someone through a setup you cannot see goes one
+step at a time, checking each reply they paste back.
+
 ### Ideas and priorities
 
 | Key | Default | Rule |
@@ -172,6 +180,10 @@ The first three apply with `PREFS_DECISIONS=both` or `cards`; the starter page a
 | `PREFS_LIVE_FACTS` | yes | Examples of the current leading models, tools or products come from a live source checked that day, with its date. Before advice on what to buy or which tool to pick, each product's own pricing page and docs are fetched that day, and every claim is marked as checked on the vendor's page, from a third party only, or not checked. |
 | `PREFS_FINDINGS_TO_CHANGE` | yes | Research ends in a change you can see or a decision you can make, not only a report. |
 | `PREFS_VERIFY_USER_CLAIMS` | yes | Tools and facts you mention in passing are checked before they are relied on, and options are compared before large installs. |
+
+Always included, in models-and-research: downloaded web pages stay out of anything committed,
+backed up or archived; only their text and link are kept. Saved pages carry site keys (captcha,
+analytics) that secret scans flag, and one flagged file stops a whole backup.
 
 ### Safety
 

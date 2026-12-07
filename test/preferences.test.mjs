@@ -333,6 +333,22 @@ test('the route and its build rules are off by default and each writes its own B
   assert.doesNotMatch(await render({ PREFS_TEST_FIRST: 'yes' }), /six steps|GLOSSARY|phone width/);
 });
 
+test('running-workers holds the kit rules for an agent you do not run, and models-and-research keeps saved web pages out of backups, with no setting', async () => {
+  for (const given of [{}, { PREFS_FLEET_WORKFLOW: 'no', PREFS_HABITS: 'no', PREFS_SOURCE_QUALITY: 'no', PREFS_RESEARCH_BROWSER: 'none' }]) {
+    const homes = await renderHomes(given);
+    const kit = sectionOf(homes['running-workers'], 'Agents you do not run');
+    assert.match(kit, /give it a kit and one setup prompt/);
+    assert.match(kit, /In stage 1 the agent reads its own files, changes nothing, reports what it found and waits\./);
+    assert.match(kit, /one question per message/);
+    assert.match(kit, /A kit never edits the files that define the agent itself/);
+    assert.match(kit, /under one shared "Skill kits" heading/);
+    assert.match(kit, /Every kit ends with a removal section\./);
+    assert.match(kit, /give one step at a time\. They paste back each reply\./);
+    assert.match(sectionOf(homes['models-and-research'], 'Research'), /Keep downloaded web pages out of anything that is committed, backed up or archived/);
+  }
+  assert.match((await renderHomes())['running-workers'], /^description: "[^\n]*setting up an agent you do not run with a kit: /m);
+});
+
 test('facts about current products come from a live, dated source, and the rule can be turned off', async () => {
   const research = sectionOf((await renderHomes())['models-and-research'], 'Research');
   assert.match(research, /the current leading models, tools or products come from a live source checked that day, with its date/);
