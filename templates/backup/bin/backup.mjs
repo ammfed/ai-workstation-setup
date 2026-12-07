@@ -43,7 +43,9 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
+const gzip = promisify(zlib.gzip);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
 const cmd = argv[0];
@@ -341,12 +343,13 @@ function chunkIds(abs, size, salt, chunkMB) {
   return ids;
 }
 
-function readChunk(abs, index, chunkMB) {
+function readChunk(abs, index, chunkMB, size) {
   const chunk = chunkMB * MB;
   const fd = fs.openSync(abs, 'r');
   try {
-    const buf = Buffer.alloc(chunk);
-    const n = fs.readSync(fd, buf, 0, chunk, index * chunk);
+    // One byte more than expected, so a file that grew since it was hashed fails the id check.
+    const buf = Buffer.allocUnsafe(Math.min(chunk, Math.max(0, size) + 1));
+    const n = fs.readSync(fd, buf, 0, buf.length, index * chunk);
     return buf.subarray(0, n);
   } finally {
     fs.closeSync(fd);
@@ -601,6 +604,13 @@ function ensureStore(config) {
   }
   // A clone of an empty repository has no branch yet: the backup always uses main.
   if (git(store, ['rev-parse', '-q', '--verify', 'HEAD']).code !== 0) git(store, ['symbolic-ref', 'HEAD', 'refs/heads/main']);
+  // Half-written files from a run that was stopped.
+  for (const sub of ['blobs', 'index', 'keys']) {
+    const d = path.join(store, sub);
+    if (!fs.existsSync(d)) continue;
+    for (const e of fs.readdirSync(d, { recursive: true })) if (String(e).endsWith('.tmp')) fs.rmSync(path.join(d, String(e)), { force: true });
+  }
+  if (fs.existsSync(path.join(store, 'index.age.tmp'))) fs.rmSync(path.join(store, 'index.age.tmp'));
   const attrs = path.join(store, '.gitattributes');
   if (!fs.existsSync(attrs)) fs.writeFileSync(attrs, '*.age binary -delta\n');
 }
@@ -716,10 +726,15 @@ async function backupRun() {
     await pool(batch, parallel, async (t) => {
       const out = blobPath(config.store, t.id);
       fs.mkdirSync(path.dirname(out), { recursive: true });
-      const data = readChunk(path.join(HOME, t.p), t.i, config.chunkMB);
+      let data;
+      try {
+        data = readChunk(path.join(HOME, t.p), t.i, config.chunkMB, t.size);
+      } catch {
+        return; // removed since it was hashed
+      }
       // The file changed between hashing and reading: leave the blob out, the next run takes it.
       if (crypto.createHash('sha256').update(salt).update(data).digest('hex') !== t.id) return;
-      await ageEncrypt(config, zlib.gzipSync(data), `${out}.tmp`);
+      await ageEncrypt(config, await gzip(data), `${out}.tmp`);
       fs.renameSync(`${out}.tmp`, out);
       stored.add(t.id);
     });
