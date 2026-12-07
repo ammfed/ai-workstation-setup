@@ -33,7 +33,7 @@ Clone this setup to the same path it had before: the backup records it there, wi
 | 3 vault | Clones your vault and any raw-files mirror at their backed-up commits, and copies the mirror into your raw folder when that folder is empty | safe |
 | 4 installer | Puts your `answers.env` back from the backup, then runs `./install.sh --yes` with it. It runs after the vault, so the installer finds your vault instead of making an empty one | safe |
 | 5 records | Puts every backed-up file back with its content, mode and time, and links as links. A git checkout found inside a record folder is cloned again at its commit, with its changed files on top | safe |
-| 6 tools | Installs the pinned versions: Node versions and global npm packages, uv, pipx and cargo tools, and the Claude Code version. Then it lists every program in `~/.local/bin` that differs from the backup | safe |
+| 6 tools | Installs the pinned versions: Node versions and global npm packages, uv, pipx and cargo tools, and the Claude Code version. Then it lists every program in `~/.local/bin` that differs from the backup, and the apt packages and snaps the backed-up machine had that are missing here, with the command to install them (it needs your password, so you run it) | safe |
 | 7 sign-ins | Lists what to sign in to again | safe |
 | 8 verify | Compares every restored file with the backup, byte for byte, and each checkout's commit | safe |
 

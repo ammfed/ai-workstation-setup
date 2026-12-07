@@ -1138,6 +1138,13 @@ async function tools() {
     else if (want.link && have.link !== want.link) console.log(`~/.local/bin/${n}: links to ${have.link}, was ${want.link}`);
   }
   for (const [n, v] of Object.entries(m.versions || {})) if (now.versions[n] !== v) console.log(`${n}: ${now.versions[n] || 'missing'}, was ${v}`);
+  // System packages need your password and may not exist on another release, so they are listed, not installed.
+  const installed = has('dpkg-query') ? new Set(sh("dpkg-query -W -f '${Package}\\n'", { timeout: 60_000 }).out.split('\n')) : new Set(now.aptManual || []);
+  const apt = (m.aptManual || []).filter((n) => !installed.has(n));
+  if (apt.length && now.aptManual) console.log(`apt packages the backed-up machine had (check each, then): sudo apt-get install ${apt.join(' ')}`);
+  const snapName = (l) => l.split(' ')[0];
+  const snaps = (m.snap || []).map(snapName).filter((n) => !(now.snap || []).map(snapName).includes(n));
+  if (snaps.length && now.snap) console.log(`snaps the backed-up machine had: ${snaps.map((n) => `sudo snap install ${n}`).join('; ')}`);
   return failed ? 1 : 0;
 }
 
