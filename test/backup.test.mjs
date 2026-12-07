@@ -90,6 +90,10 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
   // A checkout whose commit is on its remote, with one changed and one untracked file.
   sh(`git init -q --bare -b main remotes/tool.git && git clone -q https://git.example.invalid/tool.git seed && cd seed && echo one > a.txt && echo two > b.txt && git add . && git commit -qm init && git push -q origin main`);
   sh(`git clone -q https://git.example.invalid/tool.git "${path.join(home, '.fm/data/tool')}"`);
+  // A checkout on a branch that was merged and deleted upstream: its stale origin/gone ref must not
+  // count, so it is copied whole.
+  sh(`cd seed && git checkout -qb gone && echo three > c.txt && git add . && git commit -qm gone && git push -q origin gone`);
+  sh(`git clone -q -b gone https://git.example.invalid/tool.git "${path.join(home, '.fm/data/merged')}" && cd seed && git push -q origin --delete gone`);
   write('.fm/data/tool/a.txt', 'one, changed\n');
   write('.fm/data/tool/new.txt', 'untracked\n');
 
@@ -150,6 +154,8 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
   assert.equal(fs.readFileSync(path.join(to, '.fm/data/tool/a.txt'), 'utf8'), 'one, changed\n');
   assert.equal(fs.readFileSync(path.join(to, '.fm/data/tool/b.txt'), 'utf8'), 'two\n');
   assert.equal(fs.readFileSync(path.join(to, '.fm/data/answers.env'), 'utf8'), 'MODULES=core\n');
+  assert.equal(fs.readFileSync(path.join(to, '.fm/data/merged/c.txt'), 'utf8'), 'three\n');
+  assert.ok(fs.existsSync(path.join(to, '.fm/data/merged/.git/HEAD')));
   assert.ok(!fs.existsSync(path.join(to, '.fm/data/old/answers.env')));
   for (const gone of ['.env', 'api-token.txt', 'leak.md', 'flagged.md', 'node_modules', 'huge.bin', 'archive-old']) assert.ok(!fs.existsSync(path.join(to, '.fm/data', gone)), gone);
 

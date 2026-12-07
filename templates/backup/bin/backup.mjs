@@ -302,6 +302,24 @@ function walk(config, log) {
 }
 
 /**
+ * Whether the commit is on a branch the remote still has. The checkout's own remote-tracking refs
+ * can be stale (a branch merged and deleted upstream), so the remote is asked; a branch it has
+ * that moved on counts when that tip is not here to compare. No answer means no.
+ */
+function onRemote(abs, head) {
+  const ls = git(abs, ['ls-remote', '--heads', 'origin'], { timeout: 60_000 });
+  if (ls.code !== 0) return false;
+  const tips = new Map(ls.out.split('\n').filter(Boolean).map((l) => l.split('\t')).map(([sha, ref]) => [ref.replace(/^refs\/heads\//, ''), sha]));
+  const mine = git(abs, ['for-each-ref', '--contains', head, '--format=%(refname:lstrip=3)', 'refs/remotes/origin']).out.split('\n').filter(Boolean);
+  return mine.some((name) => {
+    const tip = tips.get(name);
+    if (!tip) return false;
+    if (git(abs, ['cat-file', '-e', `${tip}^{commit}`]).code !== 0) return true;
+    return git(abs, ['merge-base', '--is-ancestor', head, tip]).code === 0;
+  });
+}
+
+/**
  * A git checkout that can be cloned again: it has a remote URL and its commit is on a remote
  * branch. Returns null for one that cannot, so it is copied whole.
  */
@@ -309,7 +327,7 @@ function checkoutOf(abs, r) {
   const url = git(abs, ['config', '--get', 'remote.origin.url']).out.trim();
   const head = git(abs, ['rev-parse', '--verify', '-q', 'HEAD']).out.trim();
   if (!url || !head || /^(\/|\.|file:)/.test(url)) return null;
-  if (!git(abs, ['branch', '-r', '--contains', head]).out.trim()) return null;
+  if (!onRemote(abs, head)) return null;
   const branch = git(abs, ['symbolic-ref', '--short', '-q', 'HEAD']).out.trim();
   const st = run('git', ['-C', abs, 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames']);
   if (st.code !== 0) return null;
