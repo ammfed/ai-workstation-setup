@@ -7,7 +7,7 @@ This method comes from a working AI film-maker's practice and a published end-to
 - The owner is the person who decides. Agents and workers do the rest.
 - Each rule has a "Why" line. Keep the reason in mind when a case does not fit the words.
 - Tools and prices below were checked on 17 Nov 2026. Check them live on the day before relying on them (playbook rule 3.10).
-- Plans for the owner show the order of the stages, never days, hours or estimates.
+- Plans for the owner show the order of the stages, never days, hours or estimates, unless the owner asks for an estimate; then give a range (playbook rule 1.6).
 
 ## The stages
 

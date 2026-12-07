@@ -662,7 +662,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     get('PREFS_PUBLIC_REPOS') && 'Pull request text in a public repository is a short plain summary that names no private people, clients, projects or internal tooling.',
     get('PREFS_PUBLIC_REPOS') && 'In a public repository, run the privacy scan before every push; a hit blocks the push.',
     habits && 'When asked to have something ready by a time, keep every normal check and work in dependency order. Never skip a check, a review or an approval to go faster.',
-    habits && 'Never give a time estimate for when work lands. Say what it waits on instead.',
+    habits && 'Never give a time estimate for when work lands. Say what it waits on instead. If the user asks for one, give a range.',
   ]);
 
   // models-and-research
