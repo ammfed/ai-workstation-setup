@@ -266,8 +266,8 @@ export const PREFERENCE_SKILLS = {
   'running-workers': {
     title: 'Running workers and building',
     description:
-      "The user's rules for briefing, supervising and landing work done by worker agents, and for building something new: research first, one whole brief, validation, pull requests, public repositories and deadlines. Use when briefing a worker or helper, starting a build, or opening or landing a pull request.",
-    when: 'before briefing a worker or helper, starting a build, or landing a pull request',
+      "The user's rules for briefing, supervising and landing work done by worker agents, for building something new, and for setting up an agent you do not run with a kit: research first, one whole brief, validation, pull requests, public repositories, deadlines and kits. Use when briefing a worker or helper, starting a build, opening or landing a pull request, bringing a tool into a hosted agent, or guiding someone through a setup you cannot see.",
+    when: 'before briefing a worker or helper, starting a build, landing a pull request, or setting up an agent you do not run',
   },
   'models-and-research': {
     title: 'Models and research',
@@ -637,6 +637,14 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     get('PREFS_MODEL_GUIDE') &&
       'Ask for a final report that a reader who saw none of the work can follow: key points first, plain full sentences. Prefer "mostly short sentences" to hard word limits, which make the prose choppy.',
   ]);
+  add('running-workers', 'Agents you do not run', [
+    "To bring a tool or workflow into a hosted agent you do not run (a cloud assistant, or another person's agent), give it a kit and one setup prompt. The kit is one skill folder with its reference files and the agent's standing goals.",
+    'The setup prompt runs in stages. In stage 1 the agent reads its own files, changes nothing, reports what it found and waits. After that it makes one change at a time, shows each change first and waits for approval.',
+    'The agent asks the person for their details one question per message, from a short list of questions in the kit.',
+    "A kit never edits the files that define the agent itself (its name, character and owner profile). In each file the agent reads at every start, it adds one line that starts with the kit's name, under one shared \"Skill kits\" heading.",
+    'Every kit ends with a removal section. It undoes each line, scheduled job and folder the kit added, and shows each step before it runs.',
+    "When you guide someone through a setup on a device you cannot see, give one step at a time. They paste back each reply. Check it against what the kit's install steps expect, then give them the exact next message to send.",
+  ]);
   const autoUpdate = String(get('PREFS_AUTO_UPDATE_TOOLS') ?? '').split(',').map((t) => t.trim()).filter(Boolean);
   add('running-workers', 'Tool updates', [
     autoUpdate.length &&
@@ -714,6 +722,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     get('PREFS_LIVE_FACTS') && "Before advising what to buy or which tool to pick, fetch each product's own pricing page and docs that day.",
     get('PREFS_LIVE_FACTS') &&
       "Mark every claim (price, limits, how it connects, such as an API or an MCP server) as checked on the vendor's page, from a third party only, or not checked, and flag sources that disagree.",
+    "Keep downloaded web pages out of anything that is committed, backed up or archived, including the saved copy of a finished worker's files. Keep the extracted text and the link instead. Saved pages carry site keys (captcha, analytics) that secret scans flag, and one flagged file stops the whole backup.",
     get('PREFS_FINDINGS_TO_CHANGE') &&
       'Research is not finished as a report. It ends in a change the user can see, or a decision they can make that leads to one. If nothing changes because of it, say so plainly.',
   ]);

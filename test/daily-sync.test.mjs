@@ -57,6 +57,9 @@ fs.writeFileSync(
 );
 // `fail.cjs <line>` prints the line to stderr and exits 1, as a command that cannot reach its server.
 fs.writeFileSync(path.join(helpers, 'fail.cjs'), 'console.error(process.argv.slice(2).join(" ")); process.exit(1);');
+// `sayfail.cjs <line>...` prints each argument on its own line and exits 1, as a run command
+// whose error comes before its own last steps (a push that still succeeds).
+fs.writeFileSync(path.join(helpers, 'sayfail.cjs'), 'console.log(process.argv.slice(2).join("\\n")); process.exit(1);');
 // Stand-ins for clickup-axi and a TickTick CLI, printing the shapes the real ones print.
 fs.writeFileSync(
   path.join(helpers, 'clickup.cjs'),
@@ -195,6 +198,24 @@ test('the vault step handles 50 raw files a day unless the config sets another l
   const own = job({ vault: pending({ limit: 10 }) });
   assert.equal(own.run().code, 0);
   assert.match(own.notified()[0], /vault: ingested 10 new raw file\(s\) with the vault's own agent; 50 more wait for the next run/);
+});
+
+// A run command can fail early and still print an ordinary last line: the report quotes the line
+// that names the failure, so it never reads like a success.
+test('a failed vault run quotes its error line, not an ordinary last line', () => {
+  const run = node('sayfail.cjs', 'daily: ERROR: the raw backup refused; no ingest this morning', 'daily: ok: pushed main');
+  const j = job({ vault: { ...vault(rawFolder(), 'would ingest: a'), run } });
+  assert.equal(j.run().code, 1);
+  const [note] = j.notified();
+  assert.match(note, /vault: ingest failed \(exit 1\): daily: ERROR: the raw backup refused; no ingest this morning/);
+  assert.doesNotMatch(note, /ingest failed[^\n]*pushed main/);
+});
+
+test('a failed vault run with no error line still quotes its last line', () => {
+  const run = node('sayfail.cjs', 'daily: started', 'daily: stopped');
+  const j = job({ vault: { ...vault(rawFolder(), 'would ingest: a'), run } });
+  j.run();
+  assert.match(j.notified()[0], /vault: ingest failed \(exit 1\): daily: stopped/);
 });
 
 // The run command can spend its whole time before the ingest (sorting a large pile, say) and

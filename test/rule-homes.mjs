@@ -165,6 +165,12 @@ export const RULE_HOMES = [
   row('To get less thinking, lower the effort', WORKERS),
   row('For a new look, name the specific styles to avoid', WORKERS),
   row('Ask for a final report that a reader who saw none of the work can follow', WORKERS),
+  row('To bring a tool or workflow into a hosted agent you do not run', WORKERS),
+  row('The setup prompt runs in stages.', WORKERS),
+  row('The agent asks the person for their details one question per message', WORKERS),
+  row('A kit never edits the files that define the agent itself', WORKERS),
+  row('Every kit ends with a removal section.', WORKERS),
+  row('When you guide someone through a setup on a device you cannot see', WORKERS),
 
   // Ideas and priorities
   row('When the user is working on one topic', 'core'),
@@ -208,6 +214,7 @@ export const RULE_HOMES = [
   row('Examples of the current leading models', MODELS),
   row('Before advising what to buy', MODELS, ["fetch each product's own pricing page", 'Mark every claim']),
   row('Research is not finished as a report', MODELS),
+  row('Keep downloaded web pages out of anything that is committed', MODELS),
   row('Brief a helper with one closed task', MODELS, ['Brief a helper with one closed task', 'its brief carries no ownership sentence']),
 
   // Safety
