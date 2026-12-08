@@ -1,190 +1,127 @@
 # Restoring on a new machine
 
-This page brings a workstation back after the old one is lost or replaced. It starts from a
-blank Linux, macOS or WSL machine. A clean install brings back the tools and their
-settings. Your own records (the notes vault, Firstmate's records, Claude Code memory, your
-installer answers and any timers you made by hand) come back only from your own copies, so
-this page says where each one goes.
-
-Placeholders used below:
-
-| Placeholder | Meaning |
-| --- | --- |
-| `<your-github-user>` | your GitHub account |
-| `<vault-repo>` | your private notes vault repository, if you keep one |
-| `<records-backup-repo>` | your private repository with a copy of Firstmate's records and Claude Code memory, if you keep one |
-
-This repository does not make or define that records backup. The steps that use it assume
-a plain copy of the folders named below. If your backup is laid out differently, map each
-folder to the place this page names.
-
-On Windows, the usual Windows route runs the whole setup inside Ubuntu in one go, and that
-creates an empty vault before you can clone yours. So install WSL with Ubuntu first, the way
-Microsoft documents it (`wsl --install`, then restart), and do the steps below inside Ubuntu.
-Afterwards, run `.\install.ps1 --modules wsl` from a Windows copy of this repository to add the
-Windows apps. It runs the setup inside Ubuntu again, which is safe to repeat.
-
-## 1. Sign in to GitHub
-
-Install git and the GitHub CLI from your system's packages if they are missing, then:
-
-```sh
-gh auth login
-gh auth setup-git
-```
-
-Private repositories (your vault, your records backup, your projects) need this before
-they can be cloned.
-
-## 2. Clone your vault first
-
-Clone the vault to the path you will give the installer as `VAULT_PATH` (default
-`~/second-brain`) **before** the install:
-
-```sh
-git clone https://github.com/<your-github-user>/<vault-repo> ~/second-brain
-```
-
-When the vault folder is already a git repository with commits, the second-brain module
-leaves your files alone and skips its starter files (unless you answer `VAULT_REFRESH=yes`).
-It still adds the vault contract files that are missing
-([An existing vault](second-brain.md#an-existing-vault)). If you install first and clone
-later, the clone fails because the folder is no longer empty.
-
-The raw sources folder (`VAULT_RAW_DIR`, default `~/raw-sources`) sits outside the vault and
-outside git. Put it back from your own copy now, if you keep one.
-
-## 3. Clone this setup
+One command brings a workstation back from its encrypted backup, in this order: this setup,
+your dotfiles, your vault and raw files, your installer answers and the install, every backed-up
+record byte for byte, the pinned tool versions, and last the sign-ins. Nothing that signs in
+is ever in the backup, so the sign-ins are the part you do by hand.
 
 ```sh
 git clone https://github.com/<your-github-user>/ai-workstation-setup ~/ai-workstation-setup
 cd ~/ai-workstation-setup
+./restore.sh --backup https://github.com/<your-github-user>/<backup-repo> --identity <key file> --dry-run
+./restore.sh --backup https://github.com/<your-github-user>/<backup-repo> --identity <key file>
 ```
 
-Use your fork if you have one, or the upstream template. Inside WSL, keep the clone in the
-Linux home, never under `/mnt/c`.
+Clone this setup to the same path it had before: the backup records it there, with your
+`answers.env`. Inside WSL, keep the clone in the Linux home, never under `/mnt/c`.
 
-## 4. Recreate your installer answers
+## Before you start
 
-Your answers live in `answers.env`, which is gitignored, so a fresh clone has none. Pick one:
+1. **git, age and GitHub.** Install git and age from your system's packages
+   (`sudo apt-get install git age`, or `brew install git age`). Sign in to GitHub in a terminal
+   window: `gh auth login`, then `gh auth setup-git`. The backup and your private repositories
+   cannot be cloned before this.
+2. **The key.** `--identity` is the file that opens the backup: a YubiKey identity file
+   (plug the YubiKey in, see [Keys](#keys)) or your interim key file.
 
-- You kept a private copy of `answers.env`: put it back next to `install.sh`.
-- You did not: copy `answers.example.env` to `answers.env` and set the keys that matter,
-  at least the paths, to the same values as before: `VAULT_PATH`, `VAULT_RAW_DIR`,
-  `FIRSTMATE_DIR`, `FIRSTMATE_HOME`, and the `DAILY_SYNC_*` paths if you use the daily sync.
-- Or skip the file and let the installer ask (type `c` at the first screen to choose).
+## What each step does
 
-Matching paths matter: Firstmate's records and Claude Code memory folders refer to them.
+| Step | What happens | Run again |
+| --- | --- | --- |
+| 1 template | Checks git and age, clones the backup to `~/.local/share/ai-workstation-setup/backup-store`, and opens its plan with your key | safe |
+| 2 dotfiles | Clones your dotfiles repository at the backed-up commit, then runs its setup script. That script asks for your password, so without a terminal it is listed for you to run instead | safe |
+| 3 vault | Clones your vault and any raw-files mirror at their backed-up commits, and copies the mirror into your raw folder when that folder is empty | safe |
+| 4 installer | Puts your `answers.env` back from the backup, then runs `./install.sh --yes` with it. It runs after the vault, so the installer finds your vault instead of making an empty one. Then it runs your dotfiles' `relink` command, for links that wait for a folder the installer makes | safe |
+| 5 records | Puts every backed-up file back with its content, mode and time, and links as links. A git checkout found inside a record folder is cloned again at its commit, with its changed files on top | safe |
+| 6 tools | Installs the pinned versions: Node versions and global npm packages, uv, pipx and cargo tools, and the Claude Code version. Then it lists every program in `~/.local/bin` that differs from the backup, and the apt packages and snaps the backed-up machine had that are missing here, with the command to install them (it needs your password, so you run it) | safe |
+| 7 sign-ins | Lists what to sign in to again | safe |
+| 8 verify | Compares every restored file with the backup, byte for byte, and each checkout's commit | safe |
 
-## 5. Set the keys
+`--step <name>` runs one step, and `--from <name>` runs from that step on. A file that is
+already right is left alone. A file in the way is moved to
+`~/.local/state/ai-workstation-setup/backup/set-aside/<time>/`, never deleted.
 
-Secrets never go in `answers.env`. Export the ones your modules use in the shell that runs
-the installer, or paste them on the installer's last screen at a terminal:
+## Sign in again
+
+The backup never holds a key, token, password, cookie or sign-in file, encrypted or not. After a
+restore:
+
+- GitHub (done before the restore).
+- Claude Code: run `claude` once and sign in, and open the Claude desktop app once.
+- Every tool the installer lists under "Left for you to do" (ClickUp, Composio, Google
+  Workspace, an agent CLI), and the keys you keep in environment variables (`CLICKUP_TOKEN`,
+  `CONTEXT7_API_KEY`, `OPENROUTER_API_KEY`).
+- SSH and GPG keys, from your own safe copy.
+- Timers: the installer brings back the timers it owns. Your own systemd units come back with
+  the records when you back up `~/.config/systemd/user`; switch each one on with
+  `systemctl --user enable --now <name>.timer` after you check the paths it names.
+
+## What is in the backup
+
+The daily backup (the daily-sync module, `DAILY_SYNC_BACKUP`) keeps what GitHub does not
+already hold: Firstmate's `data/`, `state/` and `config/` in its home and in every second-mate
+home its registry lists, Claude Code's memory folders, this setup's saved answers and state in
+`~/.config/ai-workstation-setup`, and the folders and files you add to `sources` in
+`~/.config/ai-workstation-setup/backup/config.json`. It also records the manifest of every tool
+version on the machine.
+
+The repositories a restore clones first are `repos` in the same file: each has a `name`
+(`dotfiles`, `template`, `vault`, or your own), a `path`, and optionally `setup` (a command run
+in the clone after step 2), `relink` (a command run after the installer, such as your dotfiles'
+links-only mode) and `copyTo` (a folder the clone's files are copied into). Each daily run names
+a repository whose commit is on no branch of its remote, because a restore cannot get that commit.
+
+It always leaves out:
+
+- files whose names say they hold secrets (`.env` (the installer's own `answers.env` is kept), `*.pem`, `*.key`, `id_*`, `*token*`,
+  `*secret*`, `*credential*`, `.claude.json`, `auth/`, `.ssh/` and others), whatever the config says;
+- any file gitleaks or the backup's own patterns flag. Only its path is reported;
+- rebuildable folders (`node_modules`, `.venv`, caches) and files over `maxFileMB` (100 MB);
+- the files of a git checkout whose commit is on its remote: the restore clones it again.
+
+Each file is gzipped and encrypted with age before it leaves the machine. The repository holds
+only `blobs/<id>.age` files named by a salted hash, an encrypted index, and the wrapped key, so
+even file names stay private. A file that did not change keeps its blob, so a daily run pushes
+only what changed.
+
+## Keys
+
+The files are encrypted to one **data key**. The repository keeps that key only wrapped, in
+`keys/data-key.age`, for its **holders**: a YubiKey, or an interim software key until the
+YubiKey arrives. The daily backup needs only the data key's public half, so it never asks for
+the YubiKey. A restore opens the data key once (one PIN and one touch) and uses it for every file.
+
+First setup, before the first backup:
 
 ```sh
-export CLICKUP_TOKEN=...
-export CONTEXT7_API_KEY=...
-export OPENROUTER_API_KEY=...
+B=~/.config/ai-workstation-setup/backup/backup.mjs
+node "$B" keygen ~/.config/ai-workstation-setup/backup/secure-keys/interim-key.txt   # prints its public key
+node "$B" init-key --holder <that public key>
+node "$B" run --verbose        # the first upload; later runs come from the daily pass
 ```
 
-## 6. Run the installer
+Copy the interim key file to a safe place off the machine at once (a USB stick in a drawer,
+or a printout). If the machine is lost, that copy is the only way in until a YubiKey holds the key.
+
+When the YubiKey arrives (YubiKey 5 series, with the newest age and age-plugin-yubikey from
+[its releases](https://github.com/str4d/age-plugin-yubikey/releases) and `pcscd` running):
 
 ```sh
-./install.sh --dry-run   # read the plan, nothing changes
-./install.sh             # install
+age-plugin-yubikey --generate --pin-policy once --touch-policy always   # prints the YubiKey's recipient
+age-plugin-yubikey --identity > ~/.config/ai-workstation-setup/backup/secure-keys/yubikey-identity.txt
+node "$B" add-holder --identity <interim key file> --holder <the YubiKey's recipient> \
+  --check-identity ~/.config/ai-workstation-setup/backup/secure-keys/yubikey-identity.txt
+node "$B" remove-holder --identity ~/.config/ai-workstation-setup/backup/secure-keys/yubikey-identity.txt \
+  --holder <the interim key's public key>
 ```
 
-An agent without a terminal adds `--yes` to both and follows
-[install-with-ai.md](install-with-ai.md). Read the summary at the end. The timers and
-services the installer owns (for example vault housekeeping and garden, daily sync, ledger,
-news digest and the backpass schedule) come back with this run when your answers switch
-them on.
+`add-holder` proves the new holder opens the key before it keeps the change. Enroll a second
+YubiKey the same way and keep it apart from the first: with only one, losing it loses the backup.
+A YubiKey identity file is not secret (the key stays on the YubiKey), so keep a copy with your
+restore notes. No file is encrypted again when holders change.
 
-## 7. Sign in to each tool
+## Check it
 
-The install lists every sign-in under "Left for you to do". Typically: run `claude` once,
-open the Claude desktop app once, and sign in to any other tool the list names (ClickUp,
-Composio, Google Workspace, an agent CLI). Restart Claude Code afterwards so new skills and
-settings load.
-
-## 8. Restore Firstmate records and Claude Code memory
-
-Stop here if you keep no records backup. Otherwise clone it **outside** every target
-folder:
-
-```sh
-git clone https://github.com/<your-github-user>/<records-backup-repo> ~/restore-source
-```
-
-Copy each folder to its place. Look at what a target folder holds before you copy into
-it, and move aside anything you mean to replace.
-
-| From the backup | To |
-| --- | --- |
-| the main home's `data/` | `data/` in the Firstmate home (your `FIRSTMATE_HOME` answer, or the `FIRSTMATE_DIR` clone when that is empty) |
-| the main home's `projects/`, if you backed it up | `projects/` in the same home |
-| each second mate's `data/` | `data/` inside that second mate's home |
-| each Claude Code memory folder | `~/.claude/projects/<project-folder>/memory/` |
-
-The install in step 6 already wrote `data/captain.md` and, when you have private rules,
-`data/captain-shared.md` into the main home. Your backup copies of these files are your own
-edits, so let them replace the fresh ones.
-
-Notes:
-
-- Copy with `cp -a <from>/. <to>/` (or `rsync -a`) so file times and hidden files come along.
-- Second-mate homes are listed in the main home's `data/secondmates.md`. If a home folder
-  is gone, let Firstmate create it again with its own `bin/fm-home-seed.sh` before you copy
-  its data in.
-- After the copy, always rerun `./install.sh --modules firstmate`. The module finds the
-  second mates in `data/secondmates.md`, which did not exist during step 6, so only this
-  rerun gives each home its `FM_HOME` pin ([Firstmate notes](firstmate.md#second-mates)).
-- Claude Code names each project folder after the project's full path, with the
-  separators and dots turned into `-`. When your user name or project paths changed, the folder names change
-  too: copy each memory folder under the new name.
-- Do not restore `state/` from an old machine. It describes workers and sessions that no
-  longer run.
-
-## 9. Recreate your own timers and Firstmate config
-
-The installer writes the Firstmate config files it owns from your answers. Anything you
-added to `config/` by hand, and any timer or cron job you made by hand, comes back only from
-your own copy or notes.
-
-If your own backup script also saves a `machine/` folder in the records backup from step 8,
-look there first. It may hold these hand-made pieces: `systemd-user/` (systemd user units),
-`firstmate-config/` (your hand-written Firstmate config), `ai-workstation-setup/` (this
-setup's saved state), `crontab.txt`, `answers.env` and Claude Code's `settings.json`. This
-repository does not make that folder, so its names and layout are your own. Restore from it
-before you recreate anything from notes, and look at what each target already holds before
-you copy over it. The list below covers what is left.
-
-- systemd user timers: put the `.service` and `.timer` files back in
-  `~/.config/systemd/user/`, then `systemctl --user daemon-reload` and
-  `systemctl --user enable --now <name>.timer`. To let them run while you are logged out,
-  also run `loginctl enable-linger`.
-- cron: `crontab -e` and add the lines back.
-- macOS: put the agent `.plist` files back in `~/Library/LaunchAgents/` and load them with
-  `launchctl bootstrap gui/$(id -u) <file>`.
-
-Before you switch a timer on, check that every path it names exists on this machine.
-
-## 10. Clone your project repositories
-
-Clone each project to the same path it had before, so the project memory folders from step
-8 match. Firstmate's own projects live under its home's `projects/` folder:
-
-```sh
-git clone https://github.com/<your-github-user>/<project> ~/<path>/<project>
-```
-
-## Check the result
-
-- `./install.sh --dry-run` shows the plan with no errors, and a real rerun ends with nothing failed.
-- Open Claude Code in one project and ask what it remembers about it. It answers from the
-  restored memory folder.
-- Start Firstmate. It finds its home, its second mates and its records.
-- `systemctl --user list-timers` (Linux, WSL) or `launchctl list` (macOS) shows your timers.
-
-Do a test restore into a spare user account or a virtual machine once, before you need it
-for real.
+- `node ~/.config/ai-workstation-setup/backup/backup.mjs verify --identity <key file>` compares
+  this machine with the last backup.
+- Do one test restore into a throwaway virtual machine before you need it for real.
