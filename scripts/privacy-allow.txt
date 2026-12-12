@@ -16,3 +16,5 @@ data/captain.md
 github.com/ammfed/lavish-library
 # An invented executable path in voice-mode test data, still in history at 25a4c17.
 /home/u/.local/share/tool/versions/1.2.3
+# Commit message of PR #134 (history only): a Co-authored-by trailer with the owner's handle and its short noreply address.
+ammfed <ammfed@users.noreply.github.com>
