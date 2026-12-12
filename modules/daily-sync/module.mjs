@@ -130,6 +130,12 @@ export function buildConfig(ctx, base) {
     (config.commands ??= []).push({ name: 'backup', run: `"${process.execPath}" "${script}" run`, timeoutSec: BACKUP_TIMEOUT_SEC });
   }
   config.versions = [];
+  // The session-start version lines: the installer's record of this setup, and the dotfiles
+  // clone that the dotfiles module links at ~/.dotfiles (skipped while that does not exist).
+  config.releases = {
+    setup: path.join(ctx.home, '.config', 'ai-workstation-setup', 'installed.json'),
+    dotfiles: path.join(ctx.home, '.dotfiles'),
+  };
   return config;
 }
 

@@ -69,8 +69,29 @@ run then exits non-zero. When no run succeeded for `staleHours` (26 by default, 
 that was off or a timer that stopped is noticed at the next run), the report lists that under
 "Needs you" once. If this run's own steps pass, it still counts as a success. The optional
 Claude Code session-start check, `daily-sync.mjs --status`, prints one `FAILED` line after a
-failed run and when no run has happened for a day at all, and nothing otherwise. The first run that
+failed run and when no run has happened for a day at all. The first run that
 passes after a FAILED one sends a short `recovered` note, so the failure does not look ongoing.
+
+## Version lines
+
+The same session-start check first prints one line for this setup and, when your dotfiles
+clone is linked at `~/.dotfiles` (the dotfiles module), one for it:
+
+```
+setup: machine 2026.12.12 = GitHub 2026.12.12 (up to date)
+dotfiles: machine 2026.12.08 < GitHub 2026.12.12 (2 behind)
+```
+
+A version is the date of a merge to main, `YYYY.MM.DD`, with `.2`, `.3` for later merges the
+same day (UTC). The repo's release workflow tags every merge and adds a line to `CHANGELOG.md`,
+so nobody bumps a number. "Behind" counts the releases on GitHub newer than yours. The
+machine side of `setup` is what the installer last installed, from
+`~/.config/ai-workstation-setup/installed.json` (version, commit, date and clone, written by
+every real run); the machine side of `dotfiles` is the version of the clone itself, because its
+files are linked live. A clone with no version tag yet uses the date of its last commit.
+GitHub is read with `git ls-remote` at most once an hour per repo (`releases.json` next to
+`config.json` keeps the result), and an offline machine says `GitHub not reachable`. The
+`releases` key in `config.json` names the two paths.
 
 ## Scheduling
 
