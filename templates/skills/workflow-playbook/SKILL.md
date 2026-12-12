@@ -80,7 +80,7 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
 
    Why: a stage built on unapproved input is thrown away when that input changes.
 2. **Comments are not agreement.**
-   - When the owner comments, rework those points and show them again.
+   - When the owner comments, rework those points and show them again. Show only what changed since the owner's last answers, and keep the rest one click away.
    - Move on only when the owner says they agree.
 
    Why: treating a comment as a yes builds the next stage on a guess.
@@ -124,7 +124,7 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
      - the day of the first use check, when the measure from the last requirements round (rule 3.2) is checked again.
    - Finished items stay on the list, marked done, never deleted.
    - Dates belong to the owner. Agents never set or move a date; they only flag one that has passed.
-   - Plans show the order of the work, never days, hours or estimates. This is about plans only. The journey showcase in rule 1.5 records hours already spent, so it stays.
+   - Plans show the order of the work, never days, hours or estimates, unless the owner asks for an estimate; then give a range. This is about plans only. The journey showcase in rule 1.5 records hours already spent, so it stays.
 
    Why: each of these is easy to forget until it blocks a launch, and a date moved by an agent hides the slip the owner needs to see. A client has no agents, so a handover that only the agents could run leaves the client with software nobody can keep going.
 7. **Hold the stages that depend on a source still being checked.**
@@ -303,10 +303,10 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
    Why: answers given in the room are recorded at once, and the summary goes straight into the meeting notes.
 5. **Check the page before sharing it.**
    - Run the review-pages skill's checks (the screenshots and the Back button), at the owner's target screen size first (checkpoints.md, step 18).
-   - Then open the hosted page itself. Check that it loads, has no answers yet and includes every source it cites.
+   - Then open the page in the live review session, not the bare file. Check that it loads, has no answers yet and includes every source it cites. Click every control there and confirm that it works.
    - Only then tell the owner it is ready.
 
-   Why: a page marked ready that is broken or already answered wastes a round.
+   Why: a page marked ready that is broken or already answered wastes a round. The review session runs the page in a locked-down frame, so a control that works in the bare file can fail there.
 6. **Four review points.** The owner reviews at four points, each on a page built from the same card template:
 
    | Review point | Phase | What the page shows | The owner answers |

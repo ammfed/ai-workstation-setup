@@ -10,7 +10,7 @@ This file extends the workflow playbook. The playbook's phases, gates, review pa
 - Reviewers are the other people whose word counts: a client, an event lead, a colleague, a subject-matter expert.
 - Tools named in this file are examples. Check any tool live on the day before relying on it (playbook rule 3.10).
 - Each rule has a "Why" line. Keep the reason in mind when a case does not fit the words.
-- Plans for the owner show the order of the stages, never days, hours or estimates.
+- Plans for the owner show the order of the stages, never days, hours or estimates, unless the owner asks for an estimate; then give a range (playbook rule 1.6).
 
 ## The stages
 

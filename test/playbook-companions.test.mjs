@@ -17,9 +17,11 @@ test('the installer copies each playbook companion file, and the playbook points
   }
 });
 
-test('the playbook keeps plans free of timing apart from the journey showcase record', () => {
+test('the playbook keeps plans free of timing apart from the journey showcase record and an estimate the owner asks for', () => {
   const skill = fs.readFileSync(path.join(playbook, 'SKILL.md'), 'utf8');
-  assert.match(skill, /Plans show the order of the work, never days, hours or estimates\./);
+  assert.match(skill, /Plans show the order of the work, never days, hours or estimates, unless the owner asks for an estimate; then give a range\./);
+  // building.md points to the same rule with the same exception.
+  assert.match(fs.readFileSync(path.join(playbook, 'building.md'), 'utf8'), /unless the owner asks for estimates; then give ranges: playbook rule 1\.6/);
   assert.match(skill, /journey showcase: the hours spent/);
 });
 
