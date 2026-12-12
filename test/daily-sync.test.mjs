@@ -950,3 +950,50 @@ test('backlog items held past their date are listed under Needs you; held ones, 
   assert.doesNotMatch(report, /later|done-one|plain|FAILED/);
   assert.equal(j.notified().length, 1);
 });
+
+test('the status lines compare this machine with the date tags on GitHub, for the setup and the dotfiles clone', () => {
+  const setup = remoteAndClone();
+  const dots = remoteAndClone();
+  const seed = (r) => r.remote.replace(/remote(\d+)\.git$/, 'seed$1');
+  const tag = (r, name) => {
+    git(seed(r), ['pull', '-q', '--ff-only', 'origin', 'main']);
+    git(seed(r), ['tag', name]);
+    git(seed(r), ['push', '-q', 'origin', name]);
+  };
+  tag(setup, '2026.12.08');
+  git(setup.clone, ['fetch', '-q', '--tags']);
+  setup.upstreamCommit('c.txt');
+  tag(setup, '2026.12.12');
+  setup.upstreamCommit('d.txt');
+  tag(setup, '2026.12.12.2');
+  const record = path.join(tmp, `installed${n}.json`);
+  fs.writeFileSync(record, JSON.stringify({ version: '2026.12.08', commit: 'x', date: '2026-12-08T10:00:00Z', clone: setup.clone }));
+  tag(dots, '2026.12.10');
+  git(dots.clone, ['pull', '-q', '--ff-only']);
+  const j = job({ releases: { setup: record, dotfiles: dots.clone } });
+  const status = () => j.run('--status').out;
+  assert.equal(status(), 'setup: machine 2026.12.08 < GitHub 2026.12.12.2 (2 behind)\ndotfiles: machine 2026.12.10 = GitHub 2026.12.10 (up to date)\n');
+
+  // GitHub is read at most once an hour; after that the newer tags show.
+  tag(dots, '2026.12.12');
+  fs.writeFileSync(record, JSON.stringify({ version: '2026.12.12.2', commit: 'y', date: '2026-12-12T10:00:00Z', clone: setup.clone }));
+  assert.match(status(), /^setup: machine 2026\.12\.12\.2 = GitHub 2026\.12\.12\.2 \(up to date\)\ndotfiles: machine 2026\.12\.10 = GitHub 2026\.12\.10/);
+  fs.rmSync(path.join(j.dir, 'releases.json'));
+  assert.match(status(), /\ndotfiles: machine 2026\.12\.10 < GitHub 2026\.12\.12 \(1 behind\)\n$/);
+
+  // A remote that cannot be read, a missing record and a missing dotfiles clone each say so plainly.
+  fs.rmSync(path.join(j.dir, 'releases.json'));
+  git(setup.clone, ['remote', 'set-url', 'origin', path.join(tmp, 'no-such-remote.git')]);
+  j.write({ releases: { setup: record, dotfiles: path.join(tmp, 'no-dotfiles') } });
+  assert.equal(status(), 'setup: machine 2026.12.12.2 (GitHub not reachable)\n');
+  j.write({ releases: { setup: path.join(tmp, 'no-record.json') } });
+  assert.equal(status(), 'setup: machine version not recorded yet; re-run the installer\n');
+});
+
+test('the installer points the status lines at its install record and at ~/.dotfiles', async () => {
+  const config = await configFor();
+  assert.deepEqual(config.releases, {
+    setup: path.join(os.homedir(), '.config', 'ai-workstation-setup', 'installed.json'),
+    dotfiles: path.join(os.homedir(), '.dotfiles'),
+  });
+});

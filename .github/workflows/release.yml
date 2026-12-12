@@ -1,0 +1,37 @@
+# Every merge to main gets a date version tag (YYYY.MM.DD, then .2, .3 the same day) and one
+# CHANGELOG.md line. scripts/release.mjs does the work; this job commits the changelog and
+# pushes it with the new tags in one atomic push. The changelog commit carries [skip ci], is
+# made by github-actions[bot] (whose pushes start no workflow), and the script skips it, so the
+# job never runs on its own commit. A merge the job missed is tagged by the next run.
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    if: github.actor != 'github-actions[bot]' && !contains(github.event.head_commit.message, '[skip release]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: tag the new merges and update the changelog
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          mapfile -t tags < <(node scripts/release.mjs)
+          if [ "${#tags[@]}" -eq 0 ]; then echo 'nothing to release'; exit 0; fi
+          git add CHANGELOG.md
+          git commit -q -m "Changelog for ${tags[-1]} [skip ci]"
+          git push --atomic origin HEAD:main "${tags[@]/#/refs/tags/}"
+          echo "released: ${tags[*]}"

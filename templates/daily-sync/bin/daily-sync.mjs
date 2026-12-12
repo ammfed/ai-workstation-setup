@@ -15,13 +15,14 @@
 // FAILED, and no successful run for staleHours is listed under "Needs you", so the job cannot
 // go quiet unnoticed. A network that is down for the whole run is one line instead of a failure per
 // step, and a vault busy with another vault job is reported only after several runs in a row.
-// `--status` prints that FAILED line and nothing otherwise, for a session-start hook, which
-// also catches a schedule that stopped running altogether.
+// `--status` prints that FAILED line, for a session-start hook, which also catches a schedule
+// that stopped running altogether. Before it come one line each for this setup and your dotfiles
+// clone, comparing the date version on this machine with the newest one on GitHub.
 //
 // Usage:
 //   node daily-sync.mjs              the scheduled run
 //   node daily-sync.mjs --dry-run    no fetch, pull, ingest, command, model call, notify or state change
-//   node daily-sync.mjs --status     one FAILED line when the job needs you, else nothing
+//   node daily-sync.mjs --status     the version lines, and one FAILED line when the job needs you
 //   node daily-sync.mjs --catch-up   the scheduled run, skipped when a run already succeeded today
 //   node daily-sync.mjs --config F   use another config file (default: config.json next to this script)
 // Pause it by creating a file named "off" next to config.json; delete it to resume.
@@ -1039,10 +1040,99 @@ function run() {
   return failed.length || notifyError ? 1 : 0;
 }
 
-// For a session-start hook: silent unless the job needs you.
+// ---------------------------------------------------------------- release lines
+
+// Date versions (YYYY.MM.DD, then .2, .3 for later merges that day) are git tags that the
+// repos' release workflow puts on every merge to main. See scripts/release.mjs in the template.
+const TAG_GLOB = '[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]*';
+const RELEASES_TTL = HOUR;
+
+function parseVersion(text) {
+  const m = /^(\d{4})\.(\d{2})\.(\d{2})(?:\.(\d+))?$/.exec(String(text).trim());
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] ? Number(m[4]) : 1] : null;
+}
+
+function compareVersions(a, b) {
+  const [x, y] = [parseVersion(a), parseVersion(b)];
+  for (let i = 0; i < 4; i += 1) if (x[i] !== y[i]) return x[i] - y[i];
+  return 0;
+}
+
+/** A clone's version: its newest date tag on the first-parent line, else its last commit's UTC date. */
+function cloneVersion(dir) {
+  const head = git(dir, ['log', '-1', '--format=%cI']);
+  if (head.code !== 0 || !head.out.trim()) return null;
+  const tag = git(dir, ['describe', '--tags', '--abbrev=0', '--first-parent', '--match', TAG_GLOB, 'HEAD']);
+  if (tag.code === 0 && parseVersion(tag.out)) return tag.out.trim();
+  const d = new Date(head.out.trim());
+  return `${d.getUTCFullYear()}.${pad(d.getUTCMonth() + 1)}.${pad(d.getUTCDate())}`;
+}
+
+/**
+ * The date tags on GitHub for a clone's remote (upstream when it has one, as a fork does, else
+ * origin), at most one network call an hour per repo; null when the remote cannot be read.
+ */
+function remoteTags(name, dir, cache) {
+  const hit = cache[name];
+  if (hit && hit.dir === dir && Date.now() - hit.at < RELEASES_TTL) return hit.tags;
+  const remotes = lines(git(dir, ['remote']).out);
+  const remote = remotes.includes('upstream') ? 'upstream' : remotes.includes('origin') ? 'origin' : null;
+  let tags = null;
+  if (remote) {
+    // A session must never wait on an SSH passphrase or host-key prompt.
+    process.env.GIT_SSH_COMMAND ||= 'ssh -o BatchMode=yes -o ConnectTimeout=5';
+    const r = git(dir, ['ls-remote', '--tags', '--refs', remote], 8);
+    if (r.code === 0) tags = lines(r.out).map((l) => l.split('refs/tags/')[1]).filter((t) => t && parseVersion(t));
+  }
+  cache[name] = { dir, at: Date.now(), tags };
+  return tags;
+}
+
+/** One line comparing this machine's version with the newest one on GitHub. */
+function releaseLine(name, machine, tags) {
+  if (!machine) return `${name}: machine version not recorded yet; re-run the installer`;
+  if (!tags) return `${name}: machine ${machine} (GitHub not reachable)`;
+  if (!tags.length) return `${name}: machine ${machine} (GitHub has no version tags yet)`;
+  const newest = tags.reduce((a, b) => (compareVersions(a, b) >= 0 ? a : b));
+  const behind = tags.filter((t) => compareVersions(t, machine) > 0).length;
+  if (behind) return `${name}: machine ${machine} < GitHub ${newest} (${behind} behind)`;
+  if (compareVersions(machine, newest) > 0) return `${name}: machine ${machine} > GitHub ${newest} (ahead)`;
+  return `${name}: machine ${machine} = GitHub ${newest} (up to date)`;
+}
+
+/** The setup line from the installer's record, and the dotfiles line when that clone exists. */
+function releaseLines(config) {
+  const where = config.releases;
+  if (!where) return [];
+  const cacheFile = path.join(BASE, 'releases.json');
+  const cache = readJson(cacheFile, {});
+  const out = [];
+  if (where.setup) {
+    const record = readJson(expandHome(where.setup), null);
+    const clone = record?.clone && fs.existsSync(record.clone) ? record.clone : null;
+    out.push(releaseLine('setup', record?.version, clone ? remoteTags('setup', clone, cache) : null));
+  }
+  if (where.dotfiles && fs.existsSync(expandHome(where.dotfiles))) {
+    const dir = fs.realpathSync(expandHome(where.dotfiles));
+    out.push(releaseLine('dotfiles', cloneVersion(dir), remoteTags('dotfiles', dir, cache)));
+  }
+  try {
+    writeJson(cacheFile, cache);
+  } catch {
+    // a status line never fails over its cache
+  }
+  return out;
+}
+
+// For a session-start hook: the release lines, and a FAILED line only when the job needs you.
 function status() {
-  if (fs.existsSync(FILES.off)) return 0;
   const config = readJson(configFile, {});
+  try {
+    for (const line of releaseLines(config)) console.log(line);
+  } catch {
+    // a broken version line must never hide the FAILED line below
+  }
+  if (fs.existsSync(FILES.off)) return 0;
   const state = readJson(FILES.state, null);
   const staleMs = (Number(config.staleHours) || 26) * HOUR;
   const say = (line) => console.log(`FAILED daily-sync: ${line}`);

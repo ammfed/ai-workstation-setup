@@ -204,6 +204,12 @@ It shows nothing when you are up to date or offline. Turn it off with
 `CLAUDE_UPDATE_REMINDER=no` in `answers.env` (then re-run the installer), or silence it with
 the environment variable `AI_WORKSTATION_SETUP_NO_UPDATE_CHECK=1`.
 
+Versions are dates. Every merge to main gets a tag such as `2026.12.12` (a second merge that
+day is `2026.12.12.2`) and a line in [CHANGELOG.md](CHANGELOG.md), written by CI. Each real
+install records the version it installed in `~/.config/ai-workstation-setup/installed.json`,
+and with the daily-sync module the session-start check shows a line such as
+`setup: machine 2026.12.08 < GitHub 2026.12.12 (2 behind)` ([details](docs/daily-sync.md#version-lines)).
+
 ## Modules
 
 | Module | What it sets up | Linux | macOS | WSL | Windows |
