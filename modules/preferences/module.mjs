@@ -3,6 +3,7 @@ import path from 'node:path';
 import { OVERLAY_DEFAULT } from '../../lib/overlay.mjs';
 import { Skip } from '../../lib/context.mjs';
 import { claudeDir, setHook } from '../../lib/claude.mjs';
+import { scheduleEvery } from '../../lib/schedule.mjs';
 import { PRIVATE_HEADINGS, PRIVATE_RULES_DEFAULT, parsePrivateRules } from './private-rules.mjs';
 import { pickHomes, registeredHomes } from '../../lib/firstmate-homes.mjs';
 import { setupHomeRepo } from './home-repo.mjs';
@@ -102,6 +103,12 @@ function reviewCheckPath(ctx) {
   return path.join(ctx.home, '.config', 'ai-workstation-setup', 'review-pages.mjs');
 }
 
+// The page pickup (PREFS_PAGE_PICKUP), next to the answered-pages check it imports: every few
+// minutes it wakes the Firstmate home that made a review page the user answered.
+function pagePickupPath(ctx) {
+  return path.join(ctx.home, '.config', 'ai-workstation-setup', 'page-pickup.mjs');
+}
+
 // The rules check (workflow-playbook rule 9.2), next to the card template: correction notes no
 // rule file holds yet, the size of each rule file, and whether the pinned Kun copy is behind.
 function rulesCheckPath(ctx) {
@@ -112,6 +119,30 @@ function rulesCheckPath(ctx) {
 // so `--modules preferences` alone still writes into the home Firstmate reads, not ~/firstmate.
 const firstmateHome = (ctx) =>
   ctx.path(['FIRSTMATE_HOME', 'FIRSTMATE_DIR'].map((key) => ctx.get(key) ?? ctx.answers.get(key)).find(Boolean) || '~/firstmate');
+
+const PICKUP_MINUTES = 5;
+
+// The page pickup: its script, its config (which Firstmate inbox command and main home) and a
+// timer. Firstmate runs only on Linux, macOS and WSL, and its inbox command must be there.
+async function installPagePickup(ctx) {
+  if (ctx.os === 'windows') throw new Skip('Firstmate runs in WSL; .\\install.ps1 --modules wsl sets the page pickup up there');
+  const clone = ctx.path(ctx.get('FIRSTMATE_DIR') ?? ctx.answers.get('FIRSTMATE_DIR') ?? '~/firstmate');
+  const inbox = path.join(clone, 'bin', 'fm-inbox.sh');
+  if (!ctx.dryRun && !fs.existsSync(inbox)) throw new Skip(`no Firstmate inbox command at ${inbox}; install the firstmate module first`);
+  const script = pagePickupPath(ctx);
+  const config = { inbox, home: firstmateHome(ctx), days: 14 };
+  await ctx.writeFile(script, ctx.template('preferences/bin/page-pickup.mjs'), { onConflict: 'ask' });
+  await ctx.writeFile(path.join(ctx.home, '.config', 'ai-workstation-setup', 'page-pickup', 'config.json'), `${JSON.stringify(config, null, 2)}\n`, { onConflict: 'ask' });
+  await scheduleEvery(ctx, {
+    name: 'page-pickup',
+    tag: 'ai-workstation-setup page-pickup',
+    what: 'Wake the agent that made an answered review page',
+    label: 'local.ai-workstation-setup.page-pickup',
+    script,
+    minutes: PICKUP_MINUTES,
+  });
+  ctx.info(`try it: node "${script}" --dry-run`);
+}
 
 const TARGETS = {
   claude: {
@@ -267,6 +298,10 @@ export default {
     yes('PREFS_PAGE_PHONE', 'Review pages: also read well on a phone (390 px wide), checked by a phone-size screenshot before the link is sent (the prototype check follows this answer)?'),
     yes('PREFS_PAGE_WIDE_HEADER', 'Review pages: a large title and intro spread across the full page width?'),
     yes('PREFS_PAGE_CHECK_BEFORE_SEND', 'Review pages: check the page by screenshot before its link is sent, and always send the link?'),
+    yes('PREFS_PAGE_PICKUP', `Review pages: every ${PICKUP_MINUTES} minutes, wake the Firstmate home that made a review page you answered, so the answer is collected without you passing it on (needs Firstmate; adds a timer)?`, {
+      default: false,
+      when: cardsOn,
+    }),
     yes('PREFS_PAGE_FIRST', 'Review pages: when a decision waits on a page, build and check the page first, send the link, then stand by until you answer?'),
     yes('PREFS_PAGES_TOGETHER', 'Review pages: hold page links until all open work is done, then send the checked set together?'),
 
@@ -452,6 +487,7 @@ export default {
       if (targets.includes('claude')) {
         await ctx.step('review-pages count at session start', () => setHook(ctx, 'SessionStart', 'review-pages.mjs', `node "${reviewCheckPath(ctx)}" --count`));
       }
+      if (ctx.get('PREFS_PAGE_PICKUP')) await ctx.step('page pickup', () => installPagePickup(ctx));
     }
 
     if (targets.includes('claude')) {

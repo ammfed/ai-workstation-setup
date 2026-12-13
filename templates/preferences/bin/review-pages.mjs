@@ -21,6 +21,7 @@
 //
 // Installed by ai-workstation-setup (preferences module). Node built-ins only.
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -60,8 +61,15 @@ export function classify(session) {
   else if (ended) state = 'ended';
   else state = 'waiting';
   const answerText = prompts.length ? prompts[prompts.length - 1]?.prompt : state === 'answered-collected' ? lastUser?.text : '';
+  // A fingerprint of the queued answers, so a caller can tell a new answer from one it already
+  // saw. Lavish does not always give a prompt a uid, so the count and the text count too.
+  const answerId = prompts.length
+    ? crypto.createHash('sha256').update(JSON.stringify(prompts.map((p) => [p?.uid ?? '', p?.prompt ?? '', p?.text ?? '']))).digest('hex').slice(0, 16)
+    : null;
   return {
     file: session.file,
+    key: session.key || null,
+    answerId,
     state,
     pending: prompts.length,
     ended,
