@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { OVERLAY_DEFAULT } from '../../lib/overlay.mjs';
 import { Skip } from '../../lib/context.mjs';
 import { claudeDir, setHook } from '../../lib/claude.mjs';
 import { PRIVATE_HEADINGS, PRIVATE_RULES_DEFAULT, parsePrivateRules } from './private-rules.mjs';
@@ -416,7 +417,7 @@ export default {
     }),
 
     // The optional taste preset (templates/preferences/taste-preset.md), off unless you turn it on
-    yes('PREFS_TASTE_PRESET', "Taste: add the template author's taste preset (screen taste and review habits, written as generic rules)?", { default: false }),
+    yes('PREFS_TASTE_PRESET', "Taste: add the template author's taste preset (screen taste, review and workflow habits, written as generic rules)?", { default: false }),
 
     // Your private layer
     {
@@ -426,6 +427,14 @@ export default {
       message:
         'Private rules: a Markdown file outside this clone with your own extra rules under the headings Everywhere, Sessions, Workers, Second mates and Reviewer, read when it exists (empty for none)',
       default: PRIVATE_RULES_DEFAULT,
+    },
+    {
+      key: 'SETUP_OVERLAY',
+      type: 'text',
+      path: true,
+      message:
+        'Private overlay: a folder outside this clone with your own changes to files this setup writes, laid over them on every run (docs/full-workflow.md); used when it exists (empty for none)',
+      default: OVERLAY_DEFAULT,
     },
   ]),
 

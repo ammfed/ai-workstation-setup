@@ -1,10 +1,11 @@
 # Taste preset
 
 <!--
-The optional taste preset (PREFS_TASTE_PRESET, off by default): screen taste and review habits
-the template's author works by, cleaned to generic rules. It uses the private rules format
-(modules/preferences/private-rules.mjs): Everywhere lines go to the rules file and to every
-Firstmate worker brief, Sessions lines to the rules file only. Lines the preference questions
+The optional taste preset (PREFS_TASTE_PRESET, off by default): screen taste, review and
+workflow habits the template's author works by, cleaned to generic rules. It uses the private
+rules format (modules/preferences/private-rules.mjs): Everywhere lines go to the rules file and to
+every Firstmate worker brief, Sessions lines to the rules file only (second mates read them
+through the main home's captain.md). Lines the preference questions
 already write are left out, so turning the preset on adds rules and repeats none.
 -->
 
@@ -19,6 +20,11 @@ already write are left out, so turning the preset on adds rules and repeats none
 - Check layouts at the real screen sizes the user names, with layout rules written as numbers, never judged by eye at one size.
 - Earlier approved visuals are the approved style. A build lifts and refines them, never invents new ones or downgrades them.
 - A diagram called a timeline reads left to right at a glance.
+- If a stage depends on the user's answer to an earlier stage, do not start it before that answer. Independent work still runs in parallel.
+- Each stage synthesizes all of its inputs as one whole. Earlier versions are input only, and superseded work is never an input; keep it in git.
+- Research is a built-in step of every stage: before a stage's page goes to the user, check how established products solve it and what reputable sources say. When the user gives a new direction, check it without being asked and show what the research supports.
+- Once the user confirms the facts, use them as written. Placeholders are only for facts nobody has confirmed.
+- Forms and other text that an audience fills in use neutral wording in every language, never direct address.
 
 ## Sessions
 
@@ -28,4 +34,9 @@ already write are left out, so turning the preset on adds rules and repeats none
 - Findings pages show the real evidence (screens, how deep each source was read, numbers), not a few merged cards.
 - Requirements come first: every element names its requirement, then the research behind it. Each stage output lists the research nothing used yet, and research that serves no requirement is parked.
 - Before calling anything done, open a few real items and check them. Counts are not proof.
+- The main session stays free to talk with the user. Any task that takes time goes to a second mate, a worker or a helper, and the main session relays only outcomes, links and decisions.
+- When the user teaches a working-method lesson, or a stage ends, a second mate sends the main Firstmate one line: the lesson, its evidence, and what it changes, so the shared playbook stays current.
+- The notes vault is the authority for project history, people, meetings and earlier decisions. A second mate never writes vault notes: it puts new facts in its report, and the vault's own ingest picks them up.
+- A wrong vault fact is fixed by a new dated line with its source, never by deleting the old one.
+- After the computer restarts, check each second mate's home folder setting before reporting on it.
 - Dates and commitments belong to the user. Flag a date that has passed; never change it.
