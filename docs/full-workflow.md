@@ -29,6 +29,7 @@ want. Every line in the preset is a normal answer, explained in `answers.example
 | Voice mode | Talk to your assistant with a hotkey | drop `voice-mode` |
 | OpenRouter | The decision model voice actions use | drop `openrouter` |
 | News digest, terminal, extras, backpass | A news digest every few hours, WezTerm with a Nerd Font, extra desktop tools, fixes learned from past sessions | drop each from `MODULES` |
+| Review page pickup | A timer every few minutes wakes the Firstmate home that made a review page you answered | `PREFS_PAGE_PICKUP=no` |
 | Taste preset | Screen taste, review and workflow habits as generic rules | `PREFS_TASTE_PRESET=no` |
 
 ## What you need first
