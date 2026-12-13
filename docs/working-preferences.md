@@ -124,6 +124,7 @@ The first three apply with `PREFS_DECISIONS=both` or `cards`; the starter page a
 | --- | --- | --- |
 | `PREFS_PAGE_CHECK_BEFORE_SEND` | yes | A page is opened in the agent's own browser and checked by screenshot before its link is sent, and the link is always sent. |
 | `PREFS_PAGE_FIRST` | yes | When a decision waits on a page, the page is built and checked first, the link is sent, and the agent stands by until you answer. |
+| `PREFS_PAGE_PICKUP` | no | Not a rule but a timer, asked with `PREFS_DECISIONS=both` or `cards` and only when you go through each question. Every 5 minutes it wakes the Firstmate home that made a review page you answered, so the answer gets collected without you passing it on. Needs Firstmate; on Windows it is set up inside WSL. [Review pages](review-pages.md#automatic-pickup) describes it. |
 | `PREFS_PAGE_PREPARE_NEXT` | no | Asked only when you choose for yourself. With `PREFS_PAGE_FIRST`: while a review page waits for your decision, the agent prepares the next stage but does not start it until you approve. |
 | `PREFS_PAGES_TOGETHER` | yes | While several review pages are in progress, links are held until all open work is done; the pages are checked against each other (each question once, dependencies in order, no clashing recommendations, one set of names) and sent together in the order to take them, with brief status meanwhile. |
 | `PREFS_FLEET_WORKFLOW` | yes | Supervising agents brief workers with a goal, branch and definition of done; workers report only at phase changes and land through a pull request with green checks; review pages are for real decisions and look-and-feel changes, never status or routine choices; permission prompts and command mechanics are never escalated. A task that takes time goes to a worker or helper, and the main session stays on talking with you. Live state is checked before work is called in progress or finished, the next step of a plan starts as soon as one lands, and a wait over 30 minutes is raised within the hour. When you must type in an agent's window, it is named by the labels you see on screen, never internal ids. A coordinating session (main Firstmate or a second mate) loads the workflow-playbook skill at every new goal or stage. |
@@ -328,6 +329,10 @@ section at the end of each file (never in a skill), so edit them in your private
   collecting anything and lists which review pages you answered, including pages that workers
   and second mates made. The rules tell agents to run it before calling a page open or
   unanswered. [Review pages](review-pages.md#the-loop) shows how to run it.
+- **Page pickup** (`PREFS_PAGE_PICKUP`, off by default): next to the answered-pages check the
+  module writes `~/.config/ai-workstation-setup/page-pickup.mjs` and a timer that runs it every
+  5 minutes. When you answer a page and no agent collects it, the pickup wakes the Firstmate
+  home that made the page. [Review pages](review-pages.md#automatic-pickup) describes it.
 - **Rules check**: with the Claude Code target the module writes
   `~/.config/ai-workstation-setup/rules-check.mjs`. It lists the correction notes (memory notes
   marked `type: feedback`) newer than the last setup update that no rule file quotes yet, the
