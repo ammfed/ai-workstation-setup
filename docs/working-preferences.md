@@ -261,18 +261,19 @@ Firstmate's `captain.md` holds every rule, wherever it lives here.
 | `PREFS_PRIVATE_STAYS_LOCAL` | Private material must not leave your machine. | Core |
 | `PREFS_AUTO_UPDATE_TOOLS` | A routine update you cannot judge from the outside costs you a word each time; a named, checked update with an undo needs no judgment. | running-workers |
 | `PREFS_PUBLIC_REPOS` | A public repository keeps everything it is given, forever. | running-workers |
-| `PREFS_TASTE_PRESET` | An optional starting point for screen taste and review habits. | Core (and worker briefs) |
+| `PREFS_TASTE_PRESET` | An optional starting point for screen taste, review and workflow habits. | Core (and worker briefs) |
 | `PREFS_PRIVATE_RULES` | Your own rules never go in this public repository. | Core, worker briefs and second mates, by heading |
+| `SETUP_OVERLAY` | Your own changes to the files this setup writes stay private and are laid over the public text on every run. | Every file the installer writes ([full-workflow.md](full-workflow.md#your-private-overlay)) |
 
 ## The taste preset
 
-`PREFS_TASTE_PRESET` (default no) adds an optional taste preset: the screen taste and review
-habits the template's author works by, cleaned to generic rules in
+`PREFS_TASTE_PRESET` (default no) adds an optional taste preset: the screen taste, review and
+workflow habits the template's author works by, cleaned to generic rules in
 `templates/preferences/taste-preset.md`. It holds only rules no question above writes, such as
-purposeful minimalism, one word per label, one fixed layout frame, and treating a comment on a
-review page as something to rework rather than agreement. Its `Everywhere` lines land in a
-"Taste preset" section of the core file and of every Firstmate worker brief; its `Sessions`
-lines go to the core file only. Turn it off and re-run the installer to remove them. The
+purposeful minimalism, one word per label, one fixed layout frame, treating a comment on a
+review page as something to rework rather than agreement, and strict stage gates. Its
+`Everywhere` lines land in a "Taste preset" section of the core file and of every Firstmate worker
+brief; its `Sessions` lines go to the core file only. Turn it off and re-run the installer to remove them. The
 recommended set leaves it off, so it is asked only when you go through each preference.
 
 ## Your private rules

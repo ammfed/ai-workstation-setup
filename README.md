@@ -263,6 +263,10 @@ pinned tool versions, then the sign-ins: [docs/restore.md](docs/restore.md).
   their defaults.
 - A working habit you want others to have belongs here as a generic rule, not in an
   exported bundle.
+- To give someone the whole workflow the template's author runs (Firstmate fleet, daily sync,
+  ledger, voice mode and more), point them to `answers.full-workflow.env` and
+  [docs/full-workflow.md](docs/full-workflow.md), which lists the accounts and the Claude plan
+  it needs. Your own changes stay in a private overlay (same page, "Your private overlay").
 
 ## Privacy
 
