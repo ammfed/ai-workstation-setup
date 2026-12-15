@@ -4,10 +4,10 @@
 // Every step is plain scripting: fast-forward clean repos, report watched repos that are
 // behind, run the vault's own ingest on new raw files, run a tool-update check, compare
 // recorded versions with the folder or repo that holds them, list review-page answers nobody
-// collected and backlog items held past their date, and read (never write) ClickUp and TickTick
-// to compare them with what you expect. A model is called only to explain a NEW
-// drift item a step could not settle itself (at most model.maxCalls per run), so a quiet day
-// makes no model call at all. Every model call is counted in the log and the report.
+// collected, backlog items held past their date and second-mate homes without their worker rules,
+// and read (never write) ClickUp and TickTick to compare them with what you expect. A model is
+// called only to explain a NEW drift item a step could not settle itself (at most model.maxCalls
+// per run), so a quiet day makes no model call at all. Every model call is counted in the log and the report.
 //
 // Each run writes one short report to reports/ next to config.json: a quiet run is one line.
 // When something changed, needs you, or failed, the report is also piped to your notify
@@ -667,6 +667,24 @@ function backlog(file) {
   }
 }
 
+// ---------------------------------------------------------------- second-mate homes
+
+// Read-only: registered second-mate homes with no config/brief-include.md, so their workers miss
+// the standing rules. The installer writes that file, so a home created after the last install has
+// none until someone looks. The registry is read on every run, from beside the main home's
+// backlog, and only when the main home has the file itself.
+function mateBriefs(backlogFile) {
+  const home = path.dirname(path.dirname(expandHome(backlogFile)));
+  const include = path.join('config', 'brief-include.md');
+  const registry = path.join(home, 'data', 'secondmates.md');
+  if (!fs.existsSync(registry) || !fs.existsSync(path.join(home, include))) return;
+  for (const line of fs.readFileSync(registry, 'utf8').split('\n')) {
+    const mate = line.startsWith('- ') && !/\(host:/.test(line) && /\(home: ([^;)]+)[;)]/.exec(line)?.[1].trim();
+    if (!mate || fs.existsSync(path.join(mate, include))) continue;
+    add('attention', `brief:${mate}`, `second-mate home without worker rules: ${tilde(path.join(mate, include))} is missing; re-run the installer's preferences module with this home in FIRSTMATE_MATE_HOMES`);
+  }
+}
+
 // ---------------------------------------------------------------- commands and versions
 
 // A command that prints nothing when all is well and one line per finding when not, such as
@@ -958,6 +976,7 @@ function run() {
   }
   if (config.reviewPages) soft('review pages', () => reviewPages(config.reviewPages));
   for (const f of config.backlogs || []) soft('backlog', () => backlog(f));
+  for (const f of config.backlogs || []) soft('second-mate homes', () => mateBriefs(f));
   for (const c of config.commands || []) check(c.name || 'command', () => command(c));
   for (const v of config.versions || []) check(v.name || 'version', () => version(v));
   if (config.clickup) check('clickup', () => clickup(config.clickup));

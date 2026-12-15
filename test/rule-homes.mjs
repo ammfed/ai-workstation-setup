@@ -237,6 +237,14 @@ export const RULE_HOMES = [
   // Tracking work (PREFS_ISSUES)
   row('GitHub Issues is the record of work.', 'core'),
   row('A code repo keeps its own issues.', 'core'),
+  row('Finished work goes to GitHub in the same step.', 'core', [
+    'A step is done only when it is pushed to the project',
+    'A project with no repo keeps one open issue in the Home Repo.',
+    'Keep private and raw material off GitHub',
+    'A new repo, a visibility change, a force push or a merge outside the merge rule',
+    'When a push is blocked or must wait, report that at once.',
+  ]),
+  row('Before the first status reply of each day', STATUS, ['Act on each line it flags the same day']),
   row("The user's items from a team repo go to the private Home Repo", 'core'),
   row("The agent supervisor's backlog keeps only running jobs", 'core'),
   row('A team tracker (such as ClickUp) is a reporting view', 'core'),

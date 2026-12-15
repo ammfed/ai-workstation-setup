@@ -115,6 +115,30 @@ function rulesCheckPath(ctx) {
   return path.join(ctx.home, '.config', 'ai-workstation-setup', 'rules-check.mjs');
 }
 
+// The GitHub check (PREFS_ISSUES), in a folder of its own with its config: is each project's
+// newest work on GitHub, or only on this computer?
+function githubCheckPath(ctx) {
+  return path.join(ctx.home, '.config', 'ai-workstation-setup', 'github-current', 'github-current.mjs');
+}
+
+const otherRepos = (ctx) => String(ctx.get('PREFS_OTHER_REPOS') ?? '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => ctx.path(s));
+
+// The config holds what the answers know. Which project has which repo or label is the person's
+// own map: they edit the file, or keep the map in their private overlay.
+async function installGithubCheck(ctx, firstmate) {
+  const home = firstmate ? firstmateHome(ctx) : '';
+  const config = {
+    firstmateHome: home,
+    homeRepo: ctx.get('PREFS_HOME_REPO') || '',
+    clones: [...(home ? [path.join(home, 'projects')] : []), ...otherRepos(ctx)],
+    projects: {},
+    localOnly: {},
+  };
+  const script = githubCheckPath(ctx);
+  await ctx.writeFile(script, ctx.template('preferences/bin/github-current.mjs'), { onConflict: 'ask' });
+  await ctx.writeFile(path.join(path.dirname(script), 'config.json'), `${JSON.stringify(config, null, 2)}\n`, { onConflict: 'ask' });
+}
+
 // The Firstmate home: this run's answer when the firstmate module runs too, else the saved one,
 // so `--modules preferences` alone still writes into the home Firstmate reads, not ~/firstmate.
 const firstmateHome = (ctx) =>
@@ -494,11 +518,14 @@ export default {
       await ctx.step('rules check', () => ctx.writeFile(rulesCheckPath(ctx), ctx.template('preferences/bin/rules-check.mjs'), { onConflict: 'ask' }));
     }
 
+    const issues = ctx.get('PREFS_ISSUES');
+    if (issues) await ctx.step('GitHub check', () => installGithubCheck(ctx, targets.includes('firstmate') && !ctx.forOs(TARGETS.firstmate.unsupported)));
+
     const log = ctx.get('PREFS_DECISIONS_LOG');
     const privateRules = readPrivateRules(ctx);
     const tastePreset = readTastePreset(ctx);
     const get = (key) => ctx.get(key);
-    const opts = { cardsPath: cards, hideKitPath: cards && hideKitPath(ctx), commentCardsPath: cards && commentCardsPath(ctx), reviewCheckPath: cards && reviewCheckPath(ctx), decisionsPath: log ? ctx.path(log) : null, privateRules, tastePreset, kunPath: kunPath(ctx) };
+    const opts = { cardsPath: cards, hideKitPath: cards && hideKitPath(ctx), commentCardsPath: cards && commentCardsPath(ctx), reviewCheckPath: cards && reviewCheckPath(ctx), githubCheckPath: issues && githubCheckPath(ctx), decisionsPath: log ? ctx.path(log) : null, privateRules, tastePreset, kunPath: kunPath(ctx) };
     for (const name of targets) {
       const target = TARGETS[name];
       await ctx.step(name, () => {
@@ -539,10 +566,9 @@ export default {
       const shared = renderCaptainShared(privateRules);
       if (shared) await ctx.step('firstmate second mates', () => ctx.writeFile(path.join(home, 'data', 'captain-shared.md'), shared, { onConflict: 'ask' }));
     }
-    const home = ctx.get('PREFS_ISSUES') && ctx.get('PREFS_HOME_REPO');
+    const home = issues && ctx.get('PREFS_HOME_REPO');
     if (home) {
-      const others = String(ctx.get('PREFS_OTHER_REPOS') ?? '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => ctx.path(s));
-      await setupHomeRepo(ctx, { dir: home, others, github: ctx.get('PREFS_HOME_REPO_GITHUB') });
+      await setupHomeRepo(ctx, { dir: home, others: otherRepos(ctx), github: ctx.get('PREFS_HOME_REPO_GITHUB') });
     }
     ctx.info('edit the written file any time; re-running asks before replacing your edits (and keeps a backup)');
   },

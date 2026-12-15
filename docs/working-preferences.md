@@ -203,6 +203,12 @@ Always included, in the core file: no secrets or personal data anywhere, only ge
 decisions brought to you, and saying plainly when something was reasoned about rather than
 tested.
 
+### Tracking work
+
+| Key | Default | Rule |
+| --- | --- | --- |
+| `PREFS_ISSUES` | no | GitHub Issues is the record of work: a code repo keeps its own issues, everything else goes to one private Home Repo (`PREFS_HOME_REPO`). Finished work goes to GitHub in the same step: a step is done only when it is pushed and its issue is updated with the link; a project with no repo keeps one open issue in the Home Repo; private and raw material stays off GitHub; a new repo, a visibility change, a force push or a merge still needs your word; a blocked push is reported at once, never as done. It also installs the [GitHub check](#tools-the-rules-point-to), which agents run before the first status of each day. |
+
 ## Why each preference exists, and where it lives
 
 "Core" is the always-loaded core file. A skill name means the rule loads with that skill.
@@ -261,6 +267,7 @@ Firstmate's `captain.md` holds every rule, wherever it lives here.
 | `PREFS_PRIVATE_STAYS_LOCAL` | Private material must not leave your machine. | Core |
 | `PREFS_AUTO_UPDATE_TOOLS` | A routine update you cannot judge from the outside costs you a word each time; a named, checked update with an undo needs no judgment. | running-workers |
 | `PREFS_PUBLIC_REPOS` | A public repository keeps everything it is given, forever. | running-workers |
+| `PREFS_ISSUES` | Finished work that never left the computer looks finished, and nobody notices until it is lost or asked for. | Core; the daily GitHub check in status-and-away |
 | `PREFS_TASTE_PRESET` | An optional starting point for screen taste, review and workflow habits. | Core (and worker briefs) |
 | `PREFS_PRIVATE_RULES` | Your own rules never go in this public repository. | Core, worker briefs and second mates, by heading |
 | `SETUP_OVERLAY` | Your own changes to the files this setup writes stay private and are laid over the public text on every run. | Every file the installer writes ([full-workflow.md](full-workflow.md#your-private-overlay)) |
@@ -340,6 +347,29 @@ section at the end of each file (never in a skill), so edit them in your private
   size of each rule file (a file every session loads over 200 lines, a `SKILL.md` over 500), and
   whether the pinned Kun copy is behind upstream, with the compare link. The workflow playbook
   runs it at the start of each improvement run and every setup update (rule 9.2).
+- **GitHub check** (`PREFS_ISSUES`): the module writes
+  `~/.config/ai-workstation-setup/github-current/github-current.mjs` and its `config.json`. It
+  compares the newest deliverable of each second mate (and of each `folder` you list) with the
+  last push to its repo or the last update of its Home Repo issue, and looks for clones with
+  unpushed commits. It only reads. It flags a project as `BEHIND`, `NO RECORD`, `UNPUSHED`,
+  `REPO GONE` or `UNKNOWN` (the question could not be answered) and then exits 1. A second mate
+  with no entry is expected to have a Home Repo issue labelled `project:<its name>`. Put the
+  exceptions in `config.json`, or in your [private overlay](full-workflow.md#your-private-overlay)
+  so a new machine gets them too:
+
+  ```json
+  {
+    "homeRepo": "you/home-repo",
+    "clones": ["~/repos"],
+    "projects": {
+      "website": { "repo": "you/website" },
+      "course": { "label": "project:learning" },
+      "garden": { "folder": "~/garden" }
+    },
+    "localOnly": { "scratch": "kept on this computer on purpose" }
+  }
+  ```
+
 - **No surprise tabs**: agent-clis sets `LAVISH_AXI_NO_OPEN=1` (`LAVISH_NO_OPEN`), so review
   pages never open browser tabs on their own. The agent opens a checked page once, on
   purpose, when it hands it over, and shares the link in chat.

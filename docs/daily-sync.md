@@ -60,6 +60,12 @@ nothing runs it when that date passes unnoticed. `backlogs` in `config.json` lis
 files; the installer fills it with the Firstmate home and each second-mate home in its
 registry. It only reads them.
 
+A registered second-mate home with no `config/brief-include.md` is listed too, with the path,
+because its workers miss the standing rules. A home created after your last install starts
+without that file. The sync reads the registry beside each listed backlog on every run, so it
+finds a new home without a re-install. It writes nothing: re-run
+`./install.sh --modules preferences` with the home in `FIRSTMATE_MATE_HOMES` (or `all`).
+
 When something changed, something new needs you, or anything failed, the same report is
 piped to your `notify` command (for example Firstmate's inbox: `fm-inbox.sh note -`). Drift
 that was already reported is listed as `(still)` and sent again only every `remindDays`.
@@ -88,7 +94,8 @@ so nobody bumps a number. "Behind" counts the releases on GitHub newer than your
 machine side of `setup` is what the installer last installed, from
 `~/.config/ai-workstation-setup/installed.json` (version, commit, date and clone, written by
 every real run); the machine side of `dotfiles` is the version of the clone itself, because its
-files are linked live. A clone with no version tag yet uses the date of its last commit.
+files are linked live. A clone without its newest tag takes the version from the newest
+line of its `CHANGELOG.md`, and a clone with neither uses the date of its last commit.
 GitHub is read with `git ls-remote` at most once an hour per repo (`releases.json` next to
 `config.json` keeps the result), and an offline machine says `GitHub not reachable`. The
 `releases` key in `config.json` names the two paths.
