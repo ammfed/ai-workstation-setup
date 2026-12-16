@@ -951,6 +951,36 @@ test('backlog items held past their date are listed under Needs you; held ones, 
   assert.equal(j.notified().length, 1);
 });
 
+test('a registered second-mate home without its worker rules is listed with the path, and one that has them is not', () => {
+  const main = path.join(tmp, `fm-main${++n}`);
+  const mate = (name) => path.join(main, 'homes', name);
+  for (const home of [main, mate('with')]) {
+    fs.mkdirSync(path.join(home, 'config'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'config', 'brief-include.md'), '- rule\n');
+  }
+  fs.mkdirSync(mate('without'), { recursive: true });
+  fs.mkdirSync(path.join(main, 'data'));
+  fs.writeFileSync(path.join(main, 'data', 'backlog.md'), '# Backlog\n');
+  const registry = (...names) => fs.writeFileSync(path.join(main, 'data', 'secondmates.md'), [...names.map((m) => `- ${m} - a domain (home: ${mate(m)}; scope: x; projects: ; added 2026-01-01)`), '- far - elsewhere (host: box; root: /srv; home: /srv/far; scope: x)', ''].join('\n'));
+  registry('with');
+  const j = job({ backlogs: [path.join(main, 'data', 'backlog.md')] });
+  j.run();
+  assert.match(j.latest(), /all quiet/);
+
+  // A home registered after the install: the same config finds it on the next run.
+  registry('with', 'without');
+  assert.equal(j.run().code, 0, 'a finding is never a failed run');
+  const found = j.latest().split('\n').filter((l) => l.includes('without worker rules'));
+  assert.equal(found.length, 1, j.latest());
+  assert.ok(found[0].includes(path.join('without', 'config', 'brief-include.md')), found[0]);
+  assert.ok(!fs.existsSync(path.join(mate('without'), 'config')), 'report only');
+
+  // Without the file in the main home, the setup writes no worker rules, so nothing is missing.
+  fs.rmSync(path.join(main, 'config', 'brief-include.md'));
+  j.run();
+  assert.doesNotMatch(j.latest(), /without worker rules/);
+});
+
 test('the status lines compare this machine with the date tags on GitHub, for the setup and the dotfiles clone', () => {
   const setup = remoteAndClone();
   const dots = remoteAndClone();

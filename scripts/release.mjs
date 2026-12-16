@@ -86,8 +86,10 @@ export function prependChangelog(text, newLines) {
 const TAG_GLOB = '[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]*';
 
 /**
- * The version of a clone: the newest date tag on its first-parent line (local commits after it
- * keep that version), else the date of its last commit. Null outside a git clone.
+ * The version of a clone: the newest date tag on its first-parent line, or the newest line of its
+ * CHANGELOG.md when that is newer, because a clone can hold the commits without their tags (a
+ * fetch of one branch leaves them behind). Local commits after it keep that version. With neither,
+ * the date of its last commit. Null outside a git clone.
  */
 export function cloneVersion(root) {
   const run = (args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
@@ -95,8 +97,9 @@ export function cloneVersion(root) {
   if (head.status !== 0 || !head.stdout.trim()) return null;
   const [commit, date] = head.stdout.trim().split(' ');
   const tag = run(['describe', '--tags', '--abbrev=0', '--first-parent', '--match', TAG_GLOB, 'HEAD']);
-  const found = tag.status === 0 ? tag.stdout.trim() : '';
-  return { version: parseVersion(found) ? found : dayOf(date), commit };
+  const log = run(['show', 'HEAD:CHANGELOG.md']);
+  const found = [tag.status === 0 ? tag.stdout.trim() : '', /^- \*\*([\d.]+)\*\* /m.exec(log.stdout || '')?.[1]].filter(parseVersion).sort(compareVersions);
+  return { version: found.pop() ?? dayOf(date), commit };
 }
 
 function git(root, args) {

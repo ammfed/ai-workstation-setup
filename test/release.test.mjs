@@ -129,6 +129,24 @@ test('a clone with no date tag takes its last commit date as its version, and a 
   assert.equal(cloneVersion(plain), null);
 });
 
+test('a clone that holds a release without its tag takes the version from its changelog; a newer tag still wins', () => {
+  const repo = path.join(tmp, 'tag-left-behind');
+  git(tmp, ['init', '-q', '-b', 'main', repo]);
+  const commit = (message) => {
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-q', '--allow-empty', '-m', message]);
+  };
+  commit('one');
+  git(repo, ['tag', '2026.12.12.2']);
+  commit('two');
+  fs.writeFileSync(path.join(repo, 'CHANGELOG.md'), prependChangelog('', ['- **2026.12.13.10** 2026-12-13 Two', '- **2026.12.13.9** 2026-12-13 Older']));
+  commit('Changelog for 2026.12.13.10 [skip ci]');
+  assert.equal(cloneVersion(repo).version, '2026.12.13.10');
+  commit('three');
+  git(repo, ['tag', '2026.12.14']);
+  assert.equal(cloneVersion(repo).version, '2026.12.14');
+});
+
 test('a real install records the clone version, commit and date next to shipped.json; a dry run writes nothing', () => {
   const repo = path.join(tmp, 'installed-clone');
   git(tmp, ['init', '-q', '-b', 'main', repo]);

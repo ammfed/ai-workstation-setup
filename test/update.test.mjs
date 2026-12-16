@@ -9,6 +9,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { cloneVersion } from '../scripts/release.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'update-test-'));
@@ -89,6 +90,36 @@ test('clean clone fast-forwards and keeps answers.env', () => {
   const again = update(dir, t);
   assert.equal(again.code, 0, again.out);
   assert.match(again.out, /Already up to date/);
+});
+
+test('an update brings the new version tags, so the installer records the version it installs', () => {
+  const t = makeTemplate();
+  const tagged = (version) => {
+    git(t.work, 'tag', version);
+    git(t.work, 'push', '-q', 'origin', version);
+  };
+  tagged('2026.12.12.2');
+  const dir = cloneOf(t);
+  // As the release workflow does: the tag goes on the merge, and a changelog commit follows it.
+  publish(t, 'README.md', 'v2\n');
+  tagged('2026.12.13');
+  publish(t, 'CHANGELOG.md', '# Changelog\n');
+  // The session-start check fetches the same commits first, without tags.
+  git(dir, 'fetch', '-q', '--no-tags', 'origin', 'main');
+  const r = update(dir, t);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(head(dir), tip(t));
+  assert.equal(cloneVersion(dir).version, '2026.12.13');
+  assert.equal(cloneVersion(dir).commit, tip(t));
+});
+
+test('a clone an older updater left without a tag gets it on the next run, though it is up to date', () => {
+  const t = makeTemplate();
+  const dir = cloneOf(t);
+  git(t.work, 'tag', '2026.12.13');
+  git(t.work, 'push', '-q', 'origin', '2026.12.13');
+  assert.match(update(dir, t).out, /Already up to date/);
+  assert.equal(git(dir, 'tag'), '2026.12.13');
 });
 
 test('dry run reports but does not move', () => {

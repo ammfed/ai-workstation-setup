@@ -502,7 +502,7 @@ test('each skill file has a name, a plain description that names its triggers, a
 
 test('every rule lives in exactly one home, as test/rule-homes.mjs lists, so the split loses none', async () => {
   const yes = Object.fromEntries(preferences.questions.filter((q) => q.type === 'confirm').map((q) => [q.key, 'yes']));
-  const opts = { cardsPath: CARDS, hideKitPath: path.join(os.tmpdir(), 'hide-kit.js'), commentCardsPath: path.join(os.tmpdir(), 'comment-cards.html'), reviewCheckPath: path.join(os.tmpdir(), 'review-pages.mjs'), decisionsPath: path.join(os.tmpdir(), 'decisions.md'), vault: { path: path.join(os.tmpdir(), 'vault'), scripts: true, search: true } };
+  const opts = { cardsPath: CARDS, hideKitPath: path.join(os.tmpdir(), 'hide-kit.js'), commentCardsPath: path.join(os.tmpdir(), 'comment-cards.html'), reviewCheckPath: path.join(os.tmpdir(), 'review-pages.mjs'), githubCheckPath: path.join(os.tmpdir(), 'github-current.mjs'), decisionsPath: path.join(os.tmpdir(), 'decisions.md'), vault: { path: path.join(os.tmpdir(), 'vault'), scripts: true, search: true } };
   const bulletsOf = (text) => text.split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2));
   const homesFor = async (given) => {
     const homes = await renderHomes({ ...yes, ...ALL_ON, ...given }, opts);
@@ -1151,6 +1151,62 @@ test('a hand-written section on a generated topic goes, so a worker brief carrie
   assert.deepEqual(briefCopies(merged, brief), []);
 });
 
+// Firstmate's memory files: the first mate and /stow add the person's own rulings to them by hand.
+test('lines added by hand to captain.md and captain-shared.md survive a re-run and an update that changes the templates', { skip: process.platform === 'win32' }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    // A clone of its own, so the update can change what the templates write.
+    const clone = path.join(home, 'clone');
+    for (const part of ['lib', 'modules', 'scripts', 'templates']) fs.cpSync(path.join(repoRoot, part), path.join(clone, part), { recursive: true });
+    const privateFile = path.join(home, 'private-rules.md');
+    fs.writeFileSync(privateFile, '## Everywhere\n- A private rule.\n');
+    const fm = path.join(home, 'fm');
+    const answers = path.join(home, 'answers.env');
+    fs.writeFileSync(answers, ['PREFS_TARGETS=claude,firstmate', `FIRSTMATE_HOME=${fm}`, `PREFS_PRIVATE_RULES=${privateFile}`, 'PREFS_ISSUES=yes', 'PREFS_TASTE_PRESET=yes', 'SETUP_OVERLAY=', ''].join('\n'));
+    const install = () => {
+      const r = spawnSync(process.execPath, [path.join(clone, 'lib', 'installer.mjs'), '--yes', '--modules', 'preferences', '--answers', answers], { encoding: 'utf8', env: { ...process.env, HOME: home } });
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      return r.stdout;
+    };
+    const files = ['captain.md', 'captain-shared.md'].map((f) => path.join(fm, 'data', f));
+    const core = path.join(home, '.claude', 'rules', 'working-preferences.md');
+    const own = '\n### Finished work goes to GitHub in the same step (dated ruling)\n- The words of the person themselves.\n';
+
+    install();
+    const shipped = files.map((f) => fs.readFileSync(f, 'utf8'));
+    for (const f of files) fs.appendFileSync(f, own);
+    const edited = files.map((f) => fs.readFileSync(f, 'utf8'));
+    const kept = (out) => {
+      files.forEach((f, i) => {
+        assert.equal(fs.readFileSync(f, 'utf8'), edited[i], `${f} is exactly as the person left it`);
+        assert.ok(out.includes(`${f} exists with different content (a local edit, not a version this setup shipped); left untouched`), out);
+      });
+    };
+    kept(install());
+
+    // The update: a new sentence in the taste preset, in the shared file's own text and in the private rules.
+    const change = (file, from, to) => {
+      const text = fs.readFileSync(file, 'utf8');
+      assert.ok(text.includes(from), `${file} has "${from}"`);
+      fs.writeFileSync(file, text.replace(from, to));
+    };
+    change(path.join(clone, 'templates', 'preferences', 'taste-preset.md'), '\n- ', '\n- A new template line.\n- ');
+    change(path.join(clone, 'modules', 'preferences', 'render.mjs'), '# Shared captain preferences', '# Shared captain preferences, renamed');
+    kept(install());
+    assert.match(fs.readFileSync(core, 'utf8'), /A new template line\./, 'the update did reach a file nobody edited');
+
+    // The same update does replace the two files while they are only what the setup shipped.
+    files.forEach((f, i) => fs.writeFileSync(f, shipped[i]));
+    install();
+    assert.match(fs.readFileSync(files[0], 'utf8'), /A new template line\./);
+    assert.match(fs.readFileSync(files[1], 'utf8'), /^# Shared captain preferences, renamed/);
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('every local second-mate home in the registry gets the worker lines as a block around its own lines', { skip: process.platform === 'win32' }, async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
   process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
@@ -1512,6 +1568,44 @@ test('tracking work is off by default; on, the core file says where issues go an
   assert.match(section, /backlog keeps only running jobs, each linked to its issue/);
   assert.match(section, /ready-for-agent or approved through to-tickets\. Pull requests wait for the user \(paperwork under rule 2\.8 aside\)\./);
   assert.doesNotMatch((await renderHomes({ PREFS_ISSUES: 'yes' })).core, /Home Repo \(/, 'no path without a Home Repo answer');
+});
+
+test('with tracking work on, finished work goes to GitHub in the same step, and the GitHub check is installed with its config', { skip: process.platform === 'win32' }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const dir = path.join(home, '.config', 'ai-workstation-setup', 'github-current');
+    const config = path.join(dir, 'config.json');
+    const off = await installInto(home, { PREFS_PRIVATE_RULES: '' });
+    assert.equal(off.ctx.record.failures.length, 0, off.out);
+    assert.ok(!fs.existsSync(dir), 'nothing without Tracking work');
+    const given = { PREFS_PRIVATE_RULES: '', PREFS_ISSUES: 'yes', SETUP_OVERLAY: path.join(home, 'overlay') };
+    // The person's own map of projects comes from the private overlay.
+    const overlay = path.join(home, 'overlay', '.config', 'ai-workstation-setup', 'github-current', 'config.json.overlay.json');
+    fs.mkdirSync(path.dirname(overlay), { recursive: true });
+    fs.writeFileSync(overlay, JSON.stringify({ merge: { homeRepo: 'you/home', projects: { website: { repo: 'you/website' } } } }));
+    const on = await installInto(home, given);
+    assert.equal(on.ctx.record.failures.length, 0, on.out);
+    assert.deepEqual(JSON.parse(fs.readFileSync(config, 'utf8')), {
+      firstmateHome: path.join(home, 'fm'),
+      homeRepo: 'you/home',
+      clones: [path.join(home, 'fm', 'projects')],
+      projects: { website: { repo: 'you/website' } },
+      localOnly: {},
+    });
+    const script = path.join(dir, 'github-current.mjs');
+    assert.ok(fs.existsSync(script));
+    const status = fs.readFileSync(path.join(home, '.claude', 'skills', 'status-and-away', 'SKILL.md'), 'utf8');
+    assert.ok(status.includes(`run \`node ${script}\``), status);
+    assert.match(sectionOf(fs.readFileSync(path.join(home, '.claude', 'rules', 'working-preferences.md'), 'utf8'), 'Tracking work'), /A step is done only when it is pushed to the project's repo and its issue is updated with the link\./);
+    // A map the person wrote into the file by hand stays too.
+    fs.writeFileSync(config, '{"projects":{"mine":{}}}\n');
+    await installInto(home, given);
+    assert.equal(fs.readFileSync(config, 'utf8'), '{"projects":{"mine":{}}}\n');
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });
 
 test('githubRepo reads owner/name from https and ssh remotes only', () => {

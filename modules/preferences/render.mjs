@@ -287,7 +287,7 @@ const STATUS_CHART = [
 
 // Every rule, placed in its home: 'core' or one of PREFERENCE_SKILLS. Each home keeps its
 // sections in the order they are added; empty sections and empty homes are left out.
-function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheckPath, decisionsPath, kunPath } = {}) {
+function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheckPath, githubCheckPath, decisionsPath, kunPath } = {}) {
   const homes = {};
   const add = (home, title, lines) => {
     const kept = lines.filter(Boolean);
@@ -409,6 +409,15 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     issues && 'GitHub Issues is the record of work. A task, a bug or a plan lives in an issue, not only in a chat or a backlog file.',
     issues &&
       `A code repo keeps its own issues. Everything else goes to the Home Repo${homeRepo ? ` (\`${homeRepo}\`)` : ''} with a \`project:<name>\` label. Its AGENTS.md points to every other repo.`,
+    issues &&
+      "Finished work goes to GitHub in the same step. A step is done only when it is pushed to the project's repo and its issue is updated with the link. Only then report it done, with that link.",
+    issues &&
+      'A project with no repo keeps one open issue in the Home Repo. Update it after each finished step: what finished, what is next and where the files are. When a project starts, name its repo or its issue in its charter that same day.',
+    issues &&
+      "Keep private and raw material off GitHub: recordings, chats, emails, other people's documents and contact details. Say in the issue what stays local.",
+    issues &&
+      "This go-ahead covers pushes to the project's own repo and updates to its issue, nothing else. A new repo, a visibility change, a force push or a merge outside the merge rule (Safety) still needs the user's word.",
+    issues && 'When a push is blocked or must wait, report that at once. Never report that step as done.',
     issues && "The user's items from a team repo go to the private Home Repo as issues with a link to the team item, never into the team repo.",
     issues && "The agent supervisor's backlog keeps only running jobs, each linked to its issue.",
     issues && 'A team tracker (such as ClickUp) is a reporting view, updated from the issues. A personal planner holds personal plans and day reminders only.',
@@ -483,6 +492,8 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     get('PREFS_DAILY_CHECK') &&
       `Show anything real it finds: review-page answers not yet collected${reviewCheckPath ? ` (\`node ${reviewCheckPath} --days 14\` lists them)` : ''}, anything waiting on the user for more than ${days} days without being brought back, and standing rules with no evidence that they ran.`,
     get('PREFS_DAILY_CHECK') && 'Verify each item before calling it dropped.',
+    get('PREFS_ISSUES') && githubCheckPath &&
+      `Before the first status reply of each day, and again before you say a project step is done, run \`node ${githubCheckPath}\`. It compares the newest work on this computer with its GitHub record. Act on each line it flags the same day, and tell the user about any that is still open.`,
   ]);
   add('status-and-away', 'Live state and the queue', [
     get('PREFS_FLEET_WORKFLOW') && 'Workers report a status line only at phase changes and when finished, blocked or in need of a decision.',
