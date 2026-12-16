@@ -74,29 +74,46 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
 
 ## 1. Stage gates
 
-1. **Work in gates, one at a time.**
-   - Findings, then the owner's agreement. Concepts, then the owner's approval. Layout options, then the owner's pick. Wireframes, then the build.
+1. **Work in gates, one at a time, in this order.** Settle each thing at its own stage. A point that comes up early is noted and brought back at its stage.
+
+   | Stage | Settle here |
+   | --- | --- |
+   | Capture | The goal, and what carries over from earlier projects (rule 1.3) |
+   | Requirements | The work as it is today: who does what, with which tools, and what must get better |
+   | Vision | Who it is for, what AI could remove completely, and what limits the look |
+   | Research | What the best products do today, and the parts nobody asked for (rule 3.1) |
+   | Journeys | Each person's path: what brings them in, what they must see first, each step, and where they hand over |
+   | Concepts | What the product must do, in words or one rough sketch. Never where it sits or how it looks |
+   | Directions | Three ways to lay out the same two journeys, from start to finish (rule 1.4) |
+   | Layout | The picked direction, drawn as wireframes for every journey |
+   | Look | Colours, fonts and the details of the design system |
+   | Build | One visible slice at a time |
+
    - Never start a stage whose input the owner has not approved.
 
-   Why: a stage built on unapproved input is thrown away when that input changes.
+   Why: a stage built on unapproved input is thrown away when that input changes, and a point settled too early ties down every stage after it.
 2. **Comments are not agreement.**
    - When the owner comments, rework those points and show them again. Show only what changed since the owner's last answers, and keep the rest one click away.
    - Move on only when the owner says they agree.
+   - **Restart test.** When the owner makes the same kind of complaint twice, or says the work feels generic, forced or not thought through, stop fixing cards. Name the earliest stage that could cause it, what stays and what is thrown away. Ask the owner whether to restart from that stage.
 
-   Why: treating a comment as a yes builds the next stage on a guess.
-3. **Each stage builds on the last.**
-   - A stage output opens with what it takes from the stage before and what it hands to the next.
-   - Replaced work stays on record, but it never feeds a new stage.
+   Why: treating a comment as a yes builds the next stage on a guess, and fixing one card at a time hides a wrong base.
+3. **Carry work and lessons over, each with its strength.**
+   - At capture, read the owner's preference files and approved screens from earlier projects. List what applies here:
+     - **Fixed:** law, safety, accessibility, privacy, the facts of the work, and what the owner said no to in this project.
+     - **Default:** the owner's taste, lessons, and a no from another project, each with its reason. Follow these. If you find something better, show both and say why.
+     - **Open:** everything else. This is the agent's creative space.
+   - A no rejects what was shown, not the need behind it.
+   - A stage output opens with what it takes from the stage before, the defaults it follows or challenges, and what it hands to the next. Replaced work stays on record, but it never feeds a new stage.
 
-   Why: stages that do not name their inputs drift apart, and old work leaks back in.
-4. **Pick the layout before the wireframes.**
-   - After the owner approves the concepts, study the full interfaces the owner liked. Study whole screens, not single parts.
-   - Then offer 3 layout options, using the same few key screens for every option.
-   - Each option defines a page frame and page patterns. The page frame sets what stays the same across screens, including the header, navigation and main areas. Page patterns define the screen types that repeat, such as a list with details, a dashboard or a step-by-step form.
-   - Start the wireframes only after the owner picks an option.
-   - Draw all wireframes with the chosen page frame and page patterns.
+   Why: the owner should not have to say the same thing in every project, and an old answer should not become a wall in a new one.
+4. **Three directions before the layout.**
+   - Research how the best products handle these journeys today. The screens the owner liked are evidence, not a template to copy.
+   - At least one direction is one the owner would not expect, with its cost and risk.
+   - When a design system is already chosen, start every direction from its spacing, navigation and screen patterns. Do not add the design system at the end.
+   - Each direction sets a page frame (what stays the same on every screen) and page patterns (the screen types that repeat). After the owner picks, draw every wireframe with the picked frame and patterns.
 
-   Why: wireframes drawn straight from concepts come out scattered, with each concept pushed into its own page.
+   Why: layouts drawn straight from concepts or old samples come out generic, and serve nobody's real journey.
 5. **Build work for other audiences last.**
    - Build a deck, demo or report for others just before its date, from the latest approved stage.
    - Include a journey showcase: the hours spent, the rounds, and old screens beside the new ones.
@@ -152,7 +169,7 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
 
    Why: an empty next step stalls the work, preparation made before the answer is often redone when the answer changes it, and a stage started before approval may have to be done again.
 3. **End every reply with where the work is.**
-   - Follow the map-line rule in working-preferences.md (Focus and priorities). For example: "Where we are: concepts are on the review page. Next: you answer the cards, then I offer the layout options."
+   - Follow the map-line rule in working-preferences.md (Focus and priorities). For example: "Where we are: concepts are on the review page. Next: you answer the cards, then I offer the three directions."
 
    Why: the owner always knows what comes next without asking, and a step count gives a number but does not say what to do.
 4. **Queue the whole path at the start.**
@@ -198,6 +215,8 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
 1. **Requirements are the backbone.**
    - Organize all work by the requirements.
    - Research shows how others meet each requirement.
+   - At the research stage, before the first concept, list the parts this kind of product normally has but nobody asked for, such as a first page, calendar, search, settings, profile, access, reports or a log. Take them from the standard that governs the work and from leading products.
+   - Show the owner that list on one card: each part, who needs it and for what, and Include, Later or Leave out. What the owner includes becomes a requirement.
    - An idea that serves no requirement goes on a parked list with a reason.
    - An idea the owner answers Discard goes on the project's rejected list (`.out-of-scope/` in the repo or the project folder, one file per idea, as the triage skill keeps it), with the owner's reason and the date. Before proposing an idea, check that list, and bring a rejected idea back only with what has changed since.
 

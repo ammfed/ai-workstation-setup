@@ -7,7 +7,7 @@ Each rule names the phase it belongs to. Rules the playbook or the checks alread
 ## Research
 
 1. **The vision comes from people and moments, not from more references.**
-   - Use other products for two jobs only: the must-haves each requirement needs, and the gaps nobody fills. Count both and show the evidence.
+   - Use other products for three jobs only: the must-haves each requirement needs, the parts nobody asked for (playbook rule 3.1), and the gaps nobody fills. Count all three and show the evidence.
    - Frame the concepts around a few key moments of named users, for example "someone records an item, a reviewer checks it, leadership sees the whole picture". For each moment, compare how others do it with what the new product does.
    - Take good practice from the standards of the field, not from screens.
 
@@ -18,7 +18,7 @@ Each rule names the phase it belongs to. Rules the playbook or the checks alread
 3. **Judge your own earlier work the way you judge a vendor's.** For each earlier concept or screen, say what works, what fails, and whether to keep, drop or improve it.
 
    Why: favouring your own past work carries its mistakes forward, and discarding it loses what already worked.
-4. **Earlier work is input, never locked in.** Every stage reuses earlier work and decisions as input. Fresh research, findings and requirements may change them. Research is deep and broad, never a short study.
+4. **Earlier work is input, never locked in.** Give each piece its strength (playbook rule 1.3). Research is deep and broad, never a short study.
 
    Why: a decision that cannot be revisited when new evidence arrives turns into a rule nobody can explain.
 5. **An AI-written proposal is a starting point, never a source.** Rank evidence by tier, and cite the source behind a claim, not the model that repeated it.
@@ -64,7 +64,7 @@ Each rule names the phase it belongs to. Rules the playbook or the checks alread
 14. **Base the look on one mature design system.** Adopt its flows, patterns and components fully. Where it has a proper rule, use it. Where it has none, fill the gap with your own approved patterns. Simplify as far as the work allows.
 
     Why: a mature system has already solved most interface questions, and half-adopted patterns give an inconsistent product.
-15. **A new design system starts from the approved principles.** Earlier design systems and old looks are not inputs unless the owner names them. Every prompt to a design tool names the design system it uses and attaches its references.
+15. **A new design system starts from the approved principles.** Earlier looks are defaults at most (playbook rule 1.3), never the base. Every prompt to a design tool names the design system it uses and attaches its references.
 
     Why: a patch on an old look carries its problems forward, and a design tool without references invents its own.
 16. **Research colours and fonts for the audience and the place.**
