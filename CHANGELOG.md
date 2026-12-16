@@ -2,6 +2,7 @@
 
 One line per merge to main, newest first. The release workflow writes it; do not edit it by hand.
 
+- **2026.12.16.2** 2026-12-16 Playbook: settle journeys before concepts and carry lessons over with a strength ([#157](https://github.com/ammfed/ai-workstation-setup/pull/157))
 - **2026.12.16** 2026-12-16 Finished work goes to GitHub in the same step: the rule, a daily check, and two install gaps ([#156](https://github.com/ammfed/ai-workstation-setup/pull/156))
 - **2026.12.13.2** 2026-12-13 Full workflow preset and a private overlay for your own changes ([#154](https://github.com/ammfed/ai-workstation-setup/pull/154))
 - **2026.12.13** 2026-12-13 Page pickup: wake the agent that made a review page the user answered ([#152](https://github.com/ammfed/ai-workstation-setup/pull/152))
