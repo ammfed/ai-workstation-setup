@@ -4,7 +4,7 @@ A working method for making any presentation with AI agents for one owner: a sho
 
 These rules come from a first deck made this way, widened to every kind of presentation. The deck reached a final version the owner approved, but a full first draft, three look rounds and two exports were thrown away along the way. Each rule below fixes one cause of that waste, or one risk that AI adds.
 
-This file extends the workflow playbook. The playbook's phases, gates, review pages, research and wording rules still apply. This file says what is different for slides.
+This file extends the workflow playbook. The playbook's stages, gates, review pages, research and wording rules still apply. This file says what is different for slides.
 
 - The owner is the person who decides. Agents and workers do the rest.
 - The content owner is the person whose message and figures the deck carries. The presenter is the person who speaks. Either can be the owner.
@@ -17,19 +17,19 @@ This file extends the workflow playbook. The playbook's phases, gates, review pa
 
 The stages follow the established parts of presentation work: plan the message, design and draft the slides, refine them, then rehearse and deliver.
 
-| Part | Stage | What it makes | Playbook phase | The owner's review point | Where AI helps |
+| Part | Stage | What it makes | Playbook stage | The owner's review point | Where AI helps |
 | --- | --- | --- | --- | --- | --- |
-| Plan | 1. Brief and show facts | One brief: the audience, the one message, how it plays, the master file, the rules | 1 Capture, 2 Requirements | None. Missing facts go on the calls page | No |
-| | 2. Brand kit and sources | The official kit checked, the content map, one figure table | 2 Requirements, 3 Does it already exist | None. Gaps go on the calls page | Yes: summaries and figure lists from the source files, under the data rule |
-| | 3. Research, calls and the technical test | Findings, one card per open call with a real sample, a one-slide round trip through the show app | 3 Does it already exist, 5 Prototype | **Gate 1: the calls page** | Yes: candidate opening lines, sample backgrounds |
-| Design and draft | 4. Look round | Many distinct looks on a live grid, tested for the back row | 5 Prototype | **Gate 2: the look round** | Yes: generated backgrounds and textures, layout suggestions |
-| | 5. Storyline and slide plan | The storyline, one line per slide, a visual form for each slide | 5 Prototype, 6 Breakdown | None. It is reviewed inside the full draft | Yes: a language model drafts the outline from the brief and sources |
+| Plan | 1. Brief and show facts | One brief: the audience, the one message, how it plays, the master file, the rules | 1 Capture, 2 Research | None. Missing facts go on the calls page | No |
+| | 2. Brand kit and sources | The official kit checked, the content map, one figure table | 2 Research | None. Gaps go on the calls page | Yes: summaries and figure lists from the source files, under the data rule |
+| | 3. Research, calls and the technical test | Findings, one card per open call with a real sample, a one-slide round trip through the show app | 2 Research, 4 See | **Gate 1: the calls page** | Yes: candidate opening lines, sample backgrounds |
+| Design and draft | 4. Look round | Many distinct looks on a live grid, tested for the back row | 3 Feel | **Gate 2: the look round** | Yes: generated backgrounds and textures, layout suggestions |
+| | 5. Storyline and slide plan | The storyline, one line per slide, a visual form for each slide | 6 Spec | None. It is reviewed inside the full draft | Yes: a language model drafts the outline from the brief and sources |
 | | 6. Full first draft | The whole deck in the master file: words, visuals, notes and motion | 7 Build | **Gate 3: the full draft review** (storyline and words included) | Yes: drafted words, layout suggestions, generated pictures |
-| Refine | 7. Feedback rounds | One frozen version per round | 8 Review | Sees each version on the live link | Yes: a rewrite of one slide for a named fault |
-| | 8. Finishing passes | Checked words and figures, the access pass, the alignment pass, the look locked | 8 Review | Gets the sign-offs from the content and figure owners | Yes: the words check by a second model, the app's access checker, draft alt text |
-| Deliver | 9. Show file and final approval | The show file working in the real app, compared with the approved version, a backup | 8 Review, 9 Ship and hand over | **Gate 4: final approval** | No |
-| | 10. Rehearsal | A run on the real screen with the presenter and the person who clicks, a run sheet | 9 Ship and hand over | None, unless rehearsal finds a fault | Yes: a rehearsal coach in the presentation app, if the presenter chooses it |
-| | 11. Delivery and hand-off | The deck shown or sent, the share copy, the figures for sibling pieces, the close-out | 9 Ship and hand over, 10 Improve | Says "delivered" | No |
+| Refine | 7. Feedback rounds | One frozen version per round | 8 Ship | Sees each version on the live link | Yes: a rewrite of one slide for a named fault |
+| | 8. Finishing passes | Checked words and figures, the access pass, the alignment pass, the look locked | 5 Lock, 8 Ship | Gets the sign-offs from the content and figure owners | Yes: the words check by a second model, the app's access checker, draft alt text |
+| Deliver | 9. Show file and final approval | The show file working in the real app, compared with the approved version, a backup | 8 Ship | **Gate 4: final approval** | No |
+| | 10. Rehearsal | A run on the real screen with the presenter and the person who clicks, a run sheet | 8 Ship | None, unless rehearsal finds a fault | Yes: a rehearsal coach in the presentation app, if the presenter chooses it |
+| | 11. Delivery and hand-off | The deck shown or sent, the share copy, the figures for sibling pieces, the close-out | 8 Ship, 9 Learn | Says "delivered" | No |
 
 The four gates match the playbook's review points (rule 4.6). The calls page is a round page. The look round and the full draft review are checkpoint pages. Final approval is a preview page.
 
@@ -105,11 +105,11 @@ Pick by the kind of work, never by a guess of how long it takes. A deck that mix
    - Until the kit is in hand, work only on the content map and the research.
 
    Why: visual work done before the kit arrives is redone when it arrives.
-2. **Take the style from the official guideline.**
-   - The guideline sets the palette, the type and the logo use.
+2. **Take the limits from the official guideline.**
+   - The brand kit is a list of limits, not the look: the palette, the type, the logo use and what the guideline forbids. The look itself comes from the look round (stage 4).
    - Past decks for the same audience give practical facts only: how much text fits, where logos sit, the screen shape.
 
-   Why: a look copied from old decks or recordings breaks the brand the audience expects.
+   Why: a look copied from old decks or recordings breaks the brand the audience expects, and a look that only applies the brand is rejected as boring.
 3. **List what the content owner asked for, with the source of each item.**
    - Treat the content owner's own documents as primary content.
    - Keep a list of each item they asked for and the slide where it appears. An item left out is a choice the owner sees and approves.
@@ -130,7 +130,7 @@ Pick by the kind of work, never by a guess of how long it takes. A deck that mix
 ## 3. Research, calls and the technical test
 
 1. **Research before the calls page.**
-   - Study how strong decks for the same kind of audience carry one message, the visual patterns that fit the content, and the tools.
+   - Study how strong decks for the same kind of audience carry one message, and the tools. For the look, study two or three modern, design-led decks, not decks for the same audience.
    - Check tool prices and features on the vendor's page that day.
 
    Why: the calls need evidence beside them, and tool facts go out of date fast.
@@ -149,7 +149,8 @@ Pick by the kind of work, never by a guess of how long it takes. A deck that mix
 
 ## 4. Look round
 
-1. **Show many distinct looks.**
+1. **Show many distinct looks. The brand sets the limits, the ideas are yours.**
+   - The look brief carries only the brand kit as limits (rule 2.2), the one message, the owner's mood words and two or three modern references. The back-row check (rule 4.3) still runs on every look. Motion concepts come in only where motion carries the look (rule 4.5).
    - Make each look clearly different, not a near-copy. Say why each one earns its place.
    - When the owner shares a reference image or an earlier deck, add a look taken from it, mapped to the brand palette. Take the concept, not the picture.
    - Show every look in a dark and a light version.
