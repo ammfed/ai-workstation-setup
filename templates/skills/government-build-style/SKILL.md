@@ -17,8 +17,10 @@ A taste layer for building systems for a government body or a public institution
 ## Look and language
 
 1. **Official, but modern.** The product looks like a government service people can trust, and as clean as well-known modern software. Use the official logo in the top bar and on the sign-in page, never flipped, recoloured or cropped. Take official colour values as given, use the national or organisational accent sparingly (for the main action, selection and focus), and start with a light theme.
+   - "Official" sets the limits: the logo, the official colours, both languages and access. "Modern" sets the ideas: the look itself is open.
+   - The playbook's Feel stage runs here too, with these limits in its brief.
 
-   Why: people judge a public service by whether it looks official, and they keep using it when it feels as easy as the apps they know.
+   Why: people judge a public service by whether it looks official, and they keep using it when it feels as easy as the apps they know. Limits read as the whole look give a product that looks like every older portal.
 2. **Both languages from the start.** When the service has two languages, such as Arabic and English, build both from the first screen:
    - Mirror the whole layout for right-to-left. An assistant's panel and its figure sit at the reading start.
    - Text aligns by its own language, wherever it appears. Numbers and symbols sit in the right place in mixed text.
@@ -34,7 +36,7 @@ A taste layer for building systems for a government body or a public institution
 
 ## Method and process
 
-4. **Mirror the organisation's real method.** Copy the organisation's own forms, sheets, steps and group names exactly. Offer the international standard (for example ISO) as a setting. The organisation's way is the default.
+4. **Mirror the organisation's real method.** Copy the organisation's own forms, sheets, fields, steps and group names exactly, never the look of their screens. Offer the international standard (for example ISO) as a setting. The organisation's way is the default.
 
    Why: staff trust a tool that matches the method they are audited on, and a standard they do not use yet feels foreign.
 5. **Fix an approved platform; do not refactor it.** Stay aligned with the organisation's official sheets and standards. Take outside reviewers' points only as minor refinements, and only the critical ones. Make a bigger change only when the owner agrees to a different, better one.
