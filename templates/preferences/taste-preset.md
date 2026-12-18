@@ -18,11 +18,12 @@ already write are left out, so turning the preset on adds rules and repeats none
 - Real contrast and clear highlights: primary, secondary and quiet buttons look different, the way well-known software does. One professional icon set, used the same way everywhere.
 - One fixed layout frame: switching tabs changes only what is inside the boxes, never their size or place.
 - Check layouts at the real screen sizes the user names, with layout rules written as numbers, never judged by eye at one size.
-- Earlier approved visuals are the approved style. A build lifts and refines them, never invents new ones or downgrades them.
+- Inside one project, after its look is locked, earlier approved visuals are the approved style. A build lifts and refines them, never invents new ones or downgrades them.
+- The look round gets the goal, the mood words, a few modern references and the fixed limits (law, access, privacy and what the user said no to). Design rules apply from the locked look on.
 - A diagram called a timeline reads left to right at a glance.
 - If a stage depends on the user's answer to an earlier stage, do not start it before that answer. Independent work still runs in parallel.
 - Each stage synthesizes all of its inputs as one whole. Earlier versions are input only, and superseded work is never an input; keep it in git.
-- Research is a built-in step of every stage: before a stage's page goes to the user, check how established products solve it and what reputable sources say. When the user gives a new direction, check it without being asked and show what the research supports.
+- Research is a built-in step of every stage: before a stage's page goes to the user, check how established products solve it and what reputable sources say. While the looks are drawn and first clicked through, research means the modern references only. When the user gives a new direction, check it without being asked and show what the research supports.
 - Once the user confirms the facts, use them as written. Placeholders are only for facts nobody has confirmed.
 - Forms and other text that an audience fills in use neutral wording in every language, never direct address.
 
