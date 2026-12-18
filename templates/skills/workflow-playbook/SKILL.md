@@ -246,8 +246,9 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
 4. **Show the evidence, not a summary.**
    - A findings page shows the real material (screens, documents) and says how deeply each source was read.
    - When there is a lot, give the owner a gallery to mark.
+   - Every research output and research round page leads with visuals (screens, a chart, a comparison table), gives one short line per item, and keeps the detail one click away.
 
-   Why: the owner judges coverage by what they can see.
+   Why: the owner judges coverage by what they can see, and long text buries the findings.
 5. **Start from what people already use.**
    - Begin with the tool and process the users know today.
    - Build the smallest thing that proves one idea.
