@@ -1,17 +1,27 @@
 # Building anything with a screen
 
-A companion to the workflow playbook, whose section 13 says when to read it. It adds the design and interface method that the playbook's general rules do not cover. The playbook's phases, gates, review pages and wording rules still apply, and the principle checks in `principles/checks.md` still run before anything reaches the owner.
+A companion to the workflow playbook, whose section 13 says when to read it. It adds the design and interface method that the playbook's general rules do not cover. The playbook's stages, gates, review pages and wording rules still apply, and the principle checks in `principles/checks.md` still run before anything reaches the owner.
 
-Each rule names the phase it belongs to. Rules the playbook or the checks already hold are not repeated here; the last section points to them.
+Each rule sits under the part of the work it belongs to. Rules the playbook or the checks already hold are not repeated here; the last section points to them.
 
 ## Research
 
 1. **The vision comes from people and moments, not from more references.**
-   - Use other products for three jobs only: the must-haves each requirement needs, the parts nobody asked for (playbook rule 3.1), and the gaps nobody fills. Count all three and show the evidence.
+   - ~~Use other products for three jobs only: the must-haves each requirement needs, the parts nobody asked for (playbook rule 3.1), and the gaps nobody fills. Count all three and show the evidence.~~
+   - Use other products for four jobs only: the must-haves each requirement needs, the parts nobody asked for (playbook rule 3.1), the gaps nobody fills, and, gathered separately, the feel of two or three modern, design-led products for the look (rule 43). Count the first three and show the evidence. (Replaces the line above, approved 2026-12-18.)
    - Frame the concepts around a few key moments of named users, for example "someone records an item, a reviewer checks it, leadership sees the whole picture". For each moment, compare how others do it with what the new product does.
    - Take good practice from the standards of the field, not from screens.
 
    Why: reference screens show the average. A product copied from them has no vision, and more research cannot fix a gap that is really a choice.
+
+## Feel
+
+42. **See the look before the structure.** In the Feel stage, workers draw three to five looks on one key journey screen, from the goal, the mood words and two or three modern, design-led products (playbook rule 1.4). The brief carries the owner's words, the active rulings and the fixed list, and none of this file's design rules (the rule gradient in the playbook). The owner picks one look. It is tuned and frozen as the design system at Lock (rules 14 to 19). (approved 2026-12-18)
+
+    Why: a look chosen after the structure is fixed can only decorate it, and the owner judges a look best when it sits on a real screen of the journey.
+43. **Keep functional and visual research apart.** Follow playbook rule 3.11: functional research ends in the requirements, visual research feeds Feel only, and screens of existing products in the field never enter the Feel brief. (approved 2026-12-18)
+
+    Why: the requirements still need what older products do, but their screens leak their age into a new look.
 2. **Study outside products from every source you can reach.** Use their documentation, demos, videos, product pages and any access the owner provides. Keep screenshots and copies private and never publish them.
 
    Why: the more of a product you see, the better you learn how it meets each requirement, but material that is not yours stays private.
@@ -43,7 +53,7 @@ Each rule names the phase it belongs to. Rules the playbook or the checks alread
 8. **Wireframes are shapes, not paragraphs.** Each screen shows the prepared work as pictures and short labels, with nothing that does not help a person decide or act.
 
    Why: a text-heavy wireframe makes the reader read instead of see, and hides whether the flow works.
-9. **Wireframes settle the flows and functions, not the final look.** The front end is built from the ground up in the chosen design system, with that system's own screen shapes and interaction design. Do not copy the wireframe layouts as they are.
+9. **Wireframes settle the flows and functions, not the final look.** Wireframes are optional for a small product: there the See mockup, in the picked look, settles the flows (playbook stage 4). (Optional wireframes approved 2026-12-18.) The front end is built from the ground up in the locked design system, with that system's own screen shapes and interaction design. Do not copy the wireframe layouts as they are.
 
    Why: a design system laid over wireframe boxes keeps their generic look and loses what the design system is for.
 10. **Say why each control is this control.** For every control, say why it is a row, a dropdown or checkboxes, how many actions it offers, how add, remove, save and undo work, and whether it is an icon or a word. Keep the fewest steps between screens, each one still plain.
@@ -61,12 +71,20 @@ Each rule names the phase it belongs to. Rules the playbook or the checks alread
 
 ## Visual design and design systems
 
-14. **Base the look on one mature design system.** Adopt its flows, patterns and components fully. Where it has a proper rule, use it. Where it has none, fill the gap with your own approved patterns. Simplify as far as the work allows.
+14. ~~**Base the look on one mature design system.** Adopt its flows, patterns and components fully. Where it has a proper rule, use it. Where it has none, fill the gap with your own approved patterns. Simplify as far as the work allows.~~
 
-    Why: a mature system has already solved most interface questions, and half-adopted patterns give an inconsistent product.
-15. **A new design system starts from the approved principles.** Earlier looks are defaults at most (playbook rule 1.3), never the base. Every prompt to a design tool names the design system it uses and attaches its references.
+    ~~Why: a mature system has already solved most interface questions, and half-adopted patterns give an inconsistent product.~~
 
-    Why: a patch on an old look carries its problems forward, and a design tool without references invents its own.
+    **The look comes from the mood, the base from one mature system.** The look (colours, type, spacing, shape and density) comes from the mood and the concept the owner picked in Feel. Behaviour, access and components come from one mature design system underneath: adopt its flows, patterns and components fully. Where it has a proper rule, use it. Where it has none, fill the gap with your own approved patterns. Simplify as far as the work allows. (Replaces the rule above, approved 2026-12-18.)
+
+    Why: a mature system has already solved most interface questions, and half-adopted patterns give an inconsistent product, but a look copied from it with its components gives the product that system's age and average.
+15. ~~**A new design system starts from the approved principles.** Earlier looks are defaults at most (playbook rule 1.3), never the base. Every prompt to a design tool names the design system it uses and attaches its references.~~
+
+    ~~Why: a patch on an old look carries its problems forward, and a design tool without references invents its own.~~
+
+    **A new design system starts from the mood.** It grows from the look picked in Feel. Earlier looks are defaults at most (playbook rule 1.3), never the base. The approved principles constrain it; they do not lead it. Every prompt to a design tool names the design system it uses and attaches its references. (Replaces the rule above, approved 2026-12-18.)
+
+    Why: a patch on an old look carries its problems forward, a system drawn from principles alone looks like every other one, and a design tool without references invents its own.
 16. **Research colours and fonts for the audience and the place.**
     - Start from the official guidelines that apply: a national or organisational design system, brand values, and the scripts the product must render.
     - Use outside guidelines selectively. Keep a take, adapt and leave list, and never let them break the base design system.
@@ -177,7 +195,7 @@ These hold for screen work too. Follow them where they live; they are not repeat
 
 When the owner approves a new principle for building screens:
 
-1. Add it as a numbered rule under its phase, with a "Why" line and the date it was approved, for example "(approved 2026-12-01)".
+1. Add it as a numbered rule under its stage, with a "Why" line and the date it was approved, for example "(approved 2026-12-01)".
 2. When a newer approval replaces a rule, strike the old text through with `~~` and keep it, then add the new rule right below it with "replaces the rule above" and its date. The newest dated rule wins.
 3. Taste that belongs to one kind of client or sector goes in its own opt-in style skill, such as `government-build-style`, not here.
 4. Show each change on a review page before it ships (playbook rule 9.1), and land it in both the shared template and the local install.
