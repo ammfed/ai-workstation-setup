@@ -65,10 +65,10 @@ test('the motion-led look is reached from the slides look stage and runs the loo
   assert.match(look, /\| Trap \| What it cost \| The rule that prevents it \|/);
 });
 
-test('each phase gets a drafted stakeholder document that the agent never sends and never hosts', () => {
+test('each stage gets a drafted stakeholder document that the agent never sends and never hosts', () => {
   const skill = fs.readFileSync(path.join(playbook, 'SKILL.md'), 'utf8');
   const docs = fs.readFileSync(path.join(playbook, 'stakeholder-docs.md'), 'utf8');
-  assert.match(skill, /9\. \*\*Draft each phase's stakeholder document, and never send it\.\*\*/);
+  assert.match(skill, /9\. \*\*Draft each stage's stakeholder document, and never send it\.\*\*/);
   assert.match(skill, /The agent never sends it\./);
   assert.match(skill, /A stakeholder document \(rule 4\.9\) is a dated record/);
   for (const doc of ['Project brief', 'Try-out note', 'Scope note', 'System and security page', 'Progress note', 'Results note']) {
