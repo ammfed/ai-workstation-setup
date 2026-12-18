@@ -2,6 +2,7 @@
 
 One line per merge to main, newest first. The release workflow writes it; do not edit it by hand.
 
+- **2026.12.18.3** 2026-12-18 Playbook rule 3.4: research outputs lead with visuals, one short line per item ([#161](https://github.com/ammfed/ai-workstation-setup/pull/161))
 - **2026.12.18.2** 2026-12-18 Use gemini-4-hydrogen-medium as the agy research model ([#159](https://github.com/ammfed/ai-workstation-setup/pull/159))
 - **2026.12.18** 2026-12-18 Playbook: nine stages, the look after the journeys, and the files that follow ([#158](https://github.com/ammfed/ai-workstation-setup/pull/158))
 - **2026.12.16.2** 2026-12-16 Playbook: settle journeys before concepts and carry lessons over with a strength ([#157](https://github.com/ammfed/ai-workstation-setup/pull/157))
