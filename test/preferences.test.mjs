@@ -1137,15 +1137,15 @@ test('a home file without markers that holds a copy of the generated sections ge
 });
 
 test('a hand-written section on a generated topic goes, so a worker brief carries one helper rule, not two that disagree', () => {
-  const brief = '## Helper models\n\n- Hand bulk reads to `agy --model gemini-3.8-flash-medium`.\n';
-  const own = '## House style\n\n- Keep this.\n\n## Helper models (our quota rule, 2026-10-11)\n\n1. Use `agy --model gemini-3.8-flash-medium`.\n2. Use the reader.\n\n';
-  const stale = '## Helper models\n\n- Hand bulk reads to `agy --model gemini-3.8-flash-high`.\n';
+  const brief = '## Helper models\n\n- Hand bulk reads to `agy --model gemini-4-hydrogen-medium`.\n';
+  const own = '## House style\n\n- Keep this.\n\n## Helper models (our quota rule, 2026-10-11)\n\n1. Use `agy --model gemini-4-hydrogen-medium`.\n2. Use the reader.\n\n';
+  const stale = '## Helper models\n\n- Hand bulk reads to `agy --model gemini-3.8-flash-medium`.\n';
   // A home with its own variant above the block, and a stale unmarked copy of the main home's file below it.
   const current = `${own}${BRIEF_BLOCK_START}\n\n${stale}\n${BRIEF_BLOCK_END}\n\n${stale}`;
   assert.deepEqual(briefCopies(current, brief), ['## Helper models (our quota rule, 2026-10-11)', '## Helper models']);
   const merged = mergeBriefBlock(current, brief);
   assert.equal(merged.match(/^## Helper models/gm).length, 1, merged);
-  assert.doesNotMatch(merged, /flash-high|our quota rule|Use the reader/);
+  assert.doesNotMatch(merged, /flash-medium|our quota rule|Use the reader/);
   assert.equal(merged, `## House style\n\n- Keep this.\n\n${BRIEF_BLOCK_START}\n\n${brief.trimEnd()}\n\n${BRIEF_BLOCK_END}\n`);
   assert.equal(mergeBriefBlock(merged, brief), merged);
   assert.deepEqual(briefCopies(merged, brief), []);
