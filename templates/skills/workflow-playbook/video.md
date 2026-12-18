@@ -4,7 +4,7 @@ A working method for making any video with AI agents for one owner: a film edite
 
 These rules come from a first film made this way, widened to every kind of video. The film reached a final cut the owner approved, but about half of the work was wasted along the way. Each rule below fixes one cause of that waste, or one risk that AI generation adds.
 
-This file extends the workflow playbook. The playbook's phases, gates, review pages, research and wording rules still apply. This file says what is different for video.
+This file extends the workflow playbook. The playbook's stages, gates, review pages, research and wording rules still apply. This file says what is different for video.
 
 - The owner is the person who decides. Agents and workers do the rest.
 - Reviewers are the other people whose word counts: a client, an event lead, a colleague, a subject-matter expert.
@@ -16,20 +16,20 @@ This file extends the workflow playbook. The playbook's phases, gates, review pa
 
 The stages follow the four parts of established video production: pre-production, production, post-production and delivery.
 
-| Part | Stage | What it makes | Playbook phase | The owner's review point | AI generation option |
+| Part | Stage | What it makes | Playbook stage | The owner's review point | AI generation option |
 | --- | --- | --- | --- | --- | --- |
-| Pre-production | 1. Brief and delivery facts | One brief: where it plays, the kind of video, the rules, the generation stance and limit | 1 Capture, 2 Requirements | Answers the brief cards | No |
-| | 2. Gather and watch | An inventory of every source, a fact sheet, the gaps | 2 Requirements, 3 Does it already exist | Sees the inventory with the script | No. Transcription and frame notes help the watching |
-| | 3. Script | The words: voice, on-screen text, captions, or talking points | 5 Prototype | Signs off the script with the storyboard | Yes: a language model drafts lines |
-| | 4. Concepts and storyboard | Two or three concepts, then a storyboard with a source for every beat | 5 Prototype | Picks a concept, signs off the storyboard | Yes: generated frames where no real frame exists |
-| | 5. Look and sound direction | A one-page direction: type, colour, motion, music, sound | 5 Prototype | Sees it with the first cut | Yes: generated style frames and music candidates |
-| | 6. Media plan and tests | Each beat's source: shoot, existing, draw or generate, with a test of each generated kind | 6 Breakdown | Approves what is generated, the tests and the spend | A short test of each generated kind. This is where generation is decided |
+| Pre-production | 1. Brief and delivery facts | One brief: where it plays, the kind of video, the rules, the generation stance and limit | 1 Capture, 2 Research | Answers the brief cards | No |
+| | 2. Gather and watch | An inventory of every source, a fact sheet, the gaps | 2 Research | Sees the inventory with the script | No. Transcription and frame notes help the watching |
+| | 3. Script | The words: voice, on-screen text, captions, or talking points | 6 Spec | Signs off the script with the storyboard | Yes: a language model drafts lines |
+| | 4. Concepts and storyboard | Two or three concepts, each with three to five style frames on one real beat, then a storyboard with a source for every beat | 3 Feel, 6 Spec | Picks a concept and its look together, signs off the storyboard | Yes: generated style frames, and generated frames where no real frame exists |
+| | 5. Look and sound direction | A one-page direction: type, colour, motion, music, sound, and a 10-second test of one beat in the picked look | 4 See, 5 Lock | Watches the 10-second test before the media plan | Yes: music candidates, and generated pieces for the test within the spend limit |
+| | 6. Media plan and tests | Each beat's source: shoot, existing, draw or generate, with a test of each generated kind | 7 Build | Approves what is generated, the tests and the spend | A short test of each generated kind. This is where generation is decided |
 | Production | 7. Make the media | Shot, recorded, captured, drawn and generated pieces, each in a media ledger | 7 Build | None, unless a test fails | Yes: shots, presenters, voices, music, pictures |
 | Post-production | 8. First full cut | A watchable video from one editable source | 7 Build | Watches it and gives feedback | Yes: a generated guide voice and captions from transcription |
-| | 9. Feedback rounds | One frozen version per round | 8 Review | Watches each version | Yes: regenerate a piece for a named fault, once |
-| | 10. Voice and sound | The final voice, music, sound effects and mix | 8 Review | Picks a voice by ear | Yes: a generated voice-over or music |
-| | 11. Finishing passes | Clean picture, checked figures, captions, labels for generated media | 8 Review | Gets the sign-offs from the content and figure owners | Yes: clean plates (footage with an unwanted object removed). Transcription checks the voice |
-| Delivery | 12. Delivery and hand-off | The file that plays, checked end to end, a run sheet, the close-out | 9 Ship and hand over, 10 Improve | Says "final" | No |
+| | 9. Feedback rounds | One frozen version per round | 8 Ship | Watches each version | Yes: regenerate a piece for a named fault, once |
+| | 10. Voice and sound | The final voice, music, sound effects and mix | 8 Ship | Picks a voice by ear | Yes: a generated voice-over or music |
+| | 11. Finishing passes | Clean picture, checked figures, captions, labels for generated media | 8 Ship | Gets the sign-offs from the content and figure owners | Yes: clean plates (footage with an unwanted object removed). Transcription checks the voice |
+| Delivery | 12. Delivery and hand-off | The file that plays, checked end to end, a run sheet, the close-out | 8 Ship, 9 Learn | Says "final" | No |
 
 Under a short deadline, the owner signs off only the brief, the script with the storyboard, and the media plan, and then the first cut carries the open options. Stages 10 and 11 can run side by side once the picture is liked, because each touches a different layer.
 
@@ -134,12 +134,13 @@ Pick by the kind of work, never by a guess of how long it takes. A video that mi
 
 ## 4. Concepts and storyboard
 
-1. **Offer concepts on real material.**
+1. **Offer concepts on real material, each with its look.**
    - Offer two or three concepts that are different videos, not variations. Each has a one-line summary, its opening and closing beats, and the material that carries it.
    - Show each on real frames from the inventory. Where a beat has no real frame, a generated frame may stand in, marked as a stand-in.
+   - Beside each concept, show three to five style frames on one real beat: type, colour, light and motion as they will look. The owner picks the concept and its look together, before the storyboard.
    - Recommend one, with the reason.
 
-   Why: the owner judges a concept by the material it uses, and a generated frame that looks final can be mistaken for real material.
+   Why: the owner judges a concept by the material it uses, a generated frame that looks final can be mistaken for real material, and a look first seen at the first cut is too late to change cheaply.
 2. **Storyboard every beat with its source.**
    - Draw each beat with its frame, its words and its source: existing footage, a new shoot, a screen capture, a motion graphic, a generated picture, a generated shot, a presenter.
    - Get the owner's sign-off on the storyboard before the build.
@@ -171,6 +172,12 @@ Pick by the kind of work, never by a guess of how long it takes. A video that mi
    - Loop a track only on a beat and a phrase boundary, and send the owner the join to hear.
 
    Why: a loud hit in a hall can alarm people, and a licence found late can stop a publication.
+4. **Test one beat in the picked look before the media plan.**
+   - Make a 10-second test of one real beat in the picked look, with its type, colour, motion and a music candidate.
+   - Use real material where it exists. A generated piece for the test counts against the spend limit.
+   - The owner watches it before the media plan (stage 6).
+
+   Why: a look first seen at the first full cut (stage 8) arrives when every piece is already made in it.
 
 ## 6. Media plan and tests
 

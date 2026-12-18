@@ -108,11 +108,11 @@ const SKILLS = [
   {
     value: 'workflow-playbook',
     label:
-      'workflow-playbook - a working method for long projects run with AI agents. Covers ten phases from an idea to shipped and improved, stage gates, ' +
+      'workflow-playbook - a working method for long projects run with AI agents. Covers nine stages from an idea to shipped and improved, stage gates, ' +
       'a map that always shows the next step, evidence and research at every stage, four review points with checks before every page, when to ask or act, wording, briefs, ' +
       'memory and status, a standing improve step, and the steps from a weak prototype to a liked direction, an approved journey map and an aligned rules list, and a design and interface method for anything with a screen. ' +
       'Also adds government-build-style, an opt-in style that loads only when you ask for it by name, and shot-prompts, for writing prompts for AI video models. ' +
-      'Kun supervises every phase, so this also installs kun when it is not picked. Included with this setup.',
+      'Kun supervises every stage except Feel and See, so this also installs kun when it is not picked. Included with this setup.',
     // government-build-style is an opt-in sector style the playbook points to. It ships with the
     // playbook but loads only when the person asks for it by name, so it needs no question of its own.
     install: async (ctx) => {

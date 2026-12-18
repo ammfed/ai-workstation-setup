@@ -6,17 +6,17 @@ Playbook rule 4.9 points here. This file lists the one-page documents an agent d
 
 "The lead" is the lead of the team or department the work is for.
 
-| Phase | Document | Reader | The agent drafts it when | Built from |
+| Stage | Document | Reader | The agent drafts it when | Built from |
 | --- | --- | --- | --- | --- |
-| 2. Requirements | Project brief | The lead | The owner agrees to the last requirements round (the gate) | The fixed cards of the first and last requirements rounds (rule 3.2). The build, reuse or stop answer (phase 3) and the vision (phase 4) as one line each |
-| 5. Prototype | Try-out note | The users who tried the prototype | The owner approves the checkpoint page | What the users did, as the checkpoint page shows it |
-| 5. Prototype | Scope note | The lead | The spec is written | The spec's problem, solution and out-of-scope sections, and what the try-out changed |
-| 6. Breakdown | System and security page | IT and the security approver | The system design item (rule 1.6) is done | The system design, and the approver's checklist (rule 3.2) |
-| 8. Review | Progress note | The lead | The owner answers Keep on a preview page | The preview page |
-| 9. Ship and hand over | Handover page | The owner on the client side, and the users | The handover item (rule 1.6) | That item's five parts |
-| 10. Improve | Results note | The lead, and the people the lead reports to | The day of the first use check (rule 1.6) | The measure at the start and now, and what users reported (rule 9.5) |
+| 2. Research | Project brief | The lead | The owner approves the Research gate | The fixed cards of the first and last requirements rounds (rule 3.2). The build, reuse or stop answer and the vision as one line each |
+| 6. Spec | Try-out note | The users who tried the prototype | The owner approves the checkpoint page | What the users did, as the checkpoint page shows it |
+| 6. Spec | Scope note | The lead | The spec is written | The spec's problem, solution and out-of-scope sections, and what the try-out changed |
+| 7. Build | System and security page | IT and the security approver | The system design item, the first Build item (rule 1.6), is done | The system design, and the approver's checklist (rule 3.2) |
+| 8. Ship | Progress note | The lead | The owner answers Keep on a preview page | The preview page |
+| 8. Ship | Handover page | The owner on the client side, and the users | The handover item (rule 1.6) | That item's five parts |
+| 9. Learn | Results note | The lead, and the people the lead reports to | The day of the first use check (rule 1.6) | The measure at the start and now, and what users reported (rule 9.5) |
 
-Capture, "does it already exist" and vision get no document of their own. The results note also feeds the owner's own progress report, when the owner writes one.
+Capture, Feel, See and Lock get no document of their own. The results note also feeds the owner's own progress report, when the owner writes one.
 
 ## Format
 

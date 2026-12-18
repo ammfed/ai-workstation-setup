@@ -1,6 +1,6 @@
 ---
 name: workflow-playbook
-description: A working method for long projects run by one owner with AI agents. Use when a new goal takes more than one session, when capturing an idea and choosing which phases it needs, when planning or running multi-stage work (research, concepts, layout options, wireframes, build), when reworking a weak prototype into a liked direction, an approved journey map and an aligned rules list, when any stage needs research, when briefing a worker or helper, when building a review page for the owner or a page for stakeholders, when researching, designing or building anything with a screen (concepts, wireframes, a design system, colours and fonts, the front end), or when deciding whether to ask the owner or act.
+description: A working method for long projects run by one owner with AI agents. Use when a new goal takes more than one session, when capturing an idea and choosing which stages it needs, when planning or running multi-stage work (research, journeys, looks, a clickable mockup, a locked design system, build), when reworking a weak prototype into a liked direction, an approved journey map and an aligned rules list, when any stage needs research, when briefing a worker or helper, when building a review page for the owner or a page for stakeholders, when researching, designing or building anything with a screen (looks, mockups, wireframes, a design system, colours and fonts, the front end), or when deciding whether to ask the owner or act.
 ---
 
 # Workflow playbook
@@ -10,40 +10,50 @@ These rules come from a long project that was restarted several times. Every res
 - The owner is the person who decides: the goal, taste, dates, money, people, and every merge, apart from the paperwork merges the owner allowed for one project (rule 2.8). Agents and workers own the rest: how the work is built, the shape of the code they build and keep building, and the routine steps on the way (rule 7.4).
 - Each rule has a "Why" line. Keep the reason in mind when a case does not fit the words.
 
-## Phases, from an idea to shipped and improved
+## Stages, from an idea to shipped and improved
 
-Every piece of work runs through some of these ten phases, in this order. Each phase has one owner, so two skills never do the same job. The route column is the step of the software route (`docs/route.md` in the setup repository) that the phase belongs to, so the two never disagree. A gate is an item only the owner closes (rule 2.5).
+Every piece of work runs through some of these nine stages, in this order. Each stage has one owner, so two skills never do the same job. The route column is the step of the software route (`docs/route.md` in the setup repository) that the stage belongs to, so the two never disagree. A gate is an item only the owner closes (rule 2.5).
 
-| Phase | Route step | Goal | Leads | Owner | Hands to | The next phase starts when |
+| Stage | Route step | Goal | Leads | Owner | Hands to | The next stage starts when |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1. Capture | Plan | Write the idea down, judge whether it fits and when, pick the phases from the table below and set the review stakes once (rule 2.8) and check the build cap (rule 2.9) | The coordinator | wayfinder (owner starts it) | A map with every phase of the path queued as an item (rule 2.4) | The map is written. The first item has no blocker |
-| 2. Requirements | Decide | Turn a vague goal into requirements the owner agrees with | A skill, in rounds with the owner | grilling, with domain-modeling in a repo | Requirements, and a glossary in a repo | The owner agrees to the last round (gate) |
-| 3. Does it already exist | Decide | Find products, tools or people that already do this | A research worker, beside phase 2 | research | A report and one card: build, reuse or stop | The card is answered in the next requirements round |
-| 4. Vision | Decide | Fix the destination and the test for which later ideas to accept | A skill, with the owner | vision | A vision file, once per project | The owner approves it. This closes the early phases gate |
-| 5. Prototype | Prototype | Settle the look and the flow, three to five real users try it, then write the spec | Workers build, the owner judges | prototype with section 10, then to-spec (owner starts it) | The approved prototype link and the spec | The owner approves the checkpoint page (gate) |
-| 6. Breakdown | Breakdown | Cut the spec into items, one worker each | The coordinator | to-tickets (owner starts it) | Items with blockers, including the fixed items (rule 1.6) | Each item starts as soon as its blockers clear |
-| 7. Build | Build | Build each item, test-first where it pays | Workers | tdd, codebase-design | A pull request with a labelled preview | Green checks file the review item |
-| 8. Review | Ship | The owner's review of what will ship, after the checks | The owner | a review page (section 4) | Keep, Change or Discard answers | The owner says to merge |
-| 9. Ship and hand over | Ship | Merge, link the result, name who runs it | The coordinator, on the owner's word | no-mistakes | The merged result and the handover item | The merge files the improve item |
-| 10. Improve | After Ship | Turn what slowed the work into rules and checks | The coordinator prepares, the owner approves | this playbook, section 9 | Proposal cards | A standing item, approved once |
+| 1. Capture | Plan | Write the idea down, judge whether it fits and when, pick the stages from the table below and set the review stakes once (rule 2.8) and check the build cap (rule 2.9) | The coordinator | wayfinder (owner starts it) | A map with every stage of the path queued as an item (rule 2.4) | The owner approves the map and the capture line (gate) |
+| 2. Research | Decide | Turn a vague goal into requirements the owner agrees with, check whether it already exists, fix the vision, study how others meet each requirement, and write each person's journey in words | A skill, in rounds with the owner, and research workers beside it | grilling, with domain-modeling in a repo, research and vision | Requirements, the parts list (rule 3.1), the build, reuse or stop answer, a vision file once per project, each person's journey in words, and a glossary in a repo | The owner approves the requirements, the parts list and the journeys (gate) |
+| 3. Feel | Prototype | Three to five looks, each drawn on the same key journey screen (rule 1.4) | Workers draw, the owner picks | prototype | The picked look | The owner picks one (gate) |
+| 4. See | Prototype | A quick clickable mockup of the main journeys in the picked look. Throwaway | Workers | prototype, with section 10 | The mockup link | The mockup runs through the main journeys |
+| 5. Lock | Prototype | Tune the picked look on the mockup and freeze it as the design system: colours, type scale, spacing, corners, shadows and density | The owner tunes, workers apply | prototype, with `building.md` rules 14 to 19 | A design system file (tokens or a DESIGN.md) | The owner freezes the design system (gate) |
+| 6. Spec | Prototype | Three to five real users try the mockup, then write the spec against the locked look | Workers run the try-out, the owner judges | to-spec (owner starts it) | The spec, with the mockup link, what the users did and the design system | The owner approves the checkpoint page (gate) |
+| 7. Build | Breakdown, Build | Cut the spec into items, one worker each, and build each item, test-first where it pays | The coordinator cuts, workers build | to-tickets (owner starts it), then tdd, codebase-design | Items with blockers, including the fixed items (rule 1.6), and a pull request with a labelled preview for each | Green checks file the review item |
+| 8. Ship | Ship | The owner's review of what will ship, after the checks. Then merge, link the result and name who runs it | The owner reviews. The coordinator merges on the owner's word | a review page (section 4), then no-mistakes | Keep, Change or Discard answers, the merged result and the handover item | The owner says to merge (gate). The merge files the learn item |
+| 9. Learn | After Ship | Turn what slowed the work into rules and checks | The coordinator prepares, the owner approves | this playbook, section 9 | Proposal cards | A standing item, approved once |
 
-Phases 2 to 4 are the early phases. They run before anything is built, and the early phases gate blocks phase 5 (rule 1.1).
+Research holds the grilling rounds (rule 3.2), the build, reuse or stop card, the parts list card (rule 3.1) and the vision file. It ends with each person's journey in words, and its gate blocks Feel (rule 1.1).
 
-**Real users try the prototype before the spec.** In phase 5, once the look and the flow are settled, three to five real users try the prototype, guided by a short questionnaire. The checkpoint page shows what the users did beside the owner's Keep, Change or Discard. The agents' role walk (checkpoints.md, step 1) stays as a check before the users see it, and it is a check, not a user test. When no real user can be reached, the owner says so, and the page records it as an open risk.
+**Real users try the mockup before the spec.** In Spec, three to five real users try the mockup from See, in the locked look, guided by a short questionnaire. The checkpoint page shows what the users did beside the owner's Keep, Change or Discard. The agents' role walk (checkpoints.md, step 1) stays as a check before the users see it, and it is a check, not a user test. When no real user can be reached, the owner says so, and the page records it as an open risk.
 
-Why: a spec written before real users try the prototype builds the owner's guess of their journey, and an agent walking the prototype as a user cannot show what a real user does.
+Why: a spec written before real users try the mockup builds the owner's guess of their journey, and an agent walking the mockup as a user cannot show what a real user does.
+
+**The rule gradient: what each brief carries.** A worker brief carries the rules its stage needs, and no more. Early stages load few rules and later stages load all of them.
+
+| Stages | The brief carries |
+| --- | --- |
+| Every stage | The owner's words, the active rulings (rule 8.1) and the fixed list (rule 1.3) |
+| 1 and 2: Capture and Research | Also this playbook |
+| 3 and 4: Feel and See | Also the goal, the mood words and two or three modern, design-led products (rule 3.11). No `building.md`, no design system to adopt, no taste checks |
+| 5 to 9: Lock to Learn | Everything: this playbook, `building.md`, the design system and every check |
+
+Why: design rules loaded into the look round pull every look toward the average, while the owner's words and the fixed list hold at every stage.
 
 **Skills only the owner can start.** wayfinder, to-spec, to-tickets, to-questionnaire, teach, triage, setup-matt-pocock-skills and retro start only when the owner types `/wayfinder`, `/to-spec`, `/to-tickets`, `/to-questionnaire`, `/teach`, `/triage`, `/setup-matt-pocock-skills` or `/retro`. Until then the coordinator opens the skill's file and follows it as the procedure. The tracker for every item is the one the owner's working preferences name (Tracking work), or the fleet's work queue when they name none.
 
-Why: a phase that waits for a skill no agent can start stalls with nobody doing it.
+Why: a stage that waits for a skill no agent can start stalls with nobody doing it.
 
-**Kun supervises every phase.** The kun skill (`/kun`) supervises the whole life cycle.
+**Kun supervises every stage except Feel and See.** The kun skill (`/kun`) supervises the whole life cycle.
 
 - Run `/kun` when and as the "Before you start" rule in working-preferences.md says, and follow the route Kun's `ENTRY.md` gives (research, planning, reproduction, guardrails, implementation, validation).
-- Load Kun lightly. The `ENTRY.md`-only start in working-preferences.md holds even where the kun skill says to read all of its files. Open the tools list (`TOOLS.md`) at capture and at improve, where the check table in `phase-checks.md` names it. Open the opinions file (`OPINIONS.md`) only when a check needs Kun's view on a named question. Never load the voice file (`VOICE.md`) for this work.
-- At the start of each phase and again before its gate, run the phase's /kun check: its row in `phase-checks.md` in this skill's folder.
+- Load Kun lightly. The `ENTRY.md`-only start in working-preferences.md holds even where the kun skill says to read all of its files. Open the tools list (`TOOLS.md`) at capture and at learn, where the check table in `phase-checks.md` names it. Open the opinions file (`OPINIONS.md`) only when a check needs Kun's view on a named question. Never load the voice file (`VOICE.md`) for this work.
+- At the start of each stage and again before its gate, run the stage's /kun check: its row in `phase-checks.md` in this skill's folder. Feel and See run without one, and the Lock gate checks what they made.
 - A check is a pass the agent runs, not a page and not a question to the owner.
-- A finding that changes the plan goes on the phase's outcomes page.
+- A finding that changes the plan goes on the stage's outcomes page.
 - Kun fills the gaps this playbook leaves. When two sources of rules disagree, the first in this order wins, and the conflict goes on that page too:
   1. What the owner says now, within its exact scope.
   2. The owner's always-loaded rules (working-preferences.md and the rule skills it names).
@@ -53,22 +63,22 @@ Why: a phase that waits for a skill no agent can start stalls with nobody doing 
 - A fleet tool's own mechanics (how it starts, tracks and lands workers) stay its own. The owner's rules reach its workers through the briefs.
 - If `/kun` cannot load, say so in the status and go on with this playbook alone.
 
-Why: one supervisor that checks every phase against the same method catches drift early, and a supervisor that stops the work when it is offline costs more than it saves. Kun's four files together are tens of thousands of tokens, while the route sits in `ENTRY.md` alone.
+Why: one supervisor that checks every stage against the same method catches drift early, and a supervisor that stops the work when it is offline costs more than it saves. Kun's four files together are tens of thousands of tokens, while the route sits in `ENTRY.md` alone.
 
-**Skills that own no phase.** This setup installs more skills. Each one helps inside a phase when its moment comes. None of them starts a phase or takes over from its owner. `phase-checks.md` lists each one and when to use it.
+**Skills that own no stage.** This setup installs more skills. Each one helps inside a stage when its moment comes. None of them starts a stage or takes over from its owner. `phase-checks.md` lists each one and when to use it.
 
-**Which phases a piece of work needs.** Pick by the kind of work, never by a guess of how long it takes.
+**Which stages a piece of work needs.** Pick by the kind of work, never by a guess of how long it takes.
 
-| Kind of work | Phases it runs | Test |
+| Kind of work | Stages it runs | Test |
 | --- | --- | --- |
-| A foggy goal, more than one session | All ten | The goal is bigger than one session |
-| A product or feature with a look | All ten. Vision once per project | There is a look or a flow to choose |
-| A change with no look or design choice | 1, 7, 9, and 8 if the owner will look at it | One worker, an existing item |
-| A bug | 1, find the cause with diagnosing-bugs, 7 with the reproduction as the regression test, 9 | Something that worked is broken |
-| A prototype the owner will show soon | 1 to 5 | Nothing is built for real before approval |
-| A report or research only | 1, 3, 8 | No pull request |
+| A foggy goal, more than one session | All nine | The goal is bigger than one session |
+| A product or feature with a look | All nine. The vision once per project, in Research | There is a look or a flow to choose |
+| A change with no look or design choice | 1, 7 and 8, with the review page of 8 only if the owner will look at it | One worker, an existing item |
+| A bug | 1, find the cause with diagnosing-bugs, 7 with the reproduction as the regression test, 8 | Something that worked is broken |
+| A prototype the owner will show soon | 1 to 4 | Nothing is built for real before approval |
+| A report or research only | 1, 2, and the review page of 8 | No pull request |
 
-A rework, a format change or "a few tweaks" to anything with a screen starts at the first stage the owner has not approved. Reusing the code means reusing its logic; the look stages still run.
+A rework, a format change or "a few tweaks" to anything with a screen starts at the first stage the owner has not approved. Reusing the code means reusing its logic; the look stages (Feel, See and Lock) still run.
 
 Why: a request to keep the code with a few tweaks was once read as a light edit, skipped the look stages, and the owner had to correct it.
 
@@ -79,14 +89,11 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
    | Stage | Settle here |
    | --- | --- |
    | Capture | The goal, and what carries over from earlier projects (rule 1.3) |
-   | Requirements | The work as it is today: who does what, with which tools, and what must get better |
-   | Vision | Who it is for, what AI could remove completely, and what limits the look |
-   | Research | What the best products do today, and the parts nobody asked for (rule 3.1) |
-   | Journeys | Each person's path: what brings them in, what they must see first, each step, and where they hand over |
-   | Concepts | What the product must do, in words or one rough sketch. Never where it sits or how it looks |
-   | Directions | Three ways to lay out the same two journeys, from start to finish (rule 1.4) |
-   | Layout | The picked direction, drawn as wireframes for every journey |
-   | Look | Colours, fonts and the details of the design system |
+   | Research | In this order: the work as it is today (who does what, with which tools, and what must get better). Who it is for, what AI could remove completely, and what limits the look. What the best products do today, and the parts nobody asked for (rule 3.1). Last, each person's journey in words: what brings them in, what they must see first, each step, and where they hand over, and what the product must do at each step. Never where it sits or how it looks |
+   | Feel | Three to five looks on the same key journey screen (rule 1.4) |
+   | See | A clickable mockup of the main journeys in the picked look |
+   | Lock | Colours, type, spacing and the other details of the design system |
+   | Spec | What real users did with the mockup, and the spec |
    | Build | One visible slice at a time |
 
    - Never start a stage whose input the owner has not approved.
@@ -107,13 +114,13 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
    - A stage output opens with what it takes from the stage before, the defaults it follows or challenges, and what it hands to the next. Replaced work stays on record, but it never feeds a new stage.
 
    Why: the owner should not have to say the same thing in every project, and an old answer should not become a wall in a new one.
-4. **Three directions before the layout.**
-   - Research how the best products handle these journeys today. The screens the owner liked are evidence, not a template to copy.
-   - At least one direction is one the owner would not expect, with its cost and risk.
-   - When a design system is already chosen, start every direction from its spacing, navigation and screen patterns. Do not add the design system at the end.
-   - Each direction sets a page frame (what stays the same on every screen) and page patterns (the screen types that repeat). After the owner picks, draw every wireframe with the picked frame and patterns.
+4. **Three to five looks on one key journey screen.**
+   - Feel draws three to five looks, each on the same key journey screen from Research, from the goal, the mood words and two or three modern, design-led products. What the Feel brief leaves out is in rule 3.11.
+   - At least one look is one the owner would not expect, with its cost and risk.
+   - When the ecosystem requires a design system, every look starts from its spacing, navigation and components. Do not add the design system at the end.
+   - Each look sets a page frame (what stays the same on every screen) and page patterns (the screen types that repeat). After the owner picks, See and every later screen use the picked frame and patterns.
 
-   Why: layouts drawn straight from concepts or old samples come out generic, and serve nobody's real journey.
+   Why: looks drawn before the journeys are known serve no real path, and old screens handed to whoever draws the look leak their age into it.
 5. **Build work for other audiences last.**
    - Build a deck, demo or report for others just before its date, from the latest approved stage.
    - Include a journey showcase: the hours spent, the rounds, and old screens beside the new ones.
@@ -122,7 +129,7 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
    - A stakeholder document (rule 4.9) is a dated record of an approved stage, not a deck, demo or report in the sense of this rule.
 
    Why: work built early may show a stage that has since changed. The showcase shows the effort behind the result. Calendar time includes nights and waiting periods, so it makes the work look longer than it was.
-6. **Some items are always on the list.** Breakdown (phase 6) adds these items whenever they apply, before any other build item:
+6. **Some items are always on the list.** When Build (stage 7) cuts the spec into items, it adds these items whenever they apply, before any other build item:
    - **System design first.** The first build item settles the contracts, the data model and the hard-to-reverse decisions. Front end and back end work start only after it.
      It starts with two or three known ways to build this kind of system in one table, always including the plainest one, from official documentation and published architecture write-ups, starting from the owner's own system design reference when they keep one.
      Pick part by part, cheapest to run first, and record each hard-to-reverse pick as a decision record.
@@ -155,7 +162,7 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
 1. **Start the map yourself.**
    - When a new goal takes more than one session, start a map at once. Do not wait for the owner to ask.
    - The map names the goal, the stages from here to the goal, where the work is now, the next step, and what would make the project a dead end (the dead-end rule in working-preferences.md, Safety).
-   - If the goal is vague, the first stage is to define the requirements.
+   - If the goal is vague, Research starts by defining the requirements (rule 3.2).
    - Show the map to the owner, then lead the work one step at a time.
    - Update the map when a stage ends or the plan changes.
 
@@ -169,22 +176,23 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
 
    Why: an empty next step stalls the work, preparation made before the answer is often redone when the answer changes it, and a stage started before approval may have to be done again.
 3. **End every reply with where the work is.**
-   - Follow the map-line rule in working-preferences.md (Focus and priorities). For example: "Where we are: concepts are on the review page. Next: you answer the cards, then I offer the three directions."
+   - Follow the map-line rule in working-preferences.md (Focus and priorities). For example: "Where we are: the looks are on the review page. Next: you pick one, then I build the clickable mockup."
 
    Why: the owner always knows what comes next without asking, and a step count gives a number but does not say what to do.
 4. **Queue the whole path at the start.**
-   - When the map is drawn (phase 1), write every phase of the chosen path as an item in the tracker (see "Skills only the owner can start"), each with what blocks it, not only the first one.
+   - When the map is drawn (stage 1), write every stage of the chosen path as an item in the tracker (see "Skills only the owner can start"), each with what blocks it, not only the first one.
    - Add the research items of rule 3.6 and the fixed items of rule 1.6 as soon as they are known.
 
    Why: a queue that holds only the next item stops when that item ends, and the work waits for someone to remember the rest.
-5. **A gate item ends every phase.**
-   - The owner owns it, and the next phase is blocked by it.
-   - When the owner's answer arrives, collect it, close the gate on the owner's words and start the next phase at once, without waiting to be asked.
+5. **A gate item ends every gated stage.**
+   - Capture, Research, Feel, Lock, Spec and Ship end in a gate. See, Build and Learn flow on into the next stage.
+   - The owner owns the gate item, and the next stage is blocked by it.
+   - When the owner's answer arrives, collect it, close the gate on the owner's words and start the next stage at once, without waiting to be asked.
 
    Why: one pattern gives both the stage gates and the momentum. The work stops exactly where the owner decides and nowhere else.
 6. **No item without a blocker or a date.**
    - Every queued item names what it waits for or when it runs.
-   - The only work that starts with neither is a standing item the owner approved once, such as a daily check or the improve item (phase 10).
+   - The only work that starts with neither is a standing item the owner approved once, such as a daily check or the improve item (stage 9).
 
    Why: an item with neither stalls without anyone noticing, and a habit the owner never approved is work they did not choose.
 7. **Ask a few questions, then keep going.**
@@ -198,7 +206,7 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
    - **Full review run:** a public repository, or anything stakeholders or other people will see. Every change goes through the full validation and review run before it reaches them.
    - **Self-review:** private notes and throwaway prototypes. The worker checks its own change against the brief and the checks of section 4, and skips the full run.
    - When unsure, pick the full run.
-   - When a project moves up (a prototype becomes the product, private notes are shared), say so in the status and switch it to the full run before the next change ships. A prototype that becomes the product gets the full run in phase 7.
+   - When a project moves up (a prototype becomes the product, private notes are shared), say so in the status and switch it to the full run before the next change ships. A prototype that becomes the product gets the full run in stage 7.
    - The owner may change the stakes at any time; an agent never lowers them on its own.
    - **Merges:** the capture line also says one of two things. Paperwork merges when its checks pass (notes, research, decision records, documents, prototypes), or every merge waits for the owner's word.
      What always waits for the owner's word, and the one-line notice for each automatic merge, follow the merge rule in working-preferences.md (Safety).
@@ -228,7 +236,7 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
    - The first requirements round always carries three fixed cards: where will it run, who must approve it (security, IT, the data owner) and that approver's current checklist, and which real data may be used and in what form. Each approval becomes a held item that day, with its checklist attached.
    - The last requirements round always carries one fixed card: how will the client know it worked. The answer is one measure, its value today, and who reports it.
 
-   Why: research and building that start before the requirements are clear serve a guess, not a need, and the cheapest project is the one someone already runs. An approval found only at breakdown holds up a finished build, while one asked for at the first round waits beside the work. Without a measure and its value today, nobody can show the client that the work helped.
+   Why: research and building that start before the requirements are clear serve a guess, not a need, and the cheapest project is the one someone already runs. An approval found only at Build holds up a finished build, while one asked for at the first round waits beside the work. Without a measure and its value today, nobody can show the client that the work helped.
 3. **All research counts.**
    - Fold in every study, trial and lesson, and name the source of each item.
    - List what was not used and why.
@@ -248,7 +256,7 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
 6. **Research at every stage, without being asked.** Start research for each stage; do not wait for the owner to ask. These moments start a study:
    - A new goal: list the requirements, then research how established products meet each one (rules 3.1 and 3.2).
    - Findings: show an evidence gallery that states how much of each source was read (rule 3.4).
-   - Before any visual work: study design references from a library of styles, screens and flows.
+   - Before Feel: the visual study of rule 3.11, from a library of styles, screens and flows.
    - Feedback or a direction from the owner: check it online (rule 3.8). If the owner points to a product, study it (rule 3.9).
    - The end of a stage: include all research so far (rule 3.3).
    - A tool, product or service is named that the work does not use yet: check it live against each use the requirements name before anything is installed or bought (rule 3.10).
@@ -297,6 +305,12 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
     - Follow the models-and-research skill (Research) before installing, recommending or buying a tool.
 
     Why: tools, prices and rankings change every month, and memory goes out of date.
+11. **Split functional research from visual research.**
+    - Functional research studies established products for the parts, the steps and the logic of the field. It ends in the requirements list, and its screens stay private evidence (rule 3.4).
+    - Visual research gathers two or three modern, design-led products, for the feel and not the features. It feeds Feel only.
+    - Screens of existing products in the field never enter the Feel brief. Neither stream limits the other.
+
+    Why: screens of older products handed to whoever draws the look leak their age into the new design, while the requirements still need what those products do.
 
 ## 4. Review pages
 
@@ -328,12 +342,12 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
    Why: a page marked ready that is broken or already answered wastes a round. The review session runs the page in a locked-down frame, so a control that works in the bare file can fail there.
 6. **Four review points.** The owner reviews at four points, each on a page built from the same card template:
 
-   | Review point | Phase | What the page shows | The owner answers |
+   | Review point | Stage | What the page shows | The owner answers |
    | --- | --- | --- | --- |
-   | Round page | 2, 3 | What is settled on top, then one question per card, each with a recommendation (rule 5.3) | Yes, a pick, or a note |
-   | Checkpoint page | 5 | Options the owner can flip between, with real screenshots, and what the real users did when they tried it, or the open risk when none could be reached | Keep, Change or Discard. Comments are not agreement (rule 1.2) |
+   | Round page | 2 | What is settled on top, then one question per card, each with a recommendation (rule 5.3) | Yes, a pick, or a note |
+   | Checkpoint page | 3, 5 and 6 | Options the owner can flip between, with real screenshots. At Spec, also what the real users did when they tried the mockup, or the open risk when none could be reached | Keep, Change or Discard. Comments are not agreement (rule 1.2) |
    | Preview page | 8 | The build running. The first line says which code it runs and which data: sample data, or real data the owner has already allowed | Keep, Change or Discard, then the word to merge |
-   | Outcomes page | The end of each phase | What was found, what was decided and by whom, what it means, what is still open | Next, or a note |
+   | Outcomes page | The end of each stage | What was found, what was decided and by whom, what it means, what is still open | Next, or a note |
 
    - What only the owner can judge (taste, look and feel) is never graded by an agent. It goes on a card with a recommendation.
    - When several pages are ready at once, follow the review-pages skill (Opening and sending).
@@ -347,18 +361,19 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
    4. The live-state check: every status line and every "done" is checked against the live state, and a few real items are opened and read (checkpoints.md, step 12).
    5. The words check: every text a person will read goes to a second model (rule 6.1).
    6. The screenshot check: the page really renders at the target sizes (rule 4.5).
+   - The looks drawn in Feel and See meet only the access rows until Lock, as the "When" column of `principles/checks.md` says. The page that shows them gets all six checks.
 
    Why: each check catches a failure the owner would otherwise find first, and the owner's time goes to decisions, not to finding mistakes.
 8. **Leave an open page alone.**
    - Follow the review-pages skill's rule on an open page (Opening and sending).
 
    Why: the page reloads when its file changes, and the reload can wipe what the owner is typing.
-9. **Draft each phase's stakeholder document, and never send it.**
-   - When a phase closes, or at the moment `stakeholder-docs.md` in this skill's folder names, the agent drafts that phase's one-page document from what the owner approved in it, in the format that file gives, and saves it in the project folder.
-   - The phase's outcomes page gets one line: the document, its reader, and why now.
+9. **Draft each stage's stakeholder document, and never send it.**
+   - When a stage closes, or at the moment `stakeholder-docs.md` in this skill's folder names, the agent drafts that stage's one-page document from what the owner approved in it, in the format that file gives, and saves it in the project folder.
+   - The stage's outcomes page gets one line: the document, its reader, and why now.
    - The owner decides whether to send it. The agent never sends it.
 
-   Why: without a rule, the people outside the work hear about it only at the try-out and the handover, and a draft made when the phase closes gives the owner a record to send instead of a blank page.
+   Why: without a rule, the people outside the work hear about it only at the try-out and the handover, and a draft made when the stage closes gives the owner a record to send instead of a blank page.
 
 ## 5. Asking and acting
 
@@ -415,12 +430,13 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
    Why: quota is limited, planning at the wrong effort quietly lowers the quality of everything built on it, and a model table kept in two places drifts apart.
 2. **One complete brief.**
    - Each worker gets one brief: the owner's exact words, the whole goal, every earlier report and version (not a chosen subset), the current rulings, the tools ruled out, and the finish line.
-   - Name the phase skills the way the running-workers skill (Briefing and landing) says, taken from the phase table at the top (its Owner column).
+   - Name the stage skills the way the running-workers skill (Briefing and landing) says, taken from the stage table at the top (its Owner column).
+   - Load the rules as the rule gradient at the top says. In Feel and See, "every earlier report" leaves out the design rules and the screens of existing products (rule 3.11).
    - Never drip steps.
 
-   Why: step-by-step prompts make a builder loop on details and miss the main idea, and a partial inventory hides earlier work. An audit found build, prototype and bug workers almost never loaded their phase skill unprompted.
+   Why: step-by-step prompts make a builder loop on details and miss the main idea, and a partial inventory hides earlier work. An audit found build, prototype and bug workers almost never loaded their stage skill unprompted.
 3. **Standing lines in every build brief.**
-   - Each build item (phase 7) names the approved prototype page it builds.
+   - Each build item (stage 7) names the approved checkpoint page, the mockup and the design system it builds.
    - A spec with several items builds on one integration branch. An item starts when its blockers have merged into that branch.
    - Each worker merges the branch tip into its own work and re-runs the checks before it reports done.
    - The pull request body opens with the smallest visual that shows the change (a screenshot, a short clip or a before and after), then the evidence that it works, then the merge danger: whether it can be undone easily, and what else it touches if it goes wrong.
@@ -446,7 +462,7 @@ Why: a request to keep the code with a few tweaks was once read as a light edit,
 
 ## 9. Improve
 
-This section is phase 10. It keeps the way of working, and this playbook, current, and it sends what real use teaches back into the work (rule 9.5).
+This section is stage 9, Learn. It keeps the way of working, and this playbook, current, and it sends what real use teaches back into the work (rule 9.5).
 
 1. **Record each method lesson when it happens.**
    - When the owner corrects the way of working, write the lesson down in one line with what triggered it.
@@ -456,7 +472,7 @@ This section is phase 10. It keeps the way of working, and this playbook, curren
 
    Why: a method that is not written down has to be taught again on the next project.
 2. **Improve as a standing item.**
-   - The improve item is a dated, repeating item that the owner approves once. It also follows every merge (phase 9).
+   - The improve item is a dated, repeating item that the owner approves once. It also follows every merge (stage 8).
    - Each run, and every setup update, starts with the rules check (`rules-check.mjs` beside the card template): it lists the correction notes newer than the last setup update that no rule file holds yet, each of which becomes a card, the size of each rule file, and a pinned skill whose upstream has moved on.
    - Each run looks back over the finished work or the last day: what slowed the work, which of the owner's corrections came more than once, which check failed most, which command failed the same way in more than one session, and which installed tool, plugin or MCP server no session used.
    - Sort each finding: a mechanical slip becomes a script check, and a judgement call becomes a reviewer check or a written rule.
@@ -467,8 +483,8 @@ This section is phase 10. It keeps the way of working, and this playbook, curren
    - Edits to saved memory are proposed, never made on their own.
 
    Why: the coordinator never starts work in an empty queue, so a look back runs only if it is an approved item, and a lesson that does not become a check is made again. A fact each session finds again, and a tool no session uses, cost tokens in every session, and a session whose tools change must write its cached prompt again.
-3. **Save, then compact, at a phase boundary.**
-   - When the context needs compacting, finish the phase step in hand.
+3. **Save, then compact, at a stage boundary.**
+   - When the context needs compacting, finish the stage step in hand.
    - Save the session's lessons and the owner's rulings (rule 8.1) with the stow skill when it is installed, then compact.
 
    Why: compacting in the middle of a step loses the half-done work, and compacting before a save loses what the owner taught.
@@ -480,7 +496,7 @@ This section is phase 10. It keeps the way of working, and this playbook, curren
    Why: a copy left behind keeps giving the old rule, and the agents that read it go on working the old way.
 5. **What users and real use teach reopens the work.**
    - Sort every try-out result, every failure found in real use and every report from a real user into one of three: fix it inside the requirement, reopen the requirement in the next requirements round, or run one narrow study (rule 3.6).
-   - The sorting goes on the outcomes page the phase already has. It adds no new page.
+   - The sorting goes on the outcomes page the stage already has. It adds no new page.
 
    Why: a lesson from real use that changes only the method leaves the product built on a requirement the users have already shown wrong.
 
@@ -493,20 +509,20 @@ This section is phase 10. It keeps the way of working, and this playbook, curren
 
 - When the work is a video of any kind, read `video.md` in this skill's folder. It says which of its twelve stages the kind of video needs and where AI generation fits.
 - When every shot is generated and generation carries the story (a cinematic film from designed characters and places), read `film.md` in this skill's folder instead. It runs from the voice-over to the edit and uses the `shot-prompts` skill for every video prompt.
-- Its rules add to this playbook. The phases, gates, review pages and wording rules here still apply.
+- Its rules add to this playbook. The stages, gates, review pages and wording rules here still apply.
 
 Why: a video has its own stages and risks, so one companion file keeps them out of the general rules.
 
 ## 12. Making a presentation
 
-- When the work is a presentation, read `slides.md` in this skill's folder. It maps the stages of a deck onto these phases and gates.
+- When the work is a presentation, read `slides.md` in this skill's folder. It maps the stages of a deck onto these stages and gates.
 - When the deck must hold a room and motion carries its look (a kick-off, launch, workshop or keynote), also read `motion-look.md` at the look stage. It runs motion concepts, then one idea per slide, before any content.
 
 Why: a deck has risks of its own, such as the back row, the show app and a stage that is not under the owner's control.
 
 ## 13. Building anything with a screen
 
-- When the work has a screen, a page, a deck or a document layout, read `building.md` in this skill's folder, in every phase from research to ship. It holds the design and interface method: vision from key moments, wireframes, design systems, colours and fonts, interface rules, the live demo, and feedback versions.
+- When the work has a screen, a page, a deck or a document layout, read `building.md` in this skill's folder, in every stage from Research to Ship. It holds the design and interface method: vision from key moments, wireframes, design systems, colours and fonts, interface rules, the live demo, and feedback versions.
 - When the person asks for a sector style by name, such as "use the government build style", load that skill too. It adds its taste on top of `building.md` for the current project only. Never load a sector style without that ask.
 
-Why: screen work has its own method, and keeping it in one companion file keeps it out of the general rules while every phase can still reach it.
+Why: screen work has its own method, and keeping it in one companion file keeps it out of the general rules while every stage can still reach it.

@@ -6,12 +6,12 @@ The workflow playbook runs these checks before any page reaches the owner (rule 
 
 ## Who runs each check, and what a failure blocks
 
-| Runs as | Who | When (playbook phases) | What a failure blocks |
+| Runs as | Who | When (playbook stages) | What a failure blocks |
 | --- | --- | --- | --- |
-| Script | `principle-check` in this folder (`bin/principle-check.mjs`), run on the page's files by the worker that built it | 5 and 7, and before every review page in any phase | The worker may not report done, and the page may not go to the owner |
-| Reviewer | A fresh agent that did not build the work, briefed as in "Reviewer brief" below | 5 and 8, and before every review page in any phase | The page waits until each finding is fixed or becomes a card for the owner |
-| Words | The script for the mechanical rows, then the second-model read (playbook rule 6.1) for the rest | Every phase that writes something a person will read | The text is rewritten before it is sent |
-| Owner | The owner, on a card with a recommendation | 5 and 8 | Nothing ships until the owner answers |
+| Script | `principle-check` in this folder (`bin/principle-check.mjs`), run on the page's files by the worker that built it | 5 Lock and 7 Build, and before every review page in any stage. A look in 3 Feel or 4 See meets only the access rows A6, L7 and C2 | The worker may not report done, and the page may not go to the owner |
+| Reviewer | A fresh agent that did not build the work, briefed as in "Reviewer brief" below | 5 Lock and 8 Ship, and before every review page in any stage. A look in 3 Feel or 4 See is judged only on the access rows A6, L7 and C2 | The page waits until each finding is fixed or becomes a card for the owner |
+| Words | The script for the mechanical rows, then the second-model read (playbook rule 6.1) for the rest | Every stage that writes something a person will read | The text is rewritten before it is sent |
+| Owner | The owner, on a card with a recommendation | 5 Lock and 8 Ship | Nothing ships until the owner answers |
 
 The reviewer rows that can be judged from the code alone (W4, L3, L9, N1 and I1 to I5) also run inside no-mistakes when this setup adds them to its review rules: every review on the machine whose change touches an interface file checks them, and a finding parks the run for a fix. The rows that need the screen itself stay with the fresh reviewer.
 

@@ -138,7 +138,7 @@ export const RULE_HOMES = [
 
   // Working with a fleet
   row('A task that takes time goes to a worker or a helper', WORKERS),
-  row('Dispatch: give each worker a brief', WORKERS, ['Give each worker a brief that names the goal', 'separate workers in separate worktrees', 'Every brief names the phase skill']),
+  row('Dispatch: give each worker a brief', WORKERS, ['Give each worker a brief that names the goal', 'separate workers in separate worktrees', 'Every brief names the stage skill']),
   row('Supervise: workers report a status line', STATUS, ['Workers report a status line only at phase changes', 'Read the live state (status files, session lists)']),
   row('Before calling any work in progress', STATUS, ['check its live state first', 'After each merge, check the queue', 'Raise any wait longer than 30 minutes']),
   row("When the user must type in an agent's window", WORKERS),

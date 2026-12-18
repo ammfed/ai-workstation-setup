@@ -610,18 +610,18 @@ test('the capture line sets once per project whether paperwork merges on green c
   assert.match(rule, /This choice is the owner's alone.*Until the owner picks, every merge waits/s);
 });
 
-test('the playbook names every skill the installer offers, once: as a phase owner, as the supervisor or in its table of skills that own no phase', () => {
+test('the playbook names every skill the installer offers, once: as a stage owner, as the supervisor or in its table of skills that own no stage', () => {
   const text = fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', 'SKILL.md'), 'utf8');
-  const section = text.slice(text.indexOf('## Phases'), text.indexOf('## 1. Stage gates'));
+  const section = text.slice(text.indexOf('## Stages'), text.indexOf('## 1. Stage gates'));
   const cells = (l) => l.split('|').slice(1, -1).map((c) => c.trim());
   const owners = section.split('\n').filter((l) => /^\| \d+\. /.test(l) && cells(l).length === 7).map((l) => cells(l)[4]).join(' ');
-  // The supervisor's check table and the table of skills that own no phase live in the companion phase-checks.md.
+  // The supervisor's check table and the table of skills that own no stage live in the companion phase-checks.md.
   const companion = fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', 'phase-checks.md'), 'utf8');
-  const supervisor = companion.match(/^\| Phase \| The \/([\w-]+) check \|$/m)?.[1];
-  assert.equal(supervisor, 'kun', 'phase-checks.md has a per-phase check table for its supervisor skill');
-  assert.ok(section.includes('**Skills that own no phase.**') && section.includes('`phase-checks.md` lists each one'), 'the phases section points to the table of skills that own no phase');
+  const supervisor = companion.match(/^\| Stage \| The \/([\w-]+) check \|$/m)?.[1];
+  assert.equal(supervisor, 'kun', 'phase-checks.md has a per-stage check table for its supervisor skill');
+  assert.ok(section.includes('**Skills that own no stage.**') && section.includes('`phase-checks.md` lists each one'), 'the stages section points to the table of skills that own no stage');
   const start = companion.indexOf('\n| Skill |');
-  assert.ok(start > 0, 'phase-checks.md has a table of skills that own no phase');
+  assert.ok(start > 0, 'phase-checks.md has a table of skills that own no stage');
   const end = companion.indexOf('\n\n', start);
   const table = companion.slice(start, end < 0 ? undefined : end);
   const noPhase = table.split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| Skill |') && !l.startsWith('| ---')).map((l) => cells(l)[0].replace(/ \((owner starts it|when installed)\)$/, ''));
@@ -629,7 +629,7 @@ test('the playbook names every skill the installer offers, once: as a phase owne
   const offered = skills.questions.find((q) => q.key === 'SKILLS').choices.flatMap((c) => [c.value, ...(c.helpers ?? [])]).filter((n) => n !== 'workflow-playbook');
   for (const name of offered) {
     const places = [named(name, owners), noPhase.includes(name), name === supervisor].filter(Boolean).length;
-    assert.equal(places, 1, `${name} is named exactly once: as a phase owner, as the supervisor or as a skill that owns no phase`);
+    assert.equal(places, 1, `${name} is named exactly once: as a stage owner, as the supervisor or as a skill that owns no stage`);
   }
   // shot-prompts ships with the playbook, so it is installed with it and never offered on its own.
   const bundled = ['shot-prompts'];
@@ -646,22 +646,22 @@ test('the playbook loads Kun lightly: the route file at session start, the other
   assert.ok(line, 'the Kun paragraph has the light-load line');
   // The ENTRY.md-only start itself lives in the Kun rule of working-preferences.md.
   assert.match(line, /The `ENTRY\.md`-only start in working-preferences\.md holds even where the kun skill says to read all of its files\./);
-  assert.match(line, /Open the tools list \(`TOOLS\.md`\) at capture and at improve/);
+  assert.match(line, /Open the tools list \(`TOOLS\.md`\) at capture and at learn/);
   assert.match(line, /Open the opinions file \(`OPINIONS\.md`\) only when a check needs Kun's view on a named question/);
   assert.match(line, /Never load the voice file \(`VOICE\.md`\) for this work/);
 });
 
-test('the playbook gives every phase one /kun check, in phase order', () => {
+test('the playbook gives every stage one /kun check row, in stage order', () => {
   const text = fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', 'SKILL.md'), 'utf8');
-  const section = text.slice(text.indexOf('## Phases'), text.indexOf('## 1. Stage gates'));
+  const section = text.slice(text.indexOf('## Stages'), text.indexOf('## 1. Stage gates'));
   const cells = (l) => l.split('|').slice(1, -1).map((c) => c.trim());
   const rows = section.split('\n').filter((l) => /^\| \d+\. /.test(l));
   const phases = rows.filter((l) => cells(l).length === 7).map((l) => cells(l)[0]);
   const companion = fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', 'phase-checks.md'), 'utf8');
   const checks = companion.split('\n').filter((l) => /^\| \d+\. /.test(l) && cells(l).length === 2).map((l) => cells(l)[0]);
-  assert.match(section, /run the phase's \/kun check: its row in `phase-checks\.md`/);
-  assert.equal(phases.length, 10);
-  assert.deepEqual(checks, phases, 'one /kun check row per phase, in phase order');
+  assert.match(section, /run the stage's \/kun check: its row in `phase-checks\.md`/);
+  assert.equal(phases.length, 9);
+  assert.deepEqual(checks, phases, 'one /kun check row per stage, in stage order');
 });
 
 test('picking workflow-playbook installs kun with it, once, even when kun is unticked', () => {
