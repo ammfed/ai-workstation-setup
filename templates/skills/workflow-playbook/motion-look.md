@@ -4,7 +4,7 @@ A working method for the look of a deck shown to a room, where holding attention
 
 These rules come from two decks made this way. In both, the owner rejected the first looks as correct but boring, and liked the result only after the steps below. Each rule fixes one cause of a thrown-away round.
 
-This file extends stage 4 (Look round) of `slides.md`. The playbook's phases, gates, review pages, versions and wording rules still apply. This file says what is different when motion carries the look.
+This file extends stage 4 (Look round) of `slides.md`. The playbook's stages, gates, review pages, versions and wording rules still apply. This file says what is different when motion carries the look.
 
 - The owner steers the direction: does it fit the room, the brand and the message.
 - The agent owns the creative choices: the ideas, the motion, the assets. Bring the owner finished options, not questions about taste.

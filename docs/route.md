@@ -8,22 +8,24 @@ The route is for building or changing an app, a tool or a codebase. Documents, r
 pages, research and one-off tasks do not need it.
 
 For a long project of any kind (research, concepts, review pages and a build, over many
-sessions), the workflow-playbook skill provides the working method. It covers ten
-phases from an idea to shipped and improved, stage gates, a map that always shows the
+sessions), the workflow-playbook skill provides the working method. It covers nine
+stages from an idea to shipped and improved, stage gates, a map that always shows the
 next step, evidence and research at every stage, four review points with checks that run
 before any page reaches you, when to ask or act, an improve step after every merge, and
 the steps for taking a weak prototype to a liked wireframe direction, an approved
-journey map and an aligned rules list. The kun skill supervises every phase: `/kun` loads once
-per session at the start of real work, each phase start and gate is checked against it,
+journey map and an aligned rules list. The kun skill supervises every stage except Feel and
+See: `/kun` loads once per session at the start of real work, each stage start and gate is
+checked against it,
 and the skills module installs kun whenever it installs the playbook. At capture it sets the review stakes once per
 project: public repositories and anything stakeholders see get the full review run,
 private notes and throwaway prototypes get a self-review. While a review page waits for
 your answer, the agent stands by quietly and does not prepare the next stage, unless you
-chose that with `PREFS_PAGE_PREPARE_NEXT`. Its phase table splits these six steps into ten
-phases: capture, requirements, whether it already exists, vision, prototype, breakdown,
-build, review, ship and hand over, and improve. The early phases (requirements, whether
-it already exists, vision) run before anything is built, and the table says which phases
-each kind of work needs. Its
+chose that with `PREFS_PAGE_PREPARE_NEXT`. Its stage table splits these six steps into nine
+stages: capture, research, feel, see, lock, spec, build, ship and learn. Research (the
+requirements, whether it already exists, the vision and each person's journey in words)
+ends at a gate before any look is drawn. Feel draws three to five looks on one key journey
+screen, See makes a quick clickable mockup in the picked look, and Lock freezes it as the
+design system. The table says which stages each kind of work needs. Its
 `principles/checks.md` lists the design and writing checks (attention, time, words,
 layout, colour, charts, AI) that every screen and page meets, who runs each one and what
 a failure blocks. `node principles/bin/principle-check.mjs <files or folder>` runs the
@@ -32,8 +34,8 @@ for anything built for other people. The rows a reviewer can judge from the code
 wording, labels, empty states, chart types, AI flags) also run in the Ship step: the
 agent-clis module adds them to no-mistakes' review rules (`NO_MISTAKES_PRINCIPLES`).
 
-The playbook's phase table (in `templates/skills/workflow-playbook/SKILL.md`) says what happens
-at each step and which phases each kind of work needs. The skill for each step:
+The playbook's stage table (in `templates/skills/workflow-playbook/SKILL.md`) says what happens
+at each step and which stages each kind of work needs. The skill for each step:
 
 1. **Plan**: wayfinder (you start it).
 2. **Decide**: grilling, with domain-modeling for `GLOSSARY.md` and `docs/adr/`.
