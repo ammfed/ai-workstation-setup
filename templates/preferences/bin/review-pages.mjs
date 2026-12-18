@@ -42,6 +42,8 @@ export function stateFile(env = process.env) {
 }
 
 const firstLine = (text) => String(text ?? '').split('\n').find((l) => l.trim()) ?? '';
+// A card answer reaches the chat as `<card title>: <picked label>. Context data: {...}`.
+const CARD_ANSWER = /^[^\n]+: [^\n]*\. Context data: /;
 const clip = (text, n = 100) => (text.length > n ? `${text.slice(0, n - 3)}...` : text);
 
 // One session from state.json -> { state, ... }. Rules, first match wins:
@@ -60,11 +62,19 @@ export function classify(session) {
   else if (last?.role === 'user') state = 'answered-collected';
   else if (ended) state = 'ended';
   else state = 'waiting';
-  const answerText = prompts.length ? prompts[prompts.length - 1]?.prompt : state === 'answered-collected' ? lastUser?.text : '';
-  // A fingerprint of the queued answers, so a caller can tell a new answer from one it already
-  // saw. Lavish does not always give a prompt a uid, so the count and the text count too.
-  const answerId = prompts.length
-    ? crypto.createHash('sha256').update(JSON.stringify(prompts.map((p) => [p?.uid ?? '', p?.prompt ?? '', p?.text ?? '']))).digest('hex').slice(0, 16)
+  // Card answers sent as chat messages after the last agent message. A later short prompt must
+  // not hide them, so they count as the page's answer next to any queued prompt.
+  let tail = chat.length;
+  while (tail > 0 && chat[tail - 1]?.role !== 'agent') tail--;
+  const cardAnswers = chat.slice(tail).filter((c) => c?.role === 'user' && CARD_ANSWER.test(String(c.text ?? '')));
+  const cardNote = cardAnswers.length ? `${cardAnswers.length} card answers in chat` : '';
+  const queued = prompts.length ? prompts[prompts.length - 1]?.prompt : state === 'answered-collected' ? lastUser?.text : '';
+  const answerText = cardNote ? [cardNote, firstLine(queued) && `latest prompt: "${firstLine(queued)}"`].filter(Boolean).join('; ') : queued;
+  // A fingerprint of the queued answers and the card answers in chat, so a caller can tell a new
+  // answer from one it already saw. Lavish does not always give a prompt a uid, so the count and
+  // the text count too.
+  const answerId = prompts.length || cardAnswers.length
+    ? crypto.createHash('sha256').update(JSON.stringify([prompts.map((p) => [p?.uid ?? '', p?.prompt ?? '', p?.text ?? '']), ...(cardAnswers.length ? [cardAnswers.map((c) => [c.text, c.at ?? ''])] : [])])).digest('hex').slice(0, 16)
     : null;
   return {
     file: session.file,
@@ -72,6 +82,7 @@ export function classify(session) {
     answerId,
     state,
     pending: prompts.length,
+    cardAnswers: cardAnswers.length,
     ended,
     endedBy: ended ? session.ended_by || null : null,
     answeredAt: state.startsWith('answered') ? lastUser?.at || session.updated_at || null : null,

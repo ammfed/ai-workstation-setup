@@ -1559,6 +1559,45 @@ test('the answered-pages check marks answered pages from the Lavish state file a
   }
 });
 
+test('the answered-pages check reports card answers in chat even when a short prompt is queued after them', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'review-pages-'));
+  try {
+    const at = (i) => new Date(Date.now() - (100 - i) * 1000).toISOString();
+    const card = (i) => ({ role: 'user', kind: 'message', text: `Card ${i}: Option A. Context data: {"card":${i}}`, at: at(i) });
+    const page = (cards, prompt) => ({
+      key: 'k', file: '/work/mate/cards.html', status: 'open', updated_at: at(99),
+      prompts: prompt ? [{ prompt }] : [],
+      chat: [{ role: 'agent', text: 'Pick one for each card', at: at(0) }, ...Array.from({ length: cards }, (_, i) => card(i + 1)), ...(prompt ? [{ role: 'user', kind: 'message', text: prompt, at: at(98) }] : [])],
+    });
+    const state = path.join(dir, 'state.json');
+    const run = (session) => {
+      fs.writeFileSync(state, JSON.stringify({ sessions: { k: session } }));
+      const r = spawnSync(process.execPath, [REVIEW_CHECK, '--json'], { encoding: 'utf8', env: { ...process.env, LAVISH_AXI_STATE_DIR: dir } });
+      assert.equal(r.status, 0, r.stderr);
+      return JSON.parse(r.stdout)[0];
+    };
+    const withThanks = run(page(25, 'Thanks'));
+    assert.equal(withThanks.state, 'answered');
+    assert.equal(withThanks.pending, 1);
+    assert.equal(withThanks.cardAnswers, 25);
+    assert.match(withThanks.answer, /25 card answers in chat/);
+    assert.match(withThanks.answer, /Thanks/);
+    // Card answers alone (already collected) are reported too, and a new card answer changes the fingerprint.
+    const only = run(page(25, null));
+    assert.equal(only.state, 'answered-collected');
+    assert.equal(only.cardAnswers, 25);
+    assert.match(only.answer, /25 card answers in chat/);
+    assert.notEqual(run(page(24, 'Thanks')).answerId, withThanks.answerId);
+    assert.notEqual(only.answerId, null);
+    // A page with a plain prompt and no card answers is unchanged.
+    const plain = run(page(0, 'Thanks'));
+    assert.equal(plain.cardAnswers, 0);
+    assert.equal(plain.answer, 'Thanks');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('tracking work is off by default; on, the core file says where issues go and names the Home Repo', async () => {
   assert.equal((await answer()).get('PREFS_ISSUES'), false);
   assert.doesNotMatch(await render(), /Tracking work|Home Repo/);
