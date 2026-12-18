@@ -272,7 +272,7 @@ test('the example dispatch profiles: Opus medium default and for routine work, O
   assert.match(high.why, /Haiku 5\.5 subagents at medium effort run direct fetch-and-report tasks in parallel/);
   assert.match(high.why, /weak fetcher re-runs once on Sonnet 5\.5 at medium/);
   assert.match(high.why, /Fix or build on Opus 5\.5 at medium once the cause is proven/);
-  assert.match(high.why, /agy with gemini-3\.8-flash-medium \(claude-sonnet-4-6 on a Gemini quota error\) runs bulk sweeps/);
+  assert.match(high.why, /agy with gemini-4-hydrogen-medium \(claude-sonnet-4-6 on a Gemini quota error\) runs bulk sweeps/);
   assert.match(high.why, /Sonnet 5\.5 at medium drafts/);
   const medium = rule(/^Routine work/);
   assert.deepEqual(medium.use, [{ harness: 'claude', model: 'claude-opus-5-5', effort: 'medium' }]);
@@ -288,17 +288,17 @@ test('the example dispatch profiles: Opus medium default and for routine work, O
   assert.deepEqual(dispatchProfiles('capable', 'codex').default, [{ harness: 'codex', effort: 'medium' }]);
 });
 
-test('agy research runs on gemini-3.8-flash-medium by default', async () => {
+test('agy research runs on gemini-4-hydrogen-medium by default', async () => {
   const ctx = context(os.tmpdir(), { answers: { PREFS_DELEGATE_RETRIEVAL: 'agy' }, dryRun: true });
   for (const q of preferences.questions) {
     if (q.when && !q.when(ctx)) continue;
     await ctx.ask(q);
   }
-  assert.equal(ctx.get('PREFS_DELEGATE_MODEL'), 'gemini-3.8-flash-medium');
+  assert.equal(ctx.get('PREFS_DELEGATE_MODEL'), 'gemini-4-hydrogen-medium');
   assert.equal(ctx.get('PREFS_DELEGATE_FALLBACK_MODEL'), 'claude-sonnet-4-6');
   const models = (get) => renderPreferenceSkills(get, { cardsPath: path.join(os.tmpdir(), 'cards.html') })['models-and-research'];
   const text = models((key) => ctx.get(key));
-  assert.match(text, /to `agy --model gemini-3\.8-flash-medium`/);
+  assert.match(text, /to `agy --model gemini-4-hydrogen-medium`/);
   assert.match(text, /If it reports a Gemini quota error, use `agy --model claude-sonnet-4-6` instead\./);
 
   const other = context(os.tmpdir(), { answers: { PREFS_DELEGATE_RETRIEVAL: 'other-cli' }, dryRun: true });
@@ -312,7 +312,7 @@ test('agy research runs on gemini-3.8-flash-medium by default', async () => {
   assert.match(models((key) => other.get(key)), /to `other-cli`/);
 });
 
-test('a saved gemini-3.8-flash-high, the old default, follows the models rule to medium; a model of your own stays', async () => {
+test('a saved gemini-3.8-flash-high or gemini-3.8-flash-medium, the old defaults, follows the models rule to gemini-4-hydrogen-medium; a model of your own stays', async () => {
   const ask = async (saved) => {
     const ctx = context(os.tmpdir(), { answers: { PREFS_DELEGATE_RETRIEVAL: 'agy', PREFS_DELEGATE_MODEL: saved }, dryRun: true });
     for (const q of preferences.questions) {
@@ -321,8 +321,9 @@ test('a saved gemini-3.8-flash-high, the old default, follows the models rule to
     }
     return ctx.get('PREFS_DELEGATE_MODEL');
   };
-  assert.equal(await ask('gemini-3.8-flash-high'), 'gemini-3.8-flash-medium');
-  assert.equal(await ask('gemini-3.8-flash-medium'), 'gemini-3.8-flash-medium');
+  assert.equal(await ask('gemini-3.8-flash-high'), 'gemini-4-hydrogen-medium');
+  assert.equal(await ask('gemini-3.8-flash-medium'), 'gemini-4-hydrogen-medium');
+  assert.equal(await ask('gemini-4-hydrogen-medium'), 'gemini-4-hydrogen-medium');
   assert.equal(await ask('my-own-model'), 'my-own-model');
 });
 

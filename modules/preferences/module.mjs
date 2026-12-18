@@ -183,7 +183,7 @@ const TARGETS = {
 };
 
 // Defaults PREFS_DELEGATE_MODEL shipped before; a saved one is moved to the current default.
-const FORMER_DELEGATE_MODELS = ['gemini-3.8-flash-high'];
+const FORMER_DELEGATE_MODELS = ['gemini-3.8-flash-high', 'gemini-3.8-flash-medium'];
 
 export default {
   name: 'preferences',
@@ -381,13 +381,13 @@ export default {
       key: 'PREFS_DELEGATE_MODEL',
       type: 'text',
       message: 'Models: the model that CLI uses for this work (empty: its own default)',
-      default: (ctx) => (String(ctx.get('PREFS_DELEGATE_RETRIEVAL')).trim() === 'agy' ? 'gemini-3.8-flash-medium' : ''),
+      default: (ctx) => (String(ctx.get('PREFS_DELEGATE_RETRIEVAL')).trim() === 'agy' ? 'gemini-4-hydrogen-medium' : ''),
       when: (ctx) => Boolean(String(ctx.get('PREFS_DELEGATE_RETRIEVAL') || '').trim()),
       // A saved answer that is only the old shipped default follows the current models rule
       // (docs/model-map.md); a model the person typed in themselves stays.
       refresh: (ctx, saved) => {
         if (!FORMER_DELEGATE_MODELS.includes(saved)) return saved;
-        const now = 'gemini-3.8-flash-medium';
+        const now = 'gemini-4-hydrogen-medium';
         ctx.info(`PREFS_DELEGATE_MODEL: ${saved} was the old default; the models rule now uses ${now}`);
         return now;
       },
