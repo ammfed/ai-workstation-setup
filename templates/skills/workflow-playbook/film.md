@@ -2,7 +2,7 @@
 
 A working method for a cinematic video where every shot is generated: characters, places and action made with image and video models, cut to a voice-over. It is the second video workflow beside `video.md`. Use `video.md` when real footage carries the story and generation fills gaps. Use this file when generation carries the story.
 
-This method comes from a working AI film-maker's practice and a published end-to-end tutorial (Higgsfield, "How to Make a Wedding Love Story Using AI", August 2026). It extends the workflow playbook and `video.md`: their phases, gates, review pages, wording rules, data rule, media ledger, spend record and consent rules still apply. This file says what is different when every shot is generated.
+This method comes from a working AI film-maker's practice and a published end-to-end tutorial (Higgsfield, "How to Make a Wedding Love Story Using AI", August 2026). It extends the workflow playbook and `video.md`: their stages, gates, review pages, wording rules, data rule, media ledger, spend record and consent rules still apply. This file says what is different when every shot is generated.
 
 - The owner is the person who decides. Agents and workers do the rest.
 - Each rule has a "Why" line. Keep the reason in mind when a case does not fit the words.
@@ -16,7 +16,7 @@ This method comes from a working AI film-maker's practice and a published end-to
 | 1. Brief | Length, screen, audience, spend limit, data rule, consent for any real face | None | Answers the brief cards |
 | 2. Story and script | The story, then the voice-over script | Claude | Signs off the script |
 | 3. Voice-over and shot plan | The voice-over laid under the timeline, each section measured, shots counted | The voice tool | Hears the voice-over, sees the shot plan |
-| 4. Asset library | Characters, places and props, designed and named | Claude lists them, the image model designs them | Locks the assets |
+| 4. Asset library | Three to five style frames of one key moment, then characters, places and props designed in the picked look and named | Claude lists them, the image model designs them | Picks a style frame, then locks the assets |
 | 5. Shot prompts | One prompt per shot or per block | Claude with the `shot-prompts` skill | None. The tests judge the prompts |
 | 6. Low-resolution tests | About four takes per prompt at 480p | The video model | Sees the test reel and the cost of the full run |
 | 7. High-quality run | The chosen takes made again at full quality | The video model | None, unless a take fails |
@@ -72,6 +72,10 @@ Fix the tool set once at the brief (`video.md` rule 1.4). The default set:
    Why: short shots with changing angles keep a generated film alive, and a long generated shot shows its faults.
 
 ## 4. Asset library
+
+**Pick the look first.** Before any asset, make three to five style frames of one key moment of the film, each a different look. The owner picks one, and every asset is then designed in that look. The style frames count against the spend limit.
+
+Why: an asset designed before the look is chosen is designed again once it is.
 
 1. **List the assets from the script.**
    - Claude reads the whole script and lists every character, place and prop it needs.
