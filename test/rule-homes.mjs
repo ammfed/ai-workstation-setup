@@ -215,6 +215,13 @@ export const RULE_HOMES = [
   row('Examples of the current leading models', MODELS),
   row('Before advising what to buy', MODELS, ["fetch each product's own pricing page", 'Mark every claim']),
   row('Research is not finished as a report', MODELS),
+  row('Before you search for a tool, library or product, write 3 other names', MODELS),
+  row('Look in builder hubs', MODELS),
+  row('Filter a GitHub search to cut noise', MODELS),
+  row('Stop searching when varied queries', MODELS),
+  row('Check the health of a candidate', MODELS),
+  row('Fix 3 to 5 must-have criteria', MODELS),
+  row('For anything you act on or repeat', MODELS),
   row('Keep downloaded web pages out of anything that is committed', MODELS),
   row('Brief a helper with one closed task', MODELS, ['Brief a helper with one closed task', 'its brief carries no ownership sentence']),
 

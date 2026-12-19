@@ -739,6 +739,13 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     get('PREFS_LIVE_FACTS') && "Before advising what to buy or which tool to pick, fetch each product's own pricing page and docs that day.",
     get('PREFS_LIVE_FACTS') &&
       "Mark every claim (price, limits, how it connects, such as an API or an MCP server) as checked on the vendor's page, from a third party only, or not checked, and flag sources that disagree.",
+    'Before you search for a tool, library or product, write 3 other names for it. Builders often use different words than the people who sell it.',
+    'Look in builder hubs: GitHub, the package registries (npm, PyPI, crates.io) and Hacker News, including Show HN posts.',
+    'Filter a GitHub search to cut noise: set a star floor (for example above 500), a recent last push, and start from the awesome lists for the domain.',
+    'Stop searching when varied queries keep returning the same 5 to 10 results.',
+    'Check the health of a candidate before you recommend it: its issues get answered, and more than 1 maintainer is active.',
+    'Fix 3 to 5 must-have criteria before you read vendor pages, then judge each candidate against them.',
+    'For anything you act on or repeat, find a second source of a different kind (for example official documentation plus an independent write-up) with a focused 2-minute check. One credible source is enough for a small, low-stakes fact.',
     "Keep downloaded web pages out of anything that is committed, backed up or archived, including the saved copy of a finished worker's files. Keep the extracted text and the link instead. Saved pages carry site keys (captcha, analytics) that secret scans flag, and one flagged file stops the whole backup.",
     get('PREFS_FINDINGS_TO_CHANGE') &&
       'Research is not finished as a report. It ends in a change the user can see, or a decision they can make that leads to one. If nothing changes because of it, say so plainly.',

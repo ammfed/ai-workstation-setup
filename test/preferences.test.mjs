@@ -349,6 +349,17 @@ test('running-workers holds the kit rules for an agent you do not run, and model
   assert.match((await renderHomes())['running-workers'], /^description: "[^\n]*setting up an agent you do not run with a kit: /m);
 });
 
+test('the Research section carries the 7 search-method rules, as plain imperatives', async () => {
+  const research = sectionOf((await renderHomes())['models-and-research'], 'Research');
+  assert.match(research, /write 3 other names for it/);
+  assert.match(research, /GitHub, the package registries \(npm, PyPI, crates\.io\) and Hacker News, including Show HN/);
+  assert.match(research, /a star floor .* a recent last push, and start from the awesome lists/);
+  assert.match(research, /same 5 to 10 results/);
+  assert.match(research, /issues get answered, and more than 1 maintainer is active/);
+  assert.match(research, /Fix 3 to 5 must-have criteria before you read vendor pages/);
+  assert.match(research, /second source of a different kind .* 2-minute check/);
+});
+
 test('facts about current products come from a live, dated source, and the rule can be turned off', async () => {
   const research = sectionOf((await renderHomes())['models-and-research'], 'Research');
   assert.match(research, /the current leading models, tools or products come from a live source checked that day, with its date/);
