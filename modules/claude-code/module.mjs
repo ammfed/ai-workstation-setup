@@ -57,6 +57,9 @@ function installGitleaks(ctx) {
     ].join('; '),
   );
 }
+// Infinitary's card tools, as Claude Code names them; the card voice hook covers these and nothing else.
+export const CARD_VOICE_MATCHER = '^mcp__infinitary__(emit_card|reply)$';
+
 export const GITLEAKS = {
   name: 'gitleaks',
   install: { macos: { pkg: { brew: 'gitleaks' } }, windows: { pkg: { winget: 'Gitleaks.Gitleaks', scoop: 'gitleaks', choco: 'gitleaks' } }, linux: installGitleaks, wsl: installGitleaks },
@@ -329,6 +332,13 @@ export default {
       default: false,
     },
     {
+      key: 'CLAUDE_CARD_VOICE',
+      type: 'confirm',
+      message:
+        "Refuse an Infinitary card or reply whose words break the writing rules (over 120 open words, a sentence over 20 words, more than one question, em dashes, arrows, internal ids, padding words), and say what to fix? A card that is refused is sent again, shorter",
+      default: false,
+    },
+    {
       key: 'CLAUDE_SECRET_SCAN',
       type: 'confirm',
       message:
@@ -551,6 +561,15 @@ export default {
       const script = path.join(claudeDir(ctx), 'hooks', 'git-guard.mjs');
       await ctx.writeFile(script, ctx.template('claude-code/bin/git-guard.mjs'), { onConflict: 'ask' });
       setHook(ctx, 'PreToolUse', 'git-guard.mjs', `node "${script}"`, { matcher: 'Bash' });
+    });
+
+    // A PreToolUse hook on Infinitary's emit_card and reply tools that refuses a card whose words
+    // break the writing rules; see templates/claude-code/bin/card-voice.mjs. Answering no removes it.
+    await ctx.step('card voice hook', async () => {
+      if (!ctx.get('CLAUDE_CARD_VOICE')) return removeHook(ctx, 'PreToolUse', 'card-voice.mjs');
+      const script = path.join(claudeDir(ctx), 'hooks', 'card-voice.mjs');
+      await ctx.writeFile(script, ctx.template('claude-code/bin/card-voice.mjs'), { onConflict: 'ask' });
+      setHook(ctx, 'PreToolUse', 'card-voice.mjs', `node "${script}"`, { matcher: CARD_VOICE_MATCHER });
     });
 
     // gitleaks before every commit, through git's global hooks folder. A hooks folder that is
