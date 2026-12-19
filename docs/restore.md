@@ -129,6 +129,7 @@ It always leaves out:
   branch called `secrets` is kept, and the Secrets archive in `backup/infinitary-export/`;
 - any file gitleaks or the backup's own patterns flag. Only its path is reported;
 - rebuildable folders (`node_modules`, `.venv`, caches) and files over `maxFileMB` (100 MB);
+- one exception, per source: a source with `keepAll: true` (and its own `maxFileMB`) skips the secret-name filter, the secret scan and the size cap above, for material that may leave the machine only inside this encrypted backup, such as a folder of emails and transcripts. Name only such a folder; every file in it is encrypted and stored;
 - everything in `backup/infinitary-export/` except `*.infinitary-recovery` files (the recovery key file included);
 - the files of a git checkout whose commit is on its remote: the restore clones it again.
 

@@ -156,6 +156,10 @@ const git = (dir, args, opts) => run('git', ['-C', dir, ...args], opts);
 // Files read from somewhere other than their own path: a database's snapshot, keyed by the
 // database's path relative to home.
 const snapshotSrc = new Map();
+// Files of a source that sets `keepAll`: backed up whatever their name or content, and up to the
+// source's own `maxFileMB`. For material that may only leave this machine inside the encrypted
+// backup (a folder of emails and transcripts), where a file held back would have no copy at all.
+const keepAllPaths = new Set();
 const srcOf = (p) => snapshotSrc.get(p) || path.join(HOME, p);
 
 /** Glob for one name: `*` is any run of characters, a trailing `/` means folders only. */
@@ -245,7 +249,7 @@ export function resolveSources(sources) {
         const abs = path.join(root, part);
         if (!fs.existsSync(abs)) continue;
         if (!(abs === HOME || abs.startsWith(HOME + path.sep))) die(`source ${abs} is outside your home folder; only home folders are backed up`, 2);
-        out.push({ abs, exclude: s.exclude || [] });
+        out.push({ abs, exclude: s.exclude || [], keepAll: s.keepAll === true, maxFileMB: Number(s.maxFileMB) || 0 });
       }
     }
   }
@@ -308,6 +312,7 @@ function snapshotDatabases(config, log) {
  */
 function walk(config, log) {
   const isSecretName = secretNameTest();
+  keepAllPaths.clear();
   const isBulk = nameMatcher(config.exclude);
   const entries = new Map();
   const checkouts = [];
@@ -322,21 +327,22 @@ function walk(config, log) {
     }
   };
 
-  const visit = (abs, srcRoot, srcExclude, st) => {
+  const visit = (abs, src, st) => {
     const r = rel(abs);
     const name = path.basename(abs);
     const isDir = st.isDirectory();
-    const inSrc = path.relative(srcRoot, abs).split(path.sep).join('/');
+    const inSrc = path.relative(src.abs, abs).split(path.sep).join('/');
     if (!isDir && SQLITE_SIDE.test(name) && snapshotSrc.has(r.replace(SQLITE_SIDE, ''))) return (excluded.other += 1);
-    if (!(!isDir && PLAIN_NAMES.includes(name)) && !GIT_REFS.test(r) && isSecretName(r, name, isDir)) return excluded.secretName.push(r);
-    if (inSrc && (isBulk(inSrc, name, isDir) || nameMatcher(srcExclude)(inSrc, name, isDir))) return (excluded.other += 1);
+    if (!src.keepAll && !(!isDir && PLAIN_NAMES.includes(name)) && !GIT_REFS.test(r) && isSecretName(r, name, isDir)) return excluded.secretName.push(r);
+    if (inSrc && (isBulk(inSrc, name, isDir) || nameMatcher(src.exclude)(inSrc, name, isDir))) return (excluded.other += 1);
     if (st.isSymbolicLink()) {
       entries.set(r, { p: r, t: 'l', l: fs.readlinkSync(abs), mt: Math.floor(st.mtimeMs) });
       return;
     }
     if (st.isFile()) {
-      if (st.size > config.maxFileMB * MB) return excluded.tooLarge.push({ p: r, size: st.size });
+      if (st.size > (src.maxFileMB || config.maxFileMB) * MB) return excluded.tooLarge.push({ p: r, size: st.size });
       entries.set(r, { p: r, t: 'f', m: st.mode & 0o7777, mt: Math.floor(st.mtimeMs), s: st.size, ino: st.ino, dev: st.dev });
+      if (src.keepAll) keepAllPaths.add(r);
       return;
     }
     if (!isDir) return; // sockets, pipes, devices
@@ -362,7 +368,7 @@ function walk(config, log) {
           }
           if (fst.isDirectory()) continue;
           addDirChain(path.dirname(fabs));
-          visit(fabs, srcRoot, srcExclude, fst);
+          visit(fabs, src, fst);
         }
         return;
       }
@@ -374,14 +380,14 @@ function walk(config, log) {
       } catch {
         continue; // removed while walking
       }
-      visit(path.join(abs, n), srcRoot, srcExclude, cst);
+      visit(path.join(abs, n), src, cst);
     }
   };
 
   const roots = resolveSources(config.sources);
   for (const s of roots) {
     addDirChain(path.dirname(s.abs));
-    visit(s.abs, s.abs, s.exclude, fs.lstatSync(s.abs));
+    visit(s.abs, s, fs.lstatSync(s.abs));
   }
   for (const [p, snap] of snapshotSrc) {
     const live = path.join(HOME, p);
@@ -780,7 +786,7 @@ async function backupRun() {
   const fresh = [];
   for (const f of files) {
     const k = known[f.p];
-    if (k && k.s === f.s && k.mt === f.mt && k.ino === f.ino) {
+    if (k && k.s === f.s && k.mt === f.mt && k.ino === f.ino && !(k.held && keepAllPaths.has(f.p))) {
       if (k.held) f.held = true;
       else f.b = k.b;
       continue;
@@ -793,7 +799,7 @@ async function backupRun() {
       entries.delete(f.p);
     }
   }
-  const flagged = secretScan(config, fresh, log);
+  const flagged = secretScan(config, fresh.filter((f) => !keepAllPaths.has(f.p)), log);
   for (const f of fresh) if (flagged.has(f.p)) f.held = true;
   const held = files.filter((f) => f.held).map((f) => f.p);
   for (const p of held) entries.delete(p);

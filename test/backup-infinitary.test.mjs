@@ -186,4 +186,25 @@ test('the Infinitary data folder is backed up without task working folders, sign
   fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify(cfg));
 });
 
+test('a keepAll source backs up secret-named, secret-looking and large files; another source still holds them back', { skip }, () => {
+  const token = `key ghp_${'A1b2C3d4'.repeat(5)}\n`;
+  for (const dir of ['raw', 'plain']) {
+    write(`${dir}/mail/passwords-from-vendor.txt`, 'a mail about a password\n');
+    write(`${dir}/mail/mail-1.eml`, token);
+    fs.writeFileSync(path.join(home, dir, 'mail', 'recording.bin'), Buffer.alloc(1536 * 1024, 5));
+  }
+  const cfg = JSON.parse(fs.readFileSync(path.join(tmp, 'config.json'), 'utf8'));
+  // A first run without keepAll holds the files back; turning it on later must still take them.
+  fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ ...cfg, databases: [], maxFileMB: 1, sources: ['~/raw'] }));
+  assert.equal(backup('run').status, 0);
+  fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ ...cfg, databases: [], maxFileMB: 1, sources: [{ path: '~/raw', keepAll: true, maxFileMB: 2 }, '~/plain'] }));
+  assert.equal(backup('run').status, 0);
+  const to = path.join(tmp, 'restored-keepall');
+  assert.equal(backup('restore', '--identity', holderFile, '--root', to).status, 0);
+  assert.deepEqual(fs.readdirSync(path.join(to, 'raw/mail')).sort(), ['mail-1.eml', 'passwords-from-vendor.txt', 'recording.bin']);
+  assert.equal(fs.readFileSync(path.join(to, 'raw/mail/mail-1.eml'), 'utf8'), token);
+  assert.deepEqual(fs.readdirSync(path.join(to, 'plain/mail')), []);
+  fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify(cfg));
+});
+
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
