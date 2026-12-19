@@ -18,6 +18,11 @@
 // (SECRET_NAMES below, which config.json cannot switch off), and any file that gitleaks or the
 // built-in patterns flag. A flagged file is held back and only its path is reported.
 //
+// A database an app writes while this runs (SQLite in WAL mode: a copy of the file alone misses
+// what still sits in its -wal file) is listed in config.json `databases`. Each run first makes a
+// consistent snapshot of it with SQLite's own VACUUM INTO, backs up the snapshot under the
+// database's own path, and never the live file or its -wal, -shm and -journal files.
+//
 // A folder that is a git checkout with a remote is not copied: its remote, branch and commit
 // are recorded, plus its changed and untracked files, so a restore clones it again at the same
 // commit. A checkout whose commit is on no remote branch is copied whole, .git included.
@@ -75,6 +80,19 @@ export const SECRET_NAMES = [
   'auth.json', 'hosts.yml', 'Cookies', 'Cookies-journal', 'Login Data*', 'Web Data*', 'Local State',
   'auth/', 'secure-keys/', '.ssh/', '.gnupg/', 'keyrings/', '.aws/', '.azure/', '.kube/', '.password-store/',
 ];
+// Where the Secrets backup file of Infinitary is saved (docs/restore.md), relative to home. The
+// app names it Secrets.infinitary-recovery, which the name filter above would drop ("secrets").
+// In this one folder, top level only, the only files kept are *.infinitary-recovery: the archive
+// the app encrypts with the recovery key. Everything else there is refused, the key file the app
+// saves beside it (Secrets.infinitary-recovery-key) first of all. The content scan still reads
+// the archive.
+export const EXPORT_DIR = '.config/ai-workstation-setup/backup/infinitary-export';
+export const EXPORT_KEPT = '*.infinitary-recovery';
+// Branch names are file and folder names under .git/refs; a branch called "secrets" is not a secret.
+const GIT_REFS = /(^|\/)\.git\/(refs\/|logs\/refs\/|packed-refs$)/;
+// A SQLite database's side files; backed up only through its snapshot.
+const SQLITE_SIDE = /-(wal|shm|journal)$/;
+
 // The installer's own answers files match '*.env' but by design never hold a secret (secrets come
 // only from environment variables). They are backed up, and the secret scan still reads them.
 export const PLAIN_NAMES = ['answers.env', 'answers.example.env'];
@@ -105,6 +123,7 @@ function loadConfig({ required = true } = {}) {
     remote: c.remote || '',
     recipients: [].concat(c.recipients || []),
     sources: c.sources || [],
+    databases: c.databases || [],
     exclude: c.exclude || DEFAULT_EXCLUDE,
     maxFileMB: Number(c.maxFileMB) || 100,
     chunkMB: Number(c.chunkMB) || 48,
@@ -134,6 +153,15 @@ const sh = (line, opts = {}) => run('sh', ['-c', line], { timeout: 30_000, ...op
 const has = (bin) => sh(`command -v ${bin}`).code === 0;
 const git = (dir, args, opts) => run('git', ['-C', dir, ...args], opts);
 
+// Files read from somewhere other than their own path: a database's snapshot, keyed by the
+// database's path relative to home.
+const snapshotSrc = new Map();
+// Files of a source that sets `keepAll`: backed up whatever their name or content, and up to the
+// source's own `maxFileMB`. For material that may only leave this machine inside the encrypted
+// backup (a folder of emails and transcripts), where a file held back would have no copy at all.
+const keepAllPaths = new Set();
+const srcOf = (p) => snapshotSrc.get(p) || path.join(HOME, p);
+
 /** Glob for one name: `*` is any run of characters, a trailing `/` means folders only. */
 function nameMatcher(patterns) {
   const compiled = patterns.map((p) => {
@@ -146,6 +174,20 @@ function nameMatcher(patterns) {
     // A pattern with a slash is a path from the source's root; the walk stops at a match, so its
     // contents are never visited.
     compiled.some((c) => (c.dirOnly && !isDir ? false : c.re.test(c.hasSlash ? rel : name)));
+}
+
+/**
+ * Whether a path is left out for its name: SECRET_NAMES, except in the Infinitary export folder
+ * (EXPORT_DIR), where a top-level file is left out unless it matches EXPORT_KEPT.
+ */
+export function secretNameTest() {
+  const secret = nameMatcher(SECRET_NAMES);
+  const kept = nameMatcher([EXPORT_KEPT]);
+  return (rel, name, isDir) => {
+    if (rel === EXPORT_DIR) return false;
+    if (path.posix.dirname(rel) === EXPORT_DIR) return isDir || !kept(rel, name, false);
+    return secret(rel, name, isDir);
+  };
 }
 
 /** Expand `*` in path segments (`~/.claude/projects/*\/memory`). */
@@ -207,13 +249,59 @@ export function resolveSources(sources) {
         const abs = path.join(root, part);
         if (!fs.existsSync(abs)) continue;
         if (!(abs === HOME || abs.startsWith(HOME + path.sep))) die(`source ${abs} is outside your home folder; only home folders are backed up`, 2);
-        out.push({ abs, exclude: s.exclude || [] });
+        out.push({ abs, exclude: s.exclude || [], keepAll: s.keepAll === true, maxFileMB: Number(s.maxFileMB) || 0 });
       }
     }
   }
   // A path listed twice (a glob and the registry) is walked once; the first spec wins.
   const seen = new Set();
   return out.filter((s) => (seen.has(s.abs) ? false : seen.add(s.abs)));
+}
+
+// ---------------------------------------------------------------- database snapshots
+
+const SNAPSHOT_PY = 'import sqlite3,sys\nsrc=sqlite3.connect("file:"+sys.argv[1]+"?mode=ro",uri=True)\ndst=sqlite3.connect(sys.argv[2])\nsrc.backup(dst)\ndst.close()\nsrc.close()';
+const SNAPSHOT_NODE =
+  "const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync(process.argv[1],{readOnly:true});" +
+  "db.exec(\"VACUUM INTO '\"+process.argv[2].replace(/'/g,\"''\")+\"'\");db.close();";
+
+/**
+ * Write a consistent copy of one SQLite database at `dest`, safe while its app writes: SQLite's
+ * VACUUM INTO (the node:sqlite module, else the sqlite3 program), else its online backup API
+ * (python3). Returns the name of the method that worked, or null.
+ */
+export function snapshotDatabase(src, dest) {
+  const quoted = dest.replace(/'/g, "''");
+  const tries = [
+    ['node:sqlite VACUUM INTO', () => run(process.execPath, ['--no-warnings', '-e', SNAPSHOT_NODE, src, dest])],
+    ['sqlite3 VACUUM INTO', () => (has('sqlite3') ? run('sqlite3', ['-readonly', src, `VACUUM INTO '${quoted}'`]) : { code: 127 })],
+    ['python3 backup API', () => (has('python3') ? run('python3', ['-I', '-c', SNAPSHOT_PY, src, dest]) : { code: 127 })],
+  ];
+  for (const [name, attempt] of tries) {
+    fs.rmSync(dest, { force: true });
+    if (attempt().code === 0 && fs.existsSync(dest)) return name;
+  }
+  fs.rmSync(dest, { force: true });
+  return null;
+}
+
+/** Snapshot every database in config.databases that exists; a database that cannot be snapshotted fails the run, never a raw copy. */
+function snapshotDatabases(config, log) {
+  snapshotSrc.clear();
+  const dir = path.join(config.state, 'snapshots');
+  fs.rmSync(dir, { recursive: true, force: true });
+  for (const entry of config.databases) {
+    const abs = expandHome(entry);
+    if (!fs.existsSync(abs)) continue;
+    if (!abs.startsWith(HOME + path.sep)) die(`database ${abs} is outside your home folder; only home folders are backed up`, 2);
+    const p = path.relative(HOME, abs).split(path.sep).join('/');
+    const dest = path.join(dir, p);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    const how = snapshotDatabase(abs, dest);
+    if (!how) die(`could not take a consistent snapshot of ${tilde(abs)} (needs node 22.5+, the sqlite3 program or python3); the backup stops rather than copy a file that is being written`);
+    log(`snapshot of ${tilde(abs)} by ${how}`);
+    snapshotSrc.set(p, dest);
+  }
 }
 
 // ---------------------------------------------------------------- the walk
@@ -223,7 +311,8 @@ export function resolveSources(sources) {
  * folders relative to home. Checkouts with a remote are recorded instead of copied.
  */
 function walk(config, log) {
-  const isSecret = nameMatcher(SECRET_NAMES);
+  const isSecretName = secretNameTest();
+  keepAllPaths.clear();
   const isBulk = nameMatcher(config.exclude);
   const entries = new Map();
   const checkouts = [];
@@ -238,20 +327,22 @@ function walk(config, log) {
     }
   };
 
-  const visit = (abs, srcRoot, srcExclude, st) => {
+  const visit = (abs, src, st) => {
     const r = rel(abs);
     const name = path.basename(abs);
     const isDir = st.isDirectory();
-    const inSrc = path.relative(srcRoot, abs).split(path.sep).join('/');
-    if (!(!isDir && PLAIN_NAMES.includes(name)) && isSecret(r, name, isDir)) return excluded.secretName.push(r);
-    if (inSrc && (isBulk(inSrc, name, isDir) || nameMatcher(srcExclude)(inSrc, name, isDir))) return (excluded.other += 1);
+    const inSrc = path.relative(src.abs, abs).split(path.sep).join('/');
+    if (!isDir && SQLITE_SIDE.test(name) && snapshotSrc.has(r.replace(SQLITE_SIDE, ''))) return (excluded.other += 1);
+    if (!src.keepAll && !(!isDir && PLAIN_NAMES.includes(name)) && !GIT_REFS.test(r) && isSecretName(r, name, isDir)) return excluded.secretName.push(r);
+    if (inSrc && (isBulk(inSrc, name, isDir) || nameMatcher(src.exclude)(inSrc, name, isDir))) return (excluded.other += 1);
     if (st.isSymbolicLink()) {
       entries.set(r, { p: r, t: 'l', l: fs.readlinkSync(abs), mt: Math.floor(st.mtimeMs) });
       return;
     }
     if (st.isFile()) {
-      if (st.size > config.maxFileMB * MB) return excluded.tooLarge.push({ p: r, size: st.size });
+      if (st.size > (src.maxFileMB || config.maxFileMB) * MB) return excluded.tooLarge.push({ p: r, size: st.size });
       entries.set(r, { p: r, t: 'f', m: st.mode & 0o7777, mt: Math.floor(st.mtimeMs), s: st.size, ino: st.ino, dev: st.dev });
+      if (src.keepAll) keepAllPaths.add(r);
       return;
     }
     if (!isDir) return; // sockets, pipes, devices
@@ -277,7 +368,7 @@ function walk(config, log) {
           }
           if (fst.isDirectory()) continue;
           addDirChain(path.dirname(fabs));
-          visit(fabs, srcRoot, srcExclude, fst);
+          visit(fabs, src, fst);
         }
         return;
       }
@@ -289,14 +380,20 @@ function walk(config, log) {
       } catch {
         continue; // removed while walking
       }
-      visit(path.join(abs, n), srcRoot, srcExclude, cst);
+      visit(path.join(abs, n), src, cst);
     }
   };
 
   const roots = resolveSources(config.sources);
   for (const s of roots) {
     addDirChain(path.dirname(s.abs));
-    visit(s.abs, s.abs, s.exclude, fs.lstatSync(s.abs));
+    visit(s.abs, s, fs.lstatSync(s.abs));
+  }
+  for (const [p, snap] of snapshotSrc) {
+    const live = path.join(HOME, p);
+    const st = fs.statSync(snap);
+    addDirChain(path.dirname(live));
+    entries.set(p, { p, t: 'f', m: fs.statSync(live).mode & 0o7777, mt: Math.floor(st.mtimeMs), s: st.size, ino: st.ino, dev: st.dev });
   }
   return { entries, checkouts, excluded, roots: roots.map((s) => rel(s.abs)) };
 }
@@ -451,7 +548,7 @@ function secretScan(config, files, log) {
     if (f.s > 8 * MB) continue;
     let buf;
     try {
-      buf = fs.readFileSync(path.join(HOME, f.p));
+      buf = fs.readFileSync(srcOf(f.p));
     } catch {
       flagged.add(f.p);
       continue;
@@ -475,7 +572,7 @@ function secretScan(config, files, log) {
       const to = path.join(stage, f.p);
       fs.mkdirSync(path.dirname(to), { recursive: true });
       try {
-        fs.copyFileSync(path.join(HOME, f.p), to);
+        fs.copyFileSync(srcOf(f.p), to);
       } catch {
         flagged.add(f.p); // removed since the walk
       }
@@ -556,6 +653,12 @@ export function manifest(config) {
     if (!has(line.split(/\s+/)[0])) continue;
     const r = sh(line, { timeout: 15_000 });
     if (r.code === 0) m.versions[name] = (r.out || r.err).trim().split('\n')[0];
+  }
+  // Infinitary is a .deb installed by hand. A restore installs this version or a newer one: an
+  // older app refuses a data folder a newer one wrote.
+  if (has('dpkg-query')) {
+    const r = sh("dpkg-query -W -f='${Version}' infinitary");
+    if (r.code === 0 && r.out.trim()) m.infinitary = { version: r.out.trim(), format: 'deb', arch: sh('dpkg --print-architecture').out.trim() };
   }
   // Node versions installed with nvm, the default alias, and each one's global npm packages.
   const nvmDir = process.env.NVM_DIR || path.join(HOME, '.nvm');
@@ -672,6 +775,7 @@ async function backupRun() {
   }
 
   const started = Date.now();
+  snapshotDatabases(config, log);
   const { entries, checkouts, excluded, roots } = walk(config, log);
   const cache = loadCache(config) || {};
   const salt = cache.salt || crypto.randomBytes(32).toString('hex');
@@ -682,20 +786,20 @@ async function backupRun() {
   const fresh = [];
   for (const f of files) {
     const k = known[f.p];
-    if (k && k.s === f.s && k.mt === f.mt && k.ino === f.ino) {
+    if (k && k.s === f.s && k.mt === f.mt && k.ino === f.ino && !(k.held && keepAllPaths.has(f.p))) {
       if (k.held) f.held = true;
       else f.b = k.b;
       continue;
     }
     try {
-      f.b = chunkIds(path.join(HOME, f.p), f.s, salt, config.chunkMB);
+      f.b = chunkIds(srcOf(f.p), f.s, salt, config.chunkMB);
       fresh.push(f);
     } catch (err) {
       log(`skipped ${f.p}: ${err.code || err.message}`);
       entries.delete(f.p);
     }
   }
-  const flagged = secretScan(config, fresh, log);
+  const flagged = secretScan(config, fresh.filter((f) => !keepAllPaths.has(f.p)), log);
   for (const f of fresh) if (flagged.has(f.p)) f.held = true;
   const held = files.filter((f) => f.held).map((f) => f.p);
   for (const p of held) entries.delete(p);
@@ -756,7 +860,7 @@ async function backupRun() {
       fs.mkdirSync(path.dirname(out), { recursive: true });
       let data;
       try {
-        data = readChunk(path.join(HOME, t.p), t.i, config.chunkMB, t.size);
+        data = readChunk(srcOf(t.p), t.i, config.chunkMB, t.size);
       } catch {
         return; // removed since it was hashed
       }
@@ -805,6 +909,7 @@ async function backupRun() {
     chunkMB: config.chunkMB,
     shards,
     checkouts,
+    databases: [...snapshotSrc.keys()],
     held,
     leftOut: { secretName: excluded.secretName, tooLarge: excluded.tooLarge },
     repos: repoPlan(config),
@@ -974,6 +1079,15 @@ async function restore() {
     for (const f of c.deleted) fs.rmSync(path.join(dir, f), { force: true });
     cloned.push(dir);
     counts.cloned += 1;
+  }
+
+  // A -wal or -shm file left by an earlier launch of the app would be replayed onto the restored
+  // database; the snapshots are whole without them.
+  for (const db of (index.databases || []).filter(inScope)) {
+    for (const side of ['-wal', '-shm', '-journal']) {
+      const abs = target(db + side);
+      if (fs.existsSync(abs) && !dryRun) setAside(abs, aside), (counts.setAside += 1);
+    }
   }
 
   const entries = index.entries.filter((e) => inScope(e.p));
@@ -1173,7 +1287,7 @@ async function main() {
       const config = loadConfig({ required: false });
       const index = await readIndex(config, await needIdentity(config));
       const { entries, manifest: _m, salt: _s, ...rest } = index;
-      console.log(JSON.stringify({ ...rest, files: entries.filter((e) => e.t === 'f').length, checkouts: index.checkouts.map((c) => ({ p: c.p, url: c.url, head: c.head })) }, null, 2));
+      console.log(JSON.stringify({ ...rest, infinitary: index.manifest?.infinitary || null, files: entries.filter((e) => e.t === 'f').length, checkouts: index.checkouts.map((c) => ({ p: c.p, url: c.url, head: c.head })) }, null, 2));
       return 0;
     }
     case 'init-key':

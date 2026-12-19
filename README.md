@@ -253,7 +253,7 @@ An AI assistant installing for someone follows [docs/install-with-ai.md](docs/in
 ## Restoring on a new machine
 
 `./restore.sh` brings a machine back from the encrypted daily backup, in order: this setup,
-your dotfiles, your vault, the install with your saved answers, every record byte for byte, the
+your dotfiles, your vault, the install with your saved answers, the Infinitary app, every record byte for byte, the
 pinned tool versions, then the sign-ins: [docs/restore.md](docs/restore.md).
 
 ## Sharing this setup

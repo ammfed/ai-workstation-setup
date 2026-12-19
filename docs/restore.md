@@ -1,8 +1,8 @@
 # Restoring on a new machine
 
 One command brings a workstation back from its encrypted backup, in this order: this setup,
-your dotfiles, your vault and raw files, your installer answers and the install, every backed-up
-record byte for byte, the pinned tool versions, and last the sign-ins. Nothing that signs in
+your dotfiles, your vault and raw files, your installer answers and the install, the Infinitary
+app, every backed-up record byte for byte, the pinned tool versions, and last the sign-ins. Nothing that signs in
 is ever in the backup, so the sign-ins are the part you do by hand.
 
 ```sh
@@ -21,7 +21,16 @@ Clone this setup to the same path it had before: the backup records it there, wi
    (`sudo apt-get install git age`, or `brew install git age`). Sign in to GitHub in a terminal
    window: `gh auth login`, then `gh auth setup-git`. The backup and your private repositories
    cannot be cloned before this.
-2. **The key.** `--identity` is the file that opens the backup: a YubiKey identity file
+2. **A keyring.** Infinitary keeps the key that opens your Secrets in the system keyring (GNOME
+   Keyring, KDE Wallet or KeePassXC on Linux, the Keychain on macOS). Sign in to a normal desktop
+   session on the new laptop first, so a keyring exists and is unlocked. Without one, the app
+   cannot open the Secrets you restore later.
+3. **Your Secrets recovery key file.** When you save a Secrets backup, Infinitary also saves a
+   small recovery key file (a 32-byte file, `Secrets.infinitary-recovery-key`) and asks where.
+   Keep that file off the laptop, for example on a USB stick or in a password manager that holds
+   files. You pick it in a dialog on the new laptop; you cannot type or scan it. It is the only
+   thing besides the archive that opens your Secrets, and the backup never holds it.
+4. **The key.** `--identity` is the file that opens the backup: a YubiKey identity file
    (plug the YubiKey in, see [Keys](#keys)) or your interim key file.
 
 ## What each step does
@@ -32,21 +41,55 @@ Clone this setup to the same path it had before: the backup records it there, wi
 | 2 dotfiles | Clones your dotfiles repository at the backed-up commit, then runs its setup script. That script asks for your password, so without a terminal it is listed for you to run instead | safe |
 | 3 vault | Clones your vault and any raw-files mirror at their backed-up commits, and copies the mirror into your raw folder when that folder is empty | safe |
 | 4 installer | Puts your `answers.env` back from the backup, then runs `./install.sh --yes` with it. It runs after the vault, so the installer finds your vault instead of making an empty one. Then it runs your dotfiles' `relink` command, for links that wait for a folder the installer makes | safe |
-| 5 records | Puts every backed-up file back with its content, mode and time, and links as links. A git checkout found inside a record folder is cloned again at its commit, with its changed files on top | safe |
-| 6 tools | Installs the pinned versions: Node versions and global npm packages, uv, pipx and cargo tools, and the Claude Code version. Then it lists every program in `~/.local/bin` that differs from the backup, and the apt packages and snaps the backed-up machine had that are missing here, with the command to install them (it needs your password, so you run it) | safe |
-| 7 sign-ins | Lists what to sign in to again | safe |
-| 8 verify | Compares every restored file with the backup, byte for byte, and each checkout's commit | safe |
+| 5 infinitary | Installs the Infinitary app on Debian and Ubuntu: the version the backup recorded, or a newer one when that release is no longer listed, never an older one (an older app refuses a data folder a newer app wrote). It reads the downloads page at getinfinitary.com, checks the file against the SHA-256 published there, then runs `sudo apt-get install`. That asks for your password, so without a terminal the exact command is left for you. On other systems it lists the download to install by hand. Do not open the app yet | safe |
+| 6 records | Puts every backed-up file back with its content, mode and time, and links as links. A git checkout found inside a record folder is cloned again at its commit, with its changed files on top | safe |
+| 7 tools | Installs the pinned versions: Node versions and global npm packages, uv, pipx and cargo tools, and the Claude Code version. Then it lists every program in `~/.local/bin` that differs from the backup, and the apt packages and snaps the backed-up machine had that are missing here, with the command to install them (it needs your password, so you run it) | safe |
+| 8 sign-ins | Lists what to sign in to again | safe |
+| 9 verify | Compares every restored file with the backup, byte for byte, and each checkout's commit | safe |
 
 `--step <name>` runs one step, and `--from <name>` runs from that step on. A file that is
 already right is left alone. A file in the way is moved to
 `~/.local/state/ai-workstation-setup/backup/set-aside/<time>/`, never deleted.
 
+## Infinitary on the new laptop
+
+Do these after `restore.sh` ends and before you use the app. Do not open Infinitary earlier: a
+first launch makes an empty data folder, and step 6 would have to set it aside.
+
+1. Open Infinitary. It finds your projects, tasks, directions, automations and knowledge, which
+   came back with the records in its data folder (`~/.config/infinitary` on Linux). The two
+   databases come from consistent snapshots, and a leftover `-wal` or `-shm` file beside them is
+   set aside, never replayed. The records step stops while Infinitary is running.
+2. Open Secrets, then Access, history & recovery, then Backup and restore, and choose to
+   restore. Pick the archive the restore put in
+   `~/.config/ai-workstation-setup/backup/infinitary-export/` (`Secrets.infinitary-recovery`),
+   then pick the recovery key file that was saved with that archive. The app then stores its key
+   in the new keyring. If it says there is no keyring, create one (Passwords and Keys, or KDE
+   Wallet, and make the default keyring), then try again.
+3. Sign in again to each model account the app lists (Claude, Codex, Grok, OpenRouter), and to
+   each forge it asks for. Sign-ins are never in the backup.
+
+Keep the backup current. Each save in Secrets, Access, history & recovery, Backup and restore
+makes a new recovery key and never overwrites an older archive, so an archive only opens with the
+key that was saved with it. After you add or change a Secret, save a new archive into
+`~/.config/ai-workstation-setup/backup/infinitary-export/` and keep its key file off the laptop,
+with a note of which archive it belongs to. Use the newest pair on a restore. Never save the key
+file into that folder: only `*.infinitary-recovery` files there are backed up, and the folder's
+other files, `Secrets.infinitary-recovery-key` included, are left out on purpose.
+
+Open tasks: a task's working folder is not in the backup. It is a linked copy of a repository that
+a restore clones fresh, so a restored copy would have a broken link. After a restore, each open
+task starts again from its pushed branch. Work a task had not committed and pushed is lost, so
+push work you care about before the laptop is at risk.
+
 ## Sign in again
 
-The backup never holds a key, token, password, cookie or sign-in file, encrypted or not. After a
+The backup never holds a key, token, password, cookie or sign-in file, encrypted or not. The one
+exception is the encrypted Secrets backup file above, which only the recovery key opens. After a
 restore:
 
 - GitHub (done before the restore).
+- Infinitary: its Secrets and model sign-ins (see above).
 - Claude Code: run `claude` once and sign in, and open the Claude desktop app once.
 - Every tool the installer lists under "Left for you to do" (ClickUp, Composio, Google
   Workspace, an agent CLI), and the keys you keep in environment variables (`CLICKUP_TOKEN`,
@@ -59,11 +102,18 @@ restore:
 ## What is in the backup
 
 The daily backup (the daily-sync module, `DAILY_SYNC_BACKUP`) keeps what GitHub does not
-already hold: Firstmate's `data/`, `state/` and `config/` in its home and in every second-mate
+already hold: Infinitary's data folder (on Linux `~/.config/infinitary`, on macOS `~/Library/Application Support/infinitary`; without its sign-in, forge token, browser profile, key and Secrets folders, its models, its caches and the working folders of tasks), with `firstmate.db` and `knowledge.db` taken from a consistent snapshot, the
+Secrets backup file in `backup/infinitary-export/`, Firstmate's `data/`, `state/` and `config/` in its home and in every second-mate
 home its registry lists, Claude Code's memory folders, this setup's saved answers and state in
 `~/.config/ai-workstation-setup`, and the folders and files you add to `sources` in
 `~/.config/ai-workstation-setup/backup/config.json`. It also records the manifest of every tool
 version on the machine.
+
+`databases` in the same file lists SQLite databases an app writes while the backup runs. Each run
+makes a copy with SQLite's `VACUUM INTO` (or its backup API) first, backs up that copy under the
+database's own name, and never the live file or its `-wal` and `-shm` files. A listed database
+that cannot be copied this way stops the run; it is never copied raw. The snapshot needs Node
+22.5 or newer, the `sqlite3` program or `python3`.
 
 The repositories a restore clones first are `repos` in the same file: each has a `name`
 (`dotfiles`, `template`, `vault`, or your own), a `path`, and optionally `setup` (a command run
@@ -74,9 +124,13 @@ a repository whose commit is on no branch of its remote, because a restore canno
 It always leaves out:
 
 - files whose names say they hold secrets (`.env` (the installer's own `answers.env` is kept), `*.pem`, `*.key`, `id_*`, `*token*`,
-  `*secret*`, `*credential*`, `.claude.json`, `auth/`, `.ssh/` and others), whatever the config says;
+  `*secret*`, `*credential*`, `.claude.json`, `auth/`, `.ssh/` and others), whatever the config says.
+  Two names are not judged this way: the branch names under a git checkout's `.git/refs`, so a
+  branch called `secrets` is kept, and the Secrets archive in `backup/infinitary-export/`;
 - any file gitleaks or the backup's own patterns flag. Only its path is reported;
 - rebuildable folders (`node_modules`, `.venv`, caches) and files over `maxFileMB` (100 MB);
+- one exception, per source: a source with `keepAll: true` (and its own `maxFileMB`) skips the secret-name filter, the secret scan and the size cap above, for material that may leave the machine only inside this encrypted backup, such as a folder of emails and transcripts. Name only such a folder; every file in it is encrypted and stored;
+- everything in `backup/infinitary-export/` except `*.infinitary-recovery` files (the recovery key file included);
 - the files of a git checkout whose commit is on its remote: the restore clones it again.
 
 Each file is gzipped and encrypted with age before it leaves the machine. The repository holds
