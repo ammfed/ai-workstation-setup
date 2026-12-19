@@ -142,7 +142,7 @@ Each rule sits under the part of the work it belongs to. Rules the playbook or t
 31. **Slices with a visible result, the most visible first.** Cut the build into slices. Each slice is one pull request with a result the owner can see. Put cheap, critical pieces that people will notice first. Never save the result for a big build at the end.
 
     Why: people outside the build judge progress by what they can see, and a big final build hides problems until it is too late.
-32. **Prove the stack in small pieces first.** Test each part of the planned stack in a small experiment before adopting it, and make the first working slice a thin slice of that stack, so nothing is thrown away later.
+32. **Prove the stack in small pieces first.** Test each part of the planned stack in a small experiment before adopting it, and make the first working slice a thin slice of that stack, so nothing is thrown away later. The first slice is one whole journey on staging with sample data, and the spec's plan numbers every slice on the mockup (playbook rule 1.6).
 
     Why: a stack adopted whole fails late and expensively.
 33. **Everything shown as working must work.** A demo shows only what is technically feasible, with no fake figures.
@@ -163,7 +163,7 @@ Each rule sits under the part of the work it belongs to. Rules the playbook or t
 
 ## Ship
 
-38. **Shipped means real use.** A product ships when it runs in the approved environment, with real sign-in, real data signed off, and the first real users' work done in it. A demo does not count.
+38. **Shipped means real use.** A product ships when it runs in the approved environment, with real sign-in, real data signed off, and the first real users' work done in it. A demo does not count. Ship starts with a pilot: a few real users on real data, and everyone else follows after the owner's go (playbook rule 1.6).
 
     Why: calling a demo shipped hides the hardest part of the work.
 39. **An AI's actions leave a record.** Before any real data, record every action the AI takes or proposes: who allowed it, what was done and when.
