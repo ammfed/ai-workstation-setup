@@ -139,6 +139,13 @@ export function buildConfig(ctx, base) {
   return config;
 }
 
+const INFINITARY_DATABASES = ['~/.config/infinitary/firstmate.db', '~/.config/infinitary/knowledge/knowledge.db'];
+const INFINITARY_EXCLUDE = [
+  'accounts/', 'auth/', 'secrets/', 'local-door/', 'phone-door/', 'custom-auth.json', '*.auth', '*-auth.json', 'key', '*-key', '*_key',
+  '*key.json', 'pin', 'run.json', 'Singleton*', 'Cache/', 'Code Cache/', 'GPUCache/', 'Dawn*Cache/', 'Crashpad/', 'Dictionaries/',
+  'blob_storage/', 'Shared Dictionary/', 'Local Storage/', 'Session Storage/', 'SharedStorage*', 'Network Persistent State',
+];
+
 /** The backup's config.json: what goes in, where it goes, and what a restore clones first. */
 export function buildBackupConfig(ctx) {
   const tilde = (p) => (p.startsWith(ctx.home + path.sep) ? `~${p.slice(ctx.home.length)}` : p);
@@ -148,6 +155,10 @@ export function buildBackupConfig(ctx) {
     // Firstmate's records, state and config, in its home and every second-mate home its registry lists.
     ...(fmHome ? [{ path: tilde(ctx.path(fmHome)), parts: ['data', 'state', 'config'], registry: true }] : []),
     '~/.claude/projects/*/memory',
+    // Infinitary's own data folder (Linux path). Its sign-in, key and Secrets folders and the
+    // browser caches stay out; the two databases come from snapshots (`databases` below).
+    { path: '~/.config/infinitary', exclude: INFINITARY_EXCLUDE },
+    // Includes backup/infinitary-export/, where the Secrets backup file is saved (docs/restore.md).
     '~/.config/ai-workstation-setup',
     tilde(path.join(ctx.repoRoot, 'answers.env')),
     ...list(ctx.get('DAILY_SYNC_BACKUP_SOURCES')),
@@ -156,6 +167,7 @@ export function buildBackupConfig(ctx) {
     remote: ctx.get('DAILY_SYNC_BACKUP_REMOTE'),
     recipients: [],
     sources,
+    databases: INFINITARY_DATABASES,
     maxFileMB: 100,
     repos: [
       { name: 'template', path: tilde(ctx.repoRoot) },
