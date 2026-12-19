@@ -2,7 +2,8 @@
 // card-voice - a Claude Code PreToolUse hook on Infinitary's emit_card and reply tools that
 // refuses a card whose words break the writing rules, and names each fault and its fix. Installed
 // by ai-workstation-setup (claude-code module, CLAUDE_CARD_VOICE, off unless you say yes) into
-// ~/.claude/hooks. Infinitary runs user-settings hooks before every crewmate call on every model.
+// ~/.claude/hooks. Once the person has pressed Turn on for it under Settings, General, Hooks in Infinitary, the app
+// runs it before each crewmate call it covers, on every model; until then it does nothing.
 //
 // Why a hook and not a rule: the rules sat among dozens of directions and used judgment words
 // ("minimal", "plain"), and nothing checked a card before it showed. A hook is enforced, and the
@@ -23,7 +24,6 @@
 // errors: an unreadable payload, an unreadable body file or a late payload allows the call.
 
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -158,31 +158,22 @@ export function faults(parts) {
 }
 
 /** Body text of the card: the body, else the file named by body_file, else null. */
-function bodyOf(input, readFile) {
+function bodyOf(input, cwd, readFile) {
   if (typeof input.body === 'string') return input.body;
   if (typeof input.body_file !== 'string' || !input.body_file) return null;
   const file = input.body_file;
-  const home = os.homedir();
-  const places = path.isAbsolute(file) ? [file] : [path.resolve(file)];
-  if (!path.isAbsolute(file)) {
-    // A relative body_file is relative to the task's card body folder, which the payload does not name.
-    const crew = path.join(process.env.CLAUDE_CONFIG_DIR ? path.dirname(process.env.CLAUDE_CONFIG_DIR) : home, '.config', 'infinitary', 'crewmates');
-    try {
-      const found = fs.readdirSync(crew).map((d) => path.join(crew, d, 'card-bodies', file)).filter((p) => fs.existsSync(p));
-      found.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
-      places.push(...found);
-    } catch {
-      // no such folder
-    }
+  try {
+    if (path.isAbsolute(file)) return readFile(file);
+    // Infinitary reads a relative body_file only from the task's own card body folder. The task's
+    // working copy is <data>/worktrees/<id> and that folder is <data>/crewmates/<id>/card-bodies.
+    if (typeof cwd !== 'string' || path.basename(path.dirname(cwd)) !== 'worktrees') return null;
+    const folder = path.join(path.dirname(path.dirname(cwd)), 'crewmates', path.basename(cwd), 'card-bodies');
+    const full = path.resolve(folder, file);
+    if (path.relative(folder, full).startsWith('..')) return null;
+    return readFile(full);
+  } catch {
+    return null;
   }
-  for (const p of places) {
-    try {
-      return readFile(p);
-    } catch {
-      // try the next place
-    }
-  }
-  return null;
 }
 
 /** The deny reason for one PreToolUse payload, or '' when the call may run. */
@@ -193,7 +184,7 @@ export function refusal(input, readFile = (p) => fs.readFileSync(p, 'utf8')) {
   const found = faults({
     title: typeof t.title === 'string' ? t.title : '',
     reply: [t.reply, t.text].filter((x) => typeof x === 'string').join('\n'),
-    body: bodyOf(t, readFile),
+    body: bodyOf(t, input.cwd, readFile),
   });
   if (!found.length) return '';
   return `Card voice: not shown. Fix ${found.length > 1 ? 'these' : 'this'} and send it again.\n${found.map((f, i) => `${i + 1}. ${f}`).join('\n')}`;

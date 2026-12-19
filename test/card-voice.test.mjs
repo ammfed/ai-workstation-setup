@@ -1,6 +1,6 @@
-// The card voice hook (templates/claude-code/bin/card-voice.mjs). Intent: the captain's words
-// "You always don't follow my output rules in the layout and writing of your cards" and "Fix this
-// repeated pattern of ignoring them"; the limits are the ones the approved plan sets.
+// The card voice hook (templates/claude-code/bin/card-voice.mjs). Intent: cards must follow the
+// person's writing rules (short, one question, plain words), and a card that breaks them is refused
+// with the fix named. The limits are the ones the hook's header lists.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -14,8 +14,8 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const script = path.join(repoRoot, 'templates', 'claude-code', 'bin', 'card-voice.mjs');
 
 // Runs the shipped hook once as Infinitary would before a card; '' when allowed.
-function reply(toolInput, tool = 'mcp__infinitary__emit_card', raw) {
-  const input = raw ?? JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: toolInput });
+function reply(toolInput, tool = 'mcp__infinitary__emit_card', raw, cwd) {
+  const input = raw ?? JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: toolInput, cwd });
   const r = spawnSync(process.execPath, [script], { input, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   if (!r.stdout) return '';
@@ -33,7 +33,7 @@ const GOOD = `<p>The hook is built and installed. People will not notice it; car
 <input type="hidden" name="token" value="x"></form>
 <script>const a = "one two three"; // ignored -> text</script><style>.a { content: "—" }</style>
 <svg viewBox="0 0 10 10"><text>${words(200)}</text></svg>
-<details><summary>Evidence</summary><p>Run over forty saved cards. Twenty-seven failed.</p></details>`;
+<details><summary>Evidence</summary><p>Run over sample cards.</p></details>`;
 
 test('a short card with one question, hidden fields, scripts and a long svg passes', () => {
   assert.equal(reply({ title: 'Card voice hook is ready', body: GOOD }), '');
@@ -78,7 +78,7 @@ test('an em dash is refused anywhere, and an arrow only in open text', () => {
 });
 
 test('task codes, direction ids, card ids and commit hashes are refused in open text, not in details', () => {
-  for (const id of ['PERS-10', 'd:fm-no-em-dashes', 'card-592250e6-33', 'card-6cad1366-firstmate-move-prefs', '65ba8ea', '65ba8ea1cada3a1b9c0d2e3f4a5b6c7d8e9f0a1b']) {
+  for (const id of ['ABC-12', 'd:example-rule', 'card-1a2b3c4d-5', 'card-5e6f7a8b-example-name', '3fa91c2', '3fa91c2d4e5b60718293a4b5c6d7e8f901a2b3c4']) {
     assert.match(reply({ title: 't', body: `<p>See ${id} for more.</p>` }), /internal ids/, id);
     assert.equal(reply({ title: 't', body: `<details><p>See ${id} for more.</p></details>` }), '', `${id} folded`);
   }
@@ -93,7 +93,7 @@ test('padding words are refused wherever they stand', () => {
 });
 
 test('one reason names every fault, each with a fix', () => {
-  const why = reply({ title: 'Big \u2014 card', body: `<p>${words(30)}. See PERS-10 -&gt; done.</p><input name="a"><input name="b">` });
+  const why = reply({ title: 'Big \u2014 card', body: `<p>${words(30)}. See ABC-12 -&gt; done.</p><input name="a"><input name="b">` });
   for (const part of ['over 20 words', 'asks 2 questions', 'em dash', 'arrow shorthand', 'internal ids']) assert.match(why, new RegExp(part));
   assert.match(why, /^Card voice: not shown\. Fix these and send it again\.\n1\. /);
 });
@@ -110,6 +110,22 @@ test('body_file is read when it is absolute, and an unreadable file or payload a
   fs.rmSync(dir, { recursive: true });
 });
 
+test('a relative body_file is read from the task card folder named by the payload cwd, and nowhere else', () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-data-'));
+  const work = path.join(data, 'worktrees', 'abc123');
+  const folder = path.join(data, 'crewmates', 'abc123', 'card-bodies');
+  fs.mkdirSync(work, { recursive: true });
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, 'card.html'), `<p>${words(21)}.</p>`);
+  fs.writeFileSync(path.join(work, 'index.html'), `<p>${words(21)}.</p>`);
+  fs.writeFileSync(path.join(work, 'other.html'), `<p>${words(21)}.</p>`);
+  assert.match(reply({ title: 't', body_file: 'card.html' }, undefined, undefined, work), /over 20 words/);
+  assert.equal(reply({ title: 't', body_file: 'index.html' }, undefined, undefined, work), '', 'a working copy file is not the card');
+  assert.equal(reply({ title: 't', body_file: '../../../../worktrees/abc123/other.html' }, undefined, undefined, work), '', 'no leaving the card folder');
+  assert.equal(reply({ title: 't', body_file: 'card.html' }), '', 'no cwd: allowed');
+  fs.rmSync(data, { recursive: true });
+});
+
 test('the card voice hook is off unless the person says yes, and on it registers on emit_card and reply only', () => {
   const run = (text) => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-home-'));
@@ -122,6 +138,8 @@ test('the card voice hook is off unless the person says yes, and on it registers
   const off = run('');
   assert.doesNotMatch(off.out, /would (write|update).*card-voice/, off.out);
   const on = run('CLAUDE_CARD_VOICE=yes\n');
+  assert.match(on.out, /Settings, General, Hooks/, 'the person is told to turn the hook on in Infinitary');
+  assert.doesNotMatch(off.out, /Settings, General, Hooks/);
   assert.match(on.out, /PreToolUse hook card-voice\.mjs/, on.out);
   assert.ok(on.out.includes(`would write ${path.join(on.home, '.claude', 'hooks', 'card-voice.mjs')}`), on.out);
   const matcher = new RegExp(CARD_VOICE_MATCHER);

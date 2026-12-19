@@ -570,6 +570,7 @@ export default {
       const script = path.join(claudeDir(ctx), 'hooks', 'card-voice.mjs');
       await ctx.writeFile(script, ctx.template('claude-code/bin/card-voice.mjs'), { onConflict: 'ask' });
       setHook(ctx, 'PreToolUse', 'card-voice.mjs', `node "${script}"`, { matcher: CARD_VOICE_MATCHER });
+      ctx.todo('Infinitary runs no hook until you turn it on: open Settings, General, Hooks, turn the Hooks row on, then press Turn on beside card-voice.mjs');
     });
 
     // gitleaks before every commit, through git's global hooks folder. A hooks folder that is
