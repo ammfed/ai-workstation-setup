@@ -121,7 +121,7 @@ test('a relative body_file is read from the task card folder named by the payloa
   fs.writeFileSync(path.join(work, 'other.html'), `<p>${words(21)}.</p>`);
   assert.match(reply({ title: 't', body_file: 'card.html' }, undefined, undefined, work), /over 20 words/);
   assert.equal(reply({ title: 't', body_file: 'index.html' }, undefined, undefined, work), '', 'a working copy file is not the card');
-  assert.equal(reply({ title: 't', body_file: '../../../../worktrees/abc123/other.html' }, undefined, undefined, work), '', 'no leaving the card folder');
+  assert.equal(reply({ title: 't', body_file: '../../../worktrees/abc123/other.html' }, undefined, undefined, work), '', 'no leaving the card folder');
   assert.equal(reply({ title: 't', body_file: 'card.html' }), '', 'no cwd: allowed');
   fs.rmSync(data, { recursive: true });
 });
