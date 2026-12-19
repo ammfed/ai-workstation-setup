@@ -10,30 +10,30 @@ Playbook rule 4.9 points here. This file lists the deliverables a client expects
 
 | Deliverable | Stage | Reader | Made when | Built from |
 | --- | --- | --- | --- | --- |
-| Alignment slides | 2. Research | The lead | The owner approves the Research gate, before Feel starts | The fixed cards of the first and last requirements rounds (rule 3.2), the build, reuse or stop answer, and the vision as one line each. Format: `slides.md`. The lead's yes starts Feel. A no sends the work back to Research |
+| Alignment slides | 2. Research | The lead | The owner approves the Research gate, before Feel starts | The fixed cards of the first and last requirements rounds (rule 3.2), the build, reuse or stop answer, and the vision as one line each. Format: `slides.md` |
 | Demo | 4. See, then 7. Build | The lead and the users | The mockup runs through the main journeys, and again for each slice (building.md rule 29) | The preview link, never a screenshot of it |
 | Statement of work | 6. Spec | The lead | The spec is written | The spec's problem, solution and out-of-scope sections, and what the try-out changed |
-| Final build (live) | 8. Ship | Everyone who uses it | After the pilot, on the owner's go (rule 1.6) | The reviewed, merged result running in the approved environment |
-| Source code | 7. Build | The client's team | The last Build item is merged | The repository, handed over with its README, the access to it and a named owner on the client side |
-| Handover pack | 8. Ship | The owner on the client side, and the users | The handover item (rule 1.6) | That item's parts: user guide, admin guide, access list, sign-off line |
+| Final build (live) | 8. Ship | Everyone who uses it | The owner's go after the pilot (rule 1.6) | The reviewed, merged result running in the approved environment, open to everyone |
+| Source code | 8. Ship | The client's team | The handover item (rule 1.6) | The repository, handed over with its README, the access to it and a named owner on the client side |
+| Handover pack | 8. Ship | The owner on the client side, and the users | The handover item (rule 1.6) | That item's five parts, an access list and a sign-off line |
 
 ### Second priority: when it applies
 
 | Deliverable | Stage | Reader | The agent drafts it when | Built from |
 | --- | --- | --- | --- | --- |
 | Project brief | 2. Research | The lead | The lead wants one page of the Research outcome, after the alignment slides | The same cards as the alignment slides |
-| Status report | 8. Ship | The lead | The owner answers Keep on a preview page | The preview page |
-| Solution design and security | 7. Build | IT and the security approver | The system design item, the first Build item (rule 1.6), is done | The system design, and the approver's checklist (rule 3.2) |
+| Status report | 8. Ship | The lead | The work runs long, and the owner answers Keep on a preview page | The preview page |
+| Solution design and security | 7. Build | IT and the security approver | IT must approve it, and the system design item, the first Build item (rule 1.6), is done | The system design, and the approver's checklist (rule 3.2) |
 | Test report | 7. Build | The lead, and IT | The ready-to-run check item (rule 1.6) is done | That item's results, and the CI run of the last pull request |
 | Release notes | 8. Ship | The users | The merge that ships | The merged pull requests, in the users' words |
-| Training video | 8. Ship | The users | The owner asks for it, after the pilot | The three most common tasks of the user guide, made with `video.md` |
+| Training video | 8. Ship | The users | The handover item (rule 1.6), when the users need it | The three most common tasks of the user guide, made with `video.md` |
 | Closure report | 9. Learn | The lead, and the people the lead reports to | The day of the first use check (rule 1.6) | The measure at the start and now, and what users reported (rule 9.5) |
 
 ### Extra: only if the client asks
 
-Business case, user research report, design files, brand assets, project plan, risk log, data migration plan and support plan. The owner says which one, and the agent drafts it from what the owner approved. Two have a source in the work: the user research report comes from what the users did at the checkpoint page, and design files and brand assets come from the locked design system.
+Business case, user research report, design files, brand assets, project plan, risk log, data migration plan and support plan. The owner says which one, and the agent drafts it from what the owner approved: a business case if funding needs a yes, and a data migration plan if old data moves. Two have a source in the work: the user research report comes from what the users did at the checkpoint page, and design files and brand assets come from the locked design system.
 
-Capture, Feel, See and Lock get no document of their own. The closure report also feeds the owner's own progress report, when the owner writes one.
+Capture, Feel and Lock get no deliverable of their own. The closure report also feeds the owner's own progress report, when the owner writes one.
 
 ## Format
 
@@ -68,8 +68,9 @@ Copy the block for the document, fill each line, and cut a line that has nothing
 ```markdown
 # <Project>: user research report, <date>
 
-Thank you for trying <prototype>.
+For the lead.
 
+- **Who tried <prototype>, and what they did:**
 - **What we saw:**
 - **What changes:**
 - **What stays, and why:**

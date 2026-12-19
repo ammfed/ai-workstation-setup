@@ -163,7 +163,7 @@ Each rule sits under the part of the work it belongs to. Rules the playbook or t
 
 ## Ship
 
-38. **Shipped means real use.** A product ships when it runs in the approved environment, with real sign-in, real data signed off, and the first real users' work done in it. A demo does not count. Ship starts with a pilot: a few real users on real data, and everyone else follows after the owner's go (playbook rule 1.6).
+38. **Shipped means real use.** A product ships when it runs in the approved environment, with real sign-in, real data signed off, and the first real users' work done in it. A demo does not count. Ship starts with a pilot: the merged build in the approved environment, open only to a few real users on real data, and everyone else follows after the owner's go (playbook rule 1.6).
 
     Why: calling a demo shipped hides the hardest part of the work.
 39. **An AI's actions leave a record.** Before any real data, record every action the AI takes or proposes: who allowed it, what was done and when.

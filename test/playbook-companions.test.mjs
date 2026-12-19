@@ -70,7 +70,7 @@ test('each stage gets a drafted stakeholder document that the agent never sends 
   const docs = fs.readFileSync(path.join(playbook, 'stakeholder-docs.md'), 'utf8');
   assert.match(skill, /9\. \*\*Draft each stage's stakeholder document, and never send it\.\*\*/);
   assert.match(skill, /The agent never sends it\./);
-  assert.match(skill, /A stakeholder document \(rule 4\.9\) is a dated record/);
+  assert.match(skill, /A deliverable in stakeholder-docs\.md \(rule 4\.9\)[^\n]*is a dated record/);
   // Source: the approved deliverables list (standard business names, three tiers).
   for (const doc of ['Project brief', 'User research report', 'Statement of work', 'Solution design and security', 'Status report', 'Closure report', 'Handover pack']) {
     assert.match(docs, new RegExp(`^### ${doc}$`, 'm'), `${doc} has a template`);
@@ -82,6 +82,9 @@ test('each stage gets a drafted stakeholder document that the agent never sends 
   for (const doc of ['Project brief', 'Status report', 'Solution design and security', 'Test report', 'Release notes', 'Training video', 'Closure report']) {
     assert.match(tier('Second priority'), new RegExp(`\\| ${doc} \\|`), `${doc} is second priority`);
   }
+  assert.match(tier('Essential'), /\| Source code \| 8\. Ship \|/);
+  assert.match(tier('Second priority'), /\| Status report \|[^\n]*runs long/);
+  assert.match(docs, /Capture, Feel and Lock get no deliverable of their own\./);
   assert.match(tier('Extra'), /Business case, user research report, design files, brand assets, project plan, risk log, data migration plan and support plan\./);
   for (const old of ['Scope note', 'Progress note', 'Handover page', 'Results note', 'Try-out note']) {
     assert.doesNotMatch(docs, new RegExp(old), `${old} is renamed`);
