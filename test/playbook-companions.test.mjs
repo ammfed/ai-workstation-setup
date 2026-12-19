@@ -70,10 +70,34 @@ test('each stage gets a drafted stakeholder document that the agent never sends 
   const docs = fs.readFileSync(path.join(playbook, 'stakeholder-docs.md'), 'utf8');
   assert.match(skill, /9\. \*\*Draft each stage's stakeholder document, and never send it\.\*\*/);
   assert.match(skill, /The agent never sends it\./);
-  assert.match(skill, /A stakeholder document \(rule 4\.9\) is a dated record/);
-  for (const doc of ['Project brief', 'Try-out note', 'Scope note', 'System and security page', 'Progress note', 'Results note']) {
-    assert.match(docs, new RegExp(`\\| ${doc} \\|`), `${doc} is in the set`);
+  assert.match(skill, /A deliverable in stakeholder-docs\.md \(rule 4\.9\)[^\n]*is a dated record/);
+  // Source: the approved deliverables list (standard business names, three tiers).
+  for (const doc of ['Project brief', 'User research report', 'Statement of work', 'Solution design and security', 'Status report', 'Closure report', 'Handover pack']) {
     assert.match(docs, new RegExp(`^### ${doc}$`, 'm'), `${doc} has a template`);
   }
+  const tier = (name) => docs.split(new RegExp(`^### ${name}`, 'm'))[1].split(/^###? /m)[0];
+  for (const doc of ['Alignment slides', 'Demo', 'Statement of work', 'Final build \\(live\\)', 'Source code', 'Handover pack']) {
+    assert.match(tier('Essential'), new RegExp(`\\| ${doc} \\|`), `${doc} is essential`);
+  }
+  for (const doc of ['Project brief', 'Status report', 'Solution design and security', 'Test report', 'Release notes', 'Training video', 'Closure report']) {
+    assert.match(tier('Second priority'), new RegExp(`\\| ${doc} \\|`), `${doc} is second priority`);
+  }
+  assert.match(tier('Essential'), /\| Source code \| 8\. Ship \|/);
+  assert.match(tier('Second priority'), /\| Status report \|[^\n]*runs long/);
+  assert.match(docs, /Capture, Feel and Lock get no deliverable of their own\./);
+  assert.match(tier('Extra'), /Business case, user research report, design files, brand assets, project plan, risk log, data migration plan and support plan\./);
+  for (const old of ['Scope note', 'Progress note', 'Handover page', 'Results note', 'Try-out note']) {
+    assert.doesNotMatch(docs, new RegExp(old), `${old} is renamed`);
+  }
   assert.match(docs, /No hosted page\./);
+});
+
+test('the playbook states the three fixes as stage steps', () => {
+  const skill = fs.readFileSync(path.join(playbook, 'SKILL.md'), 'utf8');
+  const building = fs.readFileSync(path.join(playbook, 'building.md'), 'utf8');
+  assert.match(skill, /\*\*Each stage opens with a plain guide\.\*\*[^\n]*what they get[^\n]*what they decide[^\n]*what they can skip/);
+  assert.match(skill, /\*\*A first slice that works end to end\.\*\*[^\n]*on staging, with sample data/);
+  assert.match(skill, /\*\*A pilot item\.\*\*[^\n]*Everyone follows only after the go/);
+  assert.match(building, /first slice is one whole journey on staging/);
+  assert.match(building, /Ship starts with a pilot/);
 });
