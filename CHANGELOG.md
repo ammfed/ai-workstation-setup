@@ -2,6 +2,7 @@
 
 One line per merge to main, newest first. The release workflow writes it; do not edit it by hand.
 
+- **2026.12.19.2** 2026-12-19 docs(playbook): standard deliverable names and tiers, and three stage steps
 - **2026.12.19** 2026-12-19 feat(preferences): add search-method rules to the Research section
 - **2026.12.18.4** 2026-12-18 review-pages: report card answers in chat next to a queued prompt (#155) ([#160](https://github.com/ammfed/ai-workstation-setup/pull/160))
 - **2026.12.18.3** 2026-12-18 Playbook rule 3.4: research outputs lead with visuals, one short line per item ([#161](https://github.com/ammfed/ai-workstation-setup/pull/161))
