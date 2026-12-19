@@ -31,7 +31,16 @@ Playbook rule 4.9 points here. This file lists the deliverables a client expects
 
 ### Extra: only if the client asks
 
-Business case, user research report, design files, brand assets, project plan, risk log, data migration plan and support plan. The owner says which one, and the agent drafts it from what the owner approved: a business case if funding needs a yes, and a data migration plan if old data moves. Two have a source in the work: the user research report comes from what the users did at the checkpoint page, and design files and brand assets come from the locked design system.
+Business case, user research report, design files, brand assets, project plan, risk log, data migration plan and support plan. The owner says which one, and the agent drafts it from what the owner approved. Each has a condition:
+
+- Business case, if funding needs a yes.
+- User research report, after user tests. It comes from what the users did at the checkpoint page.
+- Design files, if they extend the look. They come from the locked design system.
+- Brand assets, if the brand is new. They come from the locked design system.
+- Project plan, if the lead wants dates.
+- Risk log, for large or risky work.
+- Data migration plan, if old data moves.
+- Support plan, if support continues.
 
 Capture, Feel and Lock get no deliverable of their own. The closure report also feeds the owner's own progress report, when the owner writes one.
 
