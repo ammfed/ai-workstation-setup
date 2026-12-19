@@ -186,6 +186,12 @@ Always included, in models-and-research: downloaded web pages stay out of anythi
 backed up or archived; only their text and link are kept. Saved pages carry site keys (captcha,
 analytics) that secret scans flag, and one flagged file stops a whole backup.
 
+Also always included, in models-and-research: a search method for tools, libraries and products.
+Write 3 other names first, look in builder hubs (GitHub, package registries, Hacker News), filter
+GitHub by stars, recent push and awesome lists, stop when the same 5 to 10 results repeat, check a
+candidate's health, fix 3 to 5 criteria before reading vendor pages, and confirm anything you act on
+with a second source of a different kind.
+
 ### Safety
 
 | Key | Default | Rule |
