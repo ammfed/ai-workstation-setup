@@ -171,4 +171,19 @@ test('the Secrets archive in infinitary-export is kept, the key file the app sav
   fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify(cfg));
 });
 
+test('the Infinitary data folder is backed up without task working folders, sign-ins and scratch', { skip }, async () => {
+  const { INFINITARY_EXCLUDE } = await import('../modules/daily-sync/module.mjs');
+  const keep = ['.config/inf/saved-data-format.json', '.config/inf/fleet/tool/.git/worktrees/t1/HEAD', '.config/inf/knowledge/notes.md'];
+  const drop = ['.config/inf/worktrees/t1/src/a.txt', '.config/inf/worktrees/t1/.git', '.config/inf/forges/github.com/sign-in.json', '.config/inf/models/m.bin', '.config/inf/logs/a.log'];
+  for (const p of [...keep, ...drop]) write(p, 'x\n');
+  const cfg = JSON.parse(fs.readFileSync(path.join(tmp, 'config.json'), 'utf8'));
+  fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ ...cfg, databases: [], sources: [{ path: '~/.config/inf', exclude: INFINITARY_EXCLUDE }] }));
+  assert.equal(backup('run').status, 0);
+  const to = path.join(tmp, 'restored-inf');
+  assert.equal(backup('restore', '--identity', holderFile, '--root', to).status, 0);
+  for (const p of keep) assert.ok(fs.existsSync(path.join(to, p)), p);
+  for (const p of drop) assert.ok(!fs.existsSync(path.join(to, p)), p);
+  fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify(cfg));
+});
+
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));

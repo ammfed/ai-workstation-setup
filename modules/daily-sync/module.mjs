@@ -141,7 +141,7 @@ export function buildConfig(ctx, base) {
 
 // The app's data folder: Linux keeps it in ~/.config, macOS in Application Support.
 const infinitaryHome = (ctx) => (ctx.os === 'macos' ? '~/Library/Application Support/infinitary' : '~/.config/infinitary');
-const INFINITARY_EXCLUDE = [
+export const INFINITARY_EXCLUDE = [
   'accounts/', 'auth/', 'secrets/', 'local-door/', 'phone-door/', 'custom-auth.json', '*.auth', '*-auth.json', 'key', '*-key', '*_key',
   '*key.json', 'pin', 'run.json', 'Singleton*', 'Cache/', 'Code Cache/', 'GPUCache/', 'Dawn*Cache/', 'Crashpad/', 'Dictionaries/',
   'blob_storage/', 'Shared Dictionary/', 'Local Storage/', 'Session Storage/', 'SharedStorage*', 'Network Persistent State',
@@ -149,7 +149,9 @@ const INFINITARY_EXCLUDE = [
   'forges/', 'task-browser-chrome/', 'window-profile/',
   // Rebuildable or scratch: downloaded models (some over the file cap, so half would come back), task temp
   // folders, worktree pools, caches, logs and load records.
-  'models/', 'crewmates/*/temp/', 'worktree-pool/', 'worktree-trash/', 'compile-cache/', 'cache/', 'logs/', 'load/',
+  // worktrees/* is anchored: task working copies are linked git worktrees whose .git file points into
+  // fleet/<repo>/.git, which a restore clones fresh, so a copied one would come back with a broken link.
+  'worktrees/*', 'models/', 'crewmates/*/temp/', 'worktree-pool/', 'worktree-trash/', 'compile-cache/', 'cache/', 'logs/', 'load/',
 ];
 
 /** The backup's config.json: what goes in, where it goes, and what a restore clones first. */

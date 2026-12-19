@@ -77,6 +77,11 @@ with a note of which archive it belongs to. Use the newest pair on a restore. Ne
 file into that folder: only `*.infinitary-recovery` files there are backed up, and the folder's
 other files, `Secrets.infinitary-recovery-key` included, are left out on purpose.
 
+Open tasks: a task's working folder is not in the backup. It is a linked copy of a repository that
+a restore clones fresh, so a restored copy would have a broken link. After a restore, each open
+task starts again from its pushed branch. Work a task had not committed and pushed is lost, so
+push work you care about before the laptop is at risk.
+
 ## Sign in again
 
 The backup never holds a key, token, password, cookie or sign-in file, encrypted or not. The one
@@ -97,7 +102,7 @@ restore:
 ## What is in the backup
 
 The daily backup (the daily-sync module, `DAILY_SYNC_BACKUP`) keeps what GitHub does not
-already hold: Infinitary's data folder (on Linux `~/.config/infinitary`, on macOS `~/Library/Application Support/infinitary`; without its sign-in, forge token, browser profile, key and Secrets folders, its models and its caches), with `firstmate.db` and `knowledge.db` taken from a consistent snapshot, the
+already hold: Infinitary's data folder (on Linux `~/.config/infinitary`, on macOS `~/Library/Application Support/infinitary`; without its sign-in, forge token, browser profile, key and Secrets folders, its models, its caches and the working folders of tasks), with `firstmate.db` and `knowledge.db` taken from a consistent snapshot, the
 Secrets backup file in `backup/infinitary-export/`, Firstmate's `data/`, `state/` and `config/` in its home and in every second-mate
 home its registry lists, Claude Code's memory folders, this setup's saved answers and state in
 `~/.config/ai-workstation-setup`, and the folders and files you add to `sources` in
