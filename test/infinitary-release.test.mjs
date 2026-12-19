@@ -32,6 +32,10 @@ test('the installed version is kept when it is the backed-up one or newer', () =
   assert.equal(chooseDeb({ pinned: '0.8.12', have: '0.8.19', arch: 'amd64', debs }).action, 'keep');
 });
 
+test('an installed app is kept when the backup recorded no version', () => {
+  assert.equal(chooseDeb({ pinned: undefined, have: '0.8.2', arch: 'amd64', debs }).action, 'keep');
+});
+
 test('a missing or older app gets the backed-up release when it is listed', () => {
   assert.deepEqual(chooseDeb({ pinned: '0.8.19', have: null, arch: 'amd64', debs }), { action: 'install', ...amd64 });
   assert.equal(chooseDeb({ pinned: '0.8.19', have: '0.8.2', arch: 'amd64', debs }).url, amd64.url);

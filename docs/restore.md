@@ -25,9 +25,11 @@ Clone this setup to the same path it had before: the backup records it there, wi
    Keyring, KDE Wallet or KeePassXC on Linux, the Keychain on macOS). Sign in to a normal desktop
    session on the new laptop first, so a keyring exists and is unlocked. Without one, the app
    cannot open the Secrets you restore later.
-3. **Your Secrets recovery key.** Keep it off the laptop (a password manager you can open from
-   another device, or a printout). It is the only thing besides the backup that opens your Secrets.
-   The backup never holds it.
+3. **Your Secrets recovery key file.** When you save a Secrets backup, Infinitary also saves a
+   small recovery key file (a 32-byte file, `Secrets.infinitary-recovery-key`) and asks where.
+   Keep that file off the laptop, for example on a USB stick or in a password manager that holds
+   files. You pick it in a dialog on the new laptop; you cannot type or scan it. It is the only
+   thing besides the archive that opens your Secrets, and the backup never holds it.
 4. **The key.** `--identity` is the file that opens the backup: a YubiKey identity file
    (plug the YubiKey in, see [Keys](#keys)) or your interim key file.
 
@@ -55,20 +57,25 @@ Do these after `restore.sh` ends and before you use the app. Do not open Infinit
 first launch makes an empty data folder, and step 6 would have to set it aside.
 
 1. Open Infinitary. It finds your projects, tasks, directions, automations and knowledge, which
-   came back with the records in `~/.config/infinitary` (the two databases come from consistent
-   snapshots).
-2. Open Settings, then Secrets, and choose **Restore from backup**. Pick the Secrets backup file
-   the restore put in `~/.config/ai-workstation-setup/backup/infinitary-export/` and enter your
-   recovery key. The app then stores its key in the new keyring. If it says there is no keyring,
-   create one (open Passwords and Keys, or KDE Wallet, and make the default keyring), then try again.
+   came back with the records in its data folder (`~/.config/infinitary` on Linux). The two
+   databases come from consistent snapshots, and a leftover `-wal` or `-shm` file beside them is
+   set aside, never replayed. The records step stops while Infinitary is running.
+2. Open Secrets, then Access, history & recovery, then Backup and restore, and choose to
+   restore. Pick the archive the restore put in
+   `~/.config/ai-workstation-setup/backup/infinitary-export/` (`Secrets.infinitary-recovery`),
+   then pick the recovery key file that was saved with that archive. The app then stores its key
+   in the new keyring. If it says there is no keyring, create one (Passwords and Keys, or KDE
+   Wallet, and make the default keyring), then try again.
 3. Sign in again to each model account the app lists (Claude, Codex, Grok, OpenRouter), and to
    each forge it asks for. Sign-ins are never in the backup.
 
-Keep the backup file current. After you add or change a Secret, save a new encrypted Secrets
-backup file from the same Secrets screen into
-`~/.config/ai-workstation-setup/backup/infinitary-export/`. The next daily run backs it up. Never
-save the recovery key there: a file named like a recovery key, `.key`, `.pem` or `id_*` is left
-out of the backup on purpose.
+Keep the backup current. Each save in Secrets, Access, history & recovery, Backup and restore
+makes a new recovery key and never overwrites an older archive, so an archive only opens with the
+key that was saved with it. After you add or change a Secret, save a new archive into
+`~/.config/ai-workstation-setup/backup/infinitary-export/` and keep its key file off the laptop,
+with a note of which archive it belongs to. Use the newest pair on a restore. Never save the key
+file into that folder: only `*.infinitary-recovery` files there are backed up, and the folder's
+other files, `Secrets.infinitary-recovery-key` included, are left out on purpose.
 
 ## Sign in again
 
@@ -90,8 +97,7 @@ restore:
 ## What is in the backup
 
 The daily backup (the daily-sync module, `DAILY_SYNC_BACKUP`) keeps what GitHub does not
-already hold: Infinitary's data folder (`~/.config/infinitary`, without its sign-in, key and
-Secrets folders), with `firstmate.db` and `knowledge.db` taken from a consistent snapshot, the
+already hold: Infinitary's data folder (on Linux `~/.config/infinitary`, on macOS `~/Library/Application Support/infinitary`; without its sign-in, forge token, browser profile, key and Secrets folders, its models and its caches), with `firstmate.db` and `knowledge.db` taken from a consistent snapshot, the
 Secrets backup file in `backup/infinitary-export/`, Firstmate's `data/`, `state/` and `config/` in its home and in every second-mate
 home its registry lists, Claude Code's memory folders, this setup's saved answers and state in
 `~/.config/ai-workstation-setup`, and the folders and files you add to `sources` in
@@ -115,10 +121,10 @@ It always leaves out:
 - files whose names say they hold secrets (`.env` (the installer's own `answers.env` is kept), `*.pem`, `*.key`, `id_*`, `*token*`,
   `*secret*`, `*credential*`, `.claude.json`, `auth/`, `.ssh/` and others), whatever the config says.
   Two names are not judged this way: the branch names under a git checkout's `.git/refs`, so a
-  branch called `secrets` is kept, and the Secrets backup file in `backup/infinitary-export/`;
+  branch called `secrets` is kept, and the Secrets archive in `backup/infinitary-export/`;
 - any file gitleaks or the backup's own patterns flag. Only its path is reported;
 - rebuildable folders (`node_modules`, `.venv`, caches) and files over `maxFileMB` (100 MB);
-- the recovery key and its look-alikes in `backup/infinitary-export/`;
+- everything in `backup/infinitary-export/` except `*.infinitary-recovery` files (the recovery key file included);
 - the files of a git checkout whose commit is on its remote: the restore clones it again.
 
 Each file is gzipped and encrypted with age before it leaves the machine. The repository holds

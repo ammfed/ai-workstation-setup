@@ -1,9 +1,10 @@
 // Tests for the Infinitary parts of templates/backup/bin/backup.mjs, against a throwaway home:
 //  - a SQLite database that an app is writing (rows still in its -wal file) is backed up from a
-//    consistent snapshot, so a restore opens it with every row (docs/restore.md, SCR-183 gap 1);
-//  - a git branch called "secrets" survives in a checkout that is copied whole (gap 2);
-//  - the Secrets backup file saved in backup/infinitary-export/ is kept, a recovery key beside
-//    it is not (gap 4).
+//    consistent snapshot, so a restore opens it with every row, and a stale -wal beside the
+//    restore target is set aside;
+//  - a git branch called "secrets" survives in a checkout that is copied whole;
+//  - the Secrets archive Infinitary saves in backup/infinitary-export/ is kept, and the key file
+//    it saves beside it is not.
 // Needs git, age and node:sqlite (Node 22.5+). Run: node --test test/backup-infinitary.test.mjs
 
 import assert from 'node:assert/strict';
@@ -100,8 +101,14 @@ test('an app database with rows still in its -wal file is backed up whole and re
   const run = backup('run');
   assert.equal(run.status, 0, run.stderr);
 
+  // An earlier launch of the app left side files where the restore will write.
+  const target = path.join(restoredRoot, '.config', 'app');
+  fs.mkdirSync(target, { recursive: true });
+  fs.writeFileSync(path.join(target, 'app.db-wal'), 'stale wal from an earlier launch');
+  fs.writeFileSync(path.join(target, 'app.db-shm'), 'stale shm');
   const restored = backup('restore', '--identity', holderFile, '--root', restoredRoot);
   assert.equal(restored.status, 0, restored.stderr);
+  assert.ok(fs.readdirSync(path.join(tmp, 'state', 'set-aside')).length > 0, 'the stale side files were set aside');
   const back = new sqlite.DatabaseSync(path.join(restoredRoot, '.config/app/app.db'), { readOnly: true });
   assert.deepEqual(back.prepare('SELECT title FROM task ORDER BY id').all().map((r) => r.title), ['plan the restore', 'archive the old records', 'sort the projects']);
   assert.equal(back.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
@@ -141,20 +148,26 @@ test('a branch named secrets survives in a checkout that is copied whole', { ski
   fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify(cfg));
 });
 
-test('the Secrets backup file in infinitary-export is kept, a recovery key beside it is not', { skip }, () => {
+test('the Secrets archive in infinitary-export is kept, the key file the app saves beside it is not', { skip }, () => {
   const dir = '.config/ai-workstation-setup/backup/infinitary-export';
-  write(`${dir}/infinitary-secrets-backup-2026-12-19.json`, JSON.stringify({ format: 'encrypted', ciphertext: Buffer.from('0123456789abcdef'.repeat(8)).toString('base64') }));
-  write(`${dir}/recovery-key.txt`, 'the recovery words go here\n');
-  write(`${dir}/old.key`, 'a key file\n');
+  // The pair the app saves: the archive, and a 32-byte key file named after it.
+  fs.mkdirSync(path.join(home, dir), { recursive: true });
+  fs.writeFileSync(path.join(home, dir, 'Secrets.infinitary-recovery'), Buffer.from('0123456789abcdef'.repeat(8)));
+  fs.writeFileSync(path.join(home, dir, 'Secrets.infinitary-recovery-key'), Buffer.alloc(32, 9));
+  write(`${dir}/notes.txt`, 'a stray file\n');
+  write(`${dir}/nested/Secrets.infinitary-recovery`, 'not top level\n');
   write('.config/ai-workstation-setup/other/my-secrets.json', 'not in the export folder\n');
+  write('.config/ai-workstation-setup/other/infinitary-export/Secrets.infinitary-recovery', 'a folder with the same name elsewhere\n');
   const cfg = JSON.parse(fs.readFileSync(path.join(tmp, 'config.json'), 'utf8'));
   fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ ...cfg, sources: ['~/.config/ai-workstation-setup'] }));
   const run = backup('run');
   assert.equal(run.status, 0, run.stderr);
   const to = path.join(tmp, 'restored-export');
   assert.equal(backup('restore', '--identity', holderFile, '--root', to).status, 0);
-  assert.deepEqual(fs.readdirSync(path.join(to, dir)), ['infinitary-secrets-backup-2026-12-19.json']);
+  assert.deepEqual(fs.readdirSync(path.join(to, dir)), ['Secrets.infinitary-recovery']);
+  assert.deepEqual(fs.readFileSync(path.join(to, dir, 'Secrets.infinitary-recovery')), Buffer.from('0123456789abcdef'.repeat(8)));
   assert.ok(!fs.existsSync(path.join(to, '.config/ai-workstation-setup/other/my-secrets.json')));
+  assert.ok(!fs.existsSync(path.join(to, '.config/ai-workstation-setup/other/infinitary-export/Secrets.infinitary-recovery')));
   fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify(cfg));
 });
 

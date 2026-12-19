@@ -80,12 +80,14 @@ export const SECRET_NAMES = [
   'auth.json', 'hosts.yml', 'Cookies', 'Cookies-journal', 'Login Data*', 'Web Data*', 'Local State',
   'auth/', 'secure-keys/', '.ssh/', '.gnupg/', 'keyrings/', '.aws/', '.azure/', '.kube/', '.password-store/',
 ];
-// Where the Secrets backup file of Infinitary is saved (docs/restore.md). The file is encrypted
-// by the app with the recovery key, and its name says "secrets", so the name filter above would
-// drop it. Inside this folder only the names below are refused: a file that looks like the
-// recovery key itself. The content scan still reads everything that is kept.
-export const EXPORT_DIR = 'infinitary-export';
-export const EXPORT_NEVER = ['*recovery*', '*.key', '*.pem', 'id_*', '*.age-identity'];
+// Where the Secrets backup file of Infinitary is saved (docs/restore.md), relative to home. The
+// app names it Secrets.infinitary-recovery, which the name filter above would drop ("secrets").
+// In this one folder, top level only, the only files kept are *.infinitary-recovery: the archive
+// the app encrypts with the recovery key. Everything else there is refused, the key file the app
+// saves beside it (Secrets.infinitary-recovery-key) first of all. The content scan still reads
+// the archive.
+export const EXPORT_DIR = '.config/ai-workstation-setup/backup/infinitary-export';
+export const EXPORT_KEPT = '*.infinitary-recovery';
 // Branch names are file and folder names under .git/refs; a branch called "secrets" is not a secret.
 const GIT_REFS = /(^|\/)\.git\/(refs\/|logs\/refs\/|packed-refs$)/;
 // A SQLite database's side files; backed up only through its snapshot.
@@ -171,16 +173,16 @@ function nameMatcher(patterns) {
 }
 
 /**
- * Whether a path is left out for its name: SECRET_NAMES, except inside the Infinitary export
- * folder, where only EXPORT_NEVER applies.
+ * Whether a path is left out for its name: SECRET_NAMES, except in the Infinitary export folder
+ * (EXPORT_DIR), where a top-level file is left out unless it matches EXPORT_KEPT.
  */
 export function secretNameTest() {
   const secret = nameMatcher(SECRET_NAMES);
-  const never = nameMatcher(EXPORT_NEVER);
-  const inExport = (rel) => rel.split('/').includes(EXPORT_DIR);
+  const kept = nameMatcher([EXPORT_KEPT]);
   return (rel, name, isDir) => {
-    if (!inExport(rel) || name === EXPORT_DIR) return secret(rel, name, isDir);
-    return never(rel, name, isDir);
+    if (rel === EXPORT_DIR) return false;
+    if (path.posix.dirname(rel) === EXPORT_DIR) return isDir || !kept(rel, name, false);
+    return secret(rel, name, isDir);
   };
 }
 
@@ -901,6 +903,7 @@ async function backupRun() {
     chunkMB: config.chunkMB,
     shards,
     checkouts,
+    databases: [...snapshotSrc.keys()],
     held,
     leftOut: { secretName: excluded.secretName, tooLarge: excluded.tooLarge },
     repos: repoPlan(config),
@@ -1070,6 +1073,15 @@ async function restore() {
     for (const f of c.deleted) fs.rmSync(path.join(dir, f), { force: true });
     cloned.push(dir);
     counts.cloned += 1;
+  }
+
+  // A -wal or -shm file left by an earlier launch of the app would be replayed onto the restored
+  // database; the snapshots are whole without them.
+  for (const db of (index.databases || []).filter(inScope)) {
+    for (const side of ['-wal', '-shm', '-journal']) {
+      const abs = target(db + side);
+      if (fs.existsSync(abs) && !dryRun) setAside(abs, aside), (counts.setAside += 1);
+    }
   }
 
   const entries = index.entries.filter((e) => inScope(e.p));
