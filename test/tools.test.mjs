@@ -202,3 +202,36 @@ test('the tasks-axi check fails when the add echoes the id but the queued list i
   assert.equal(rec.failures.length, 1);
   assert.match(rec.failures[0], /tasks-axi: installed, but its check failed \(adds and lists a task in a scratch backlog\)/);
 });
+
+// DOTF-49: the Codex install script prompts at the end and stalled a --yes restore. The
+// script reads CODEX_NON_INTERACTIVE, so every command ctx.run starts gets it when unattended.
+const runAndRead = (ctx, opts) => {
+  const out = path.join(fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'cni-')), 'v');
+  ctx.run(`node -e "require('fs').writeFileSync(process.argv[1], process.env.CODEX_NON_INTERACTIVE || 'unset')" "${out}"`, opts);
+  return fs.readFileSync(out, 'utf8');
+};
+
+test('the Codex install route is the vendor script piped to sh, which run() starts', () => {
+  assert.match(TOOLS.codex.install.unix, /chatgpt\.com\/codex\/install\.sh \| sh$/);
+});
+
+for (const [name, interactive, terminal, want] of [
+  ['--yes at a terminal', false, true, '1'],
+  ['no terminal', true, false, '1'],
+  ['--yes without a terminal', false, false, '1'],
+  ['a person at a terminal', true, true, 'unset'],
+]) {
+  test(`run() gives CODEX_NON_INTERACTIVE=${want} for ${name}`, () => {
+    delete process.env.CODEX_NON_INTERACTIVE;
+    const { ctx } = context();
+    Object.assign(ctx, { interactive, terminal });
+    assert.equal(runAndRead(ctx), want);
+  });
+}
+
+test('an env passed to run() overrides the unattended default', () => {
+  delete process.env.CODEX_NON_INTERACTIVE;
+  const { ctx } = context();
+  Object.assign(ctx, { interactive: false, terminal: false });
+  assert.equal(runAndRead(ctx, { env: { CODEX_NON_INTERACTIVE: '0' } }).trim(), '0');
+});
