@@ -198,7 +198,7 @@ test('ownership: the vendor sentence goes into worker briefs for code agents kee
 test('the explicit merge rule lets only paperwork merge on green checks, and only in a project where the user chose it in the setup line', async () => {
   const safety = sectionOf((await renderHomes()).core, 'Safety');
   assert.match(safety, /Merge a pull request only when the user explicitly says to merge that pull request\./);
-  assert.match(safety, /The one exception: paperwork \(notes, research, decision records, documents, prototypes\) in a project where the user chose in the setup line that it merges on green checks \(workflow-playbook rule G1\)\./);
+  assert.match(safety, /The one exception: paperwork \(notes, research, decision records, documents, prototypes\) in a project where the user chose in the setup line that it merges on green checks \(the merge mode the project chose at its start\)\./);
   assert.match(safety, /Product code, sign-in, real data, a public repository and anything hard to undo still wait,/);
   assert.doesNotMatch(sectionOf((await renderHomes({ PREFS_MERGE: 'green' })).core, 'Safety'), /The one exception: paperwork/);
 });
@@ -1612,7 +1612,7 @@ test('tracking work is off by default; on, the core file says where issues go an
   const section = sectionOf(core, 'Tracking work');
   assert.ok(section.includes(`Home Repo (\`${path.join(os.tmpdir(), 'home-repo')}\`) with a \`project:<name>\` label`));
   assert.match(section, /backlog keeps only running jobs, each linked to its issue/);
-  assert.match(section, /ready-for-agent or approved through to-tickets\. Pull requests wait for the user \(paperwork under rule G1 aside\)\./);
+  assert.match(section, /ready-for-agent or approved through to-tickets\. Pull requests wait for the user \(paperwork aside, where the merge mode chosen at the start of the project allows it\)\./);
   assert.doesNotMatch((await renderHomes({ PREFS_ISSUES: 'yes' })).core, /Home Repo \(/, 'no path without a Home Repo answer');
 });
 
