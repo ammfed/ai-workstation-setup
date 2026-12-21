@@ -80,7 +80,6 @@ test('a folder inside the clone is refused', () => {
 });
 
 test('a saved EXTRAS answer that names the dropped lavish-library extra still runs and keeps the other picks', () => {
-  // Source: the captain's decision to remove the Lavish Library option from the installer.
   const file = path.join(tmp, 'retired-extra.env');
   fs.writeFileSync(file, 'MODULES=extras\nEXTRAS=docling,lavish-library\nLAVISH_LIBRARY_DIR=~/apps/lavish-library\n');
   const r = install('--answers', file);
