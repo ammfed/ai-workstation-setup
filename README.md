@@ -2,9 +2,11 @@
 
 One command that sets up an AI-assisted development workstation: Claude Code and
 its settings, agent-ergonomic CLIs, MCP servers, skills, the
-[Firstmate](https://github.com/kunchenguid/firstmate) agent-fleet workflow, an
-Obsidian second brain, ClickUp, an optional terminal theme, and your working
-preferences (how agents report, ask, merge and research) as a rules file.
+[Firstmate](https://github.com/kunchenguid/firstmate) agent-fleet workflow (the
+Infinitary desktop app does the same job and is covered by backup and restore, see
+[docs/firstmate.md](docs/firstmate.md)), an Obsidian second brain, ClickUp, an optional
+terminal theme, and your working preferences (how agents report, ask, merge and
+research) as a rules file.
 
 It is a template: it installs tools and writes starter configuration, and asks you
 for everything personal (paths, preferences, tokens). It contains no one's data.

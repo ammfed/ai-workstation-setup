@@ -1,5 +1,12 @@
 # Firstmate
 
+Infinitary is a desktop app that supervises background agents in their own worktrees and
+brings you only the decisions that are yours, the same job as Firstmate. This setup does
+not install it. It covers Infinitary in three places: backup and restore (see
+[restore.md](restore.md)), the daily sync's exclude list, and the `claude-code` module's
+optional card voice hook. Everything below describes the `firstmate` module, which still
+installs the upstream Firstmate clone.
+
 [Firstmate](https://github.com/kunchenguid/firstmate) supervises a fleet of coding agents:
 it writes briefs, launches workers in their own worktrees, watches their status lines and
 brings you only the decisions that are yours. The `firstmate` module installs it as an
