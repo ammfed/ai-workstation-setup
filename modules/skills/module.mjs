@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Skip } from '../../lib/context.mjs';
+import { runComposio } from '../agent-clis/tools.mjs';
 import { claudeDir, installSkill, skillInstalled } from '../../lib/claude.mjs';
 
 // The workflow playbook and its companions live in the public workflow repository, and the skills
@@ -158,7 +159,7 @@ const SKILLS = [
     value: 'composio-cli',
     label: "composio-cli - Composio's own Claude Code plugin and skill, added by `composio setup` (agent-clis installs the tool; skipped without it)",
     needs: { bin: 'composio', what: 'the composio CLI' },
-    install: (ctx) => ctx.run('composio setup --target claude --yes'),
+    install: (ctx) => runComposio(ctx, 'composio setup --target claude --yes'),
   },
 ];
 // The default is the full set, so a fresh clone works like the setup it came from; untick

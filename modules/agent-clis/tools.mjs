@@ -17,6 +17,20 @@ const uvTool = (pkg) => ({
   },
 });
 
+// Composio's installer, and `composio setup`, register a plugin marketplace named "composio" with
+// each agent. On a restored machine one already exists from another source, and the command exits 1
+// after the CLI is installed and the other targets are done. That one message is not a failed install,
+// so it becomes a to-do; any other failure still fails the step.
+const MARKETPLACE_CONFLICT = /marketplace 'composio' is already added from a different source/;
+export function runComposio(ctx, cmd) {
+  try {
+    ctx.run(cmd, { capture: true });
+  } catch (e) {
+    if (!MARKETPLACE_CONFLICT.test(e.output ?? '')) throw e;
+    ctx.todo("a composio plugin marketplace from another source is already registered with an agent, so Composio skipped that agent. Remove that marketplace in the agent (its own plugin command lists them), then run `composio setup --yes`");
+  }
+}
+
 // Smallest offline proof a CLI is runnable, not only a name on PATH: it prints its own version.
 // Exported because the other modules register tools that prove themselves the same way.
 export const versionCheck = (bin) => ({ about: 'reports its version', cmd: `${bin} --version`, expect: /\d+\.\d+\.\d+/ });
@@ -244,7 +258,7 @@ export const TOOLS = {
   composio: {
     name: 'composio',
     about: 'Composio CLI: connect agents to SaaS apps (not on native Windows)',
-    install: { unix: 'curl -fsSL https://composio.dev/install | sh' },
+    install: { unix: (ctx) => runComposio(ctx, 'curl -fsSL https://composio.dev/install | sh') },
     unsupported: { windows: 'Composio documents no native Windows installer; install it inside WSL' },
     pathHints: ['~/.local/bin', '~/.composio'],
     signIn: 'composio login   (and `composio setup` for its Claude Code plugin)',
