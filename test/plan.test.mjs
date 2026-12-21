@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Context, detectPlatform } from '../lib/context.mjs';
-import { GROUPS, KEEP_LINES, PICKER_LINE, START_LINE, UPDATE_LINE, confirmKeep, confirmPlan, newSettings, pickerParts, planLines, selectModules, youGetLines } from '../lib/plan.mjs';
+import { GROUPS, KEEP_LINES, PICKER_LINE, START_LINE, UPDATE_LINE, confirmKeep, confirmPlan, newSettings, pickerParts, planLines, recordedSelection, savedSelection, selectModules, youGetLines } from '../lib/plan.mjs';
 import { pickerLines, pickerStart } from '../lib/prompt.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -384,4 +384,74 @@ test('customise reaches every question: with every part ticked and d, nothing is
   // The one never asked is the installer's own record of which skills were on offer.
   assert.deepEqual(settled, ['SKILLS_OFFERED']);
   assert.ok(asked.length > 150, `${asked.length} questions asked`);
+});
+
+// DOTF-42 and its restore: answers.env from a backup had DAILY_SYNC_* and no MODULES line, so the
+// restore installed only the recommended set and daily sync stayed off.
+test('answers with no MODULES line also select the module whose own answers they hold', async () => {
+  const { ctx } = ctxFor({ interactive: false, answers: { DAILY_SYNC_BACKUP: 'yes', DAILY_SYNC_TIME: '07:30' } });
+  const { value, out } = await quietly(() => selectModules(ctx, modules));
+  const names = value.map((m) => m.name);
+  for (const n of [...recommended, 'daily-sync']) assert.ok(names.includes(n), `${n} in ${names}`);
+  assert.deepEqual(names.filter((n) => !recommended.includes(n) && n !== 'daily-sync' && !modules.find((m) => m.name === 'daily-sync').requires.includes(n)), []);
+  assert.match(out, /Welcome back/);
+});
+
+test('MODULES=default stays the recommended set whatever other answers are saved', () => {
+  const { ctx } = ctxFor({ interactive: false, answers: { MODULES: 'default', DAILY_SYNC_BACKUP: 'yes' } });
+  assert.ok(!savedSelection(ctx, modules).includes('daily-sync'));
+});
+
+test('no saved answers still selects exactly the recommended set', () => {
+  const { ctx } = ctxFor({ interactive: false });
+  assert.deepEqual(savedSelection(ctx, modules), modules.filter((m) => recommended.includes(m.name)).map((m) => m.name));
+});
+
+test('a saved MODULES line is never widened by answers left from an earlier run', () => {
+  const { ctx } = ctxFor({ interactive: false, answers: { MODULES: 'core', DAILY_SYNC_BACKUP: 'yes' } });
+  assert.deepEqual(savedSelection(ctx, modules), ['core']);
+});
+
+test('a key two modules ask, and a secret, do not select a module', () => {
+  const asked = new Map();
+  for (const m of modules) for (const q of m.questions || []) if (typeof m.questions !== 'function') asked.set(q.key, [...(asked.get(q.key) || []), m.name]);
+  const shared = [...asked].find(([, owners]) => owners.length > 1);
+  if (shared) {
+    const { ctx } = ctxFor({ interactive: false, answers: { [shared[0]]: 'x' } });
+    const names = savedSelection(ctx, modules);
+    for (const o of shared[1]) if (!recommended.includes(o)) assert.ok(!names.includes(o), `${o} selected by shared ${shared[0]}`);
+  }
+  const { ctx } = ctxFor({ interactive: false, answers: { CLICKUP_TOKEN: 'x', OPENROUTER_API_KEY: 'x' } });
+  assert.deepEqual(savedSelection(ctx, modules), recommended.filter((n) => modules.find((m) => m.name === n)));
+});
+
+test('a --modules run adds its modules to the saved selection; --save-answers records only its own', () => {
+  const { ctx } = ctxFor({ interactive: false, answers: { MODULES: 'core,second-brain' } });
+  const previous = new Map([['MODULES', 'core,second-brain']]);
+  const opts = { named: true, saveAnswers: false };
+  assert.deepEqual(recordedSelection(ctx, modules, previous, ['daily-sync', 'core'], opts), ['core', 'second-brain', 'daily-sync']);
+  assert.deepEqual(recordedSelection(ctx, modules, previous, ['daily-sync'], { named: true, saveAnswers: true }), ['daily-sync']);
+  assert.deepEqual(recordedSelection(ctx, modules, previous, ['core'], { named: false, saveAnswers: false }), ['core']);
+  assert.equal(recordedSelection(ctx, modules, new Map([['MODULES', 'all']]), ['core'], opts), 'all');
+});
+
+test('a --modules run with no saved MODULES keeps the implied selection, daily sync included', () => {
+  const { ctx } = ctxFor({ interactive: false });
+  const previous = new Map([['DAILY_SYNC_BACKUP', 'yes']]);
+  const got = recordedSelection(ctx, modules, previous, ['voice-mode'], { named: true, saveAnswers: false });
+  for (const n of [...recommended, 'daily-sync', 'voice-mode']) assert.ok(got.includes(n), `${n} in ${got}`);
+});
+
+test('a dry run of a MODULES-less answers file with DAILY_SYNC_* sets up daily-sync', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'plan-test-'));
+  const file = path.join(home, 'answers.env');
+  fs.writeFileSync(file, 'DAILY_SYNC_BACKUP=yes\nDAILY_SYNC_TIME=07:30\n');
+  const r = spawnSync(process.execPath, [path.join(repoRoot, 'lib/installer.mjs'), '--dry-run', '--yes', '--platform', 'linux', '--answers', file], {
+    encoding: 'utf8',
+    env: { ...process.env, HOME: home, USERPROFILE: home, NO_COLOR: '1' },
+    stdin: 'ignore',
+  });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /\n\[daily-sync\]/);
+  assert.match(r.stdout, /\n\[core\]/);
 });
