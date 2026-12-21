@@ -211,3 +211,21 @@ test('an old overlay is read from history when the overlay folder is a subfolder
   const origin = ctx.rendered.get(fs.readFileSync(tpl, 'utf8'));
   assert.equal(ctx.wasShipped(path.join(home, '.config', 'tool.json'), json({ v: 1, old: true }), origin), true, 'the overlay of the first commit');
 });
+
+// Captain's choice (review of DOTF-55): at a terminal the overlay merge is asked about first.
+for (const yes of [true, false]) {
+  test(`at a terminal, merging the overlay into an unrecognised JSON file is asked about and ${yes ? 'done' : 'declined'}`, async () => {
+    const home = tmp();
+    const overlay = path.join(home, 'overlay');
+    const target = path.join(home, 'c.json');
+    put(path.join(overlay, 'c.json.overlay.json'), JSON.stringify({ merge: { added: 1 } }));
+    put(target, json({ mine: 1 }));
+    const asked = [];
+    const ctx = new Context({ platform: { ...detectPlatform(), home }, dryRun: false, interactive: true, answers: new Map([['SETUP_OVERLAY', overlay]]), prompter: { confirm: async (m) => (asked.push(m), yes), release() {} }, repoRoot });
+    ctx.beginModule('test');
+    assert.equal(await ctx.writeFile(target, json({ t: 1 }), { onConflict: 'ask' }), yes);
+    assert.equal(asked.length, 1);
+    assert.match(asked[0], /Merge your overlay/);
+    assert.deepEqual(JSON.parse(fs.readFileSync(target, 'utf8')), yes ? { mine: 1, added: 1 } : { mine: 1 });
+  });
+}
