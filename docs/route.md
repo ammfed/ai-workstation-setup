@@ -14,7 +14,7 @@ repository, where its rules and companion files live and change. It covers nine 
 from an idea to shipped and improved, owner gates, a map that always shows the next step,
 evidence and research at every stage, review points with checks that run before any page
 reaches you, and a standing improve step after every merge. The skills module follows the
-repository's 3.x and 4.x releases and stops with a note if a later major version appears. A
+repository's 3.x, 4.x and 5.x releases and stops with a note if a later major version appears. A
 playbook from before 3.0 is replaced once, after a backup, when you agree (`PLAYBOOK_MIGRATE`). While a
 review page waits for your answer, the agent stands by quietly and does not prepare the next
 stage, unless you chose that with `PREFS_PAGE_PREPARE_NEXT`. The playbook's `principles/checks.md`
