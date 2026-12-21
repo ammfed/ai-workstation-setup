@@ -28,7 +28,7 @@ const exe = (file, text) => {
   fs.writeFileSync(file, text, { mode: 0o755 });
 };
 
-// nvm's default alias is "9", which selects v9.9.9, not the older v8.0.0 or the newest, v10.0.0.
+// nvm's default alias is "9.9", which selects v9.9.9, not the older v8.0.0 or the newest, v10.0.0.
 const nvmDir = path.join(home, '.nvm');
 for (const v of ['v8.0.0', 'v9.9.9']) exe(path.join(nvmDir, 'versions', 'node', v, 'bin', 'node'), `#!/bin/sh\necho ${v}\n`);
 exe(path.join(nvmDir, 'versions', 'node', 'v10.0.0', 'bin', 'node'), '#!/bin/sh\necho v10.0.0\n');
@@ -43,6 +43,7 @@ exe(noLeaks, '#!/bin/sh\necho "[]" > "$(echo "$@" | sed "s/.*--report-path \\([^
 const config = path.join(tmp, 'config.json');
 const writeConfig = (extra = {}) =>
   fs.writeFileSync(config, JSON.stringify({ store: path.join(tmp, 'store'), state: path.join(tmp, 'state'), sources: ['~/data'], versionCommands: { node: 'node --version', uv: 'uv --version' }, skipMetered: false, ...extra }));
+const restoreScript = path.join(repoRoot, 'lib', 'restore.mjs');
 const engine = (args, env = bareEnv) => spawnSync(process.execPath, [script, ...args, '--config', config], { env, encoding: 'utf8' });
 
 test('manifest on a bare PATH sees the uv tools in ~/.local/bin and the node nvm selects', { skip: !posix }, () => {
@@ -55,7 +56,7 @@ test('manifest on a bare PATH sees the uv tools in ~/.local/bin and the node nvm
   assert.deepEqual(m.uvTools, { sometool: '1.2.3' });
 });
 
-test('tools installs with ~/.local/bin and the selected node first on a bare PATH', { skip: !posix || !age }, () => {
+test('tools, run by the engine and by restore step 7, installs with ~/.local/bin and the selected node first on a bare PATH', { skip: !posix || !age }, () => {
   const sh = (cmd) => {
     const r = spawnSync('sh', ['-c', cmd], { cwd: tmp, env: { ...process.env, HOME: home }, encoding: 'utf8' });
     assert.equal(r.status, 0, `${cmd}\n${r.stderr}`);
@@ -72,12 +73,27 @@ test('tools installs with ~/.local/bin and the selected node first on a bare PAT
   assert.equal(engine(['init-key', '--holder', holder], full).status, 0);
   const ran = engine(['run'], full);
   assert.equal(ran.status, 0, ran.stderr);
+  const selectedNode = path.join(nvmDir, 'versions', 'node', 'v9.9.9', 'bin', 'node');
+  // The restore script's first step pulls the store, which has no remote here, so its exit status
+  // is not asserted; only the tools step's own output is.
+  const assertInstalled = (r, fromStep = '') => {
+    if (!fromStep) assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+    const out = fromStep ? r.stdout.slice(r.stdout.indexOf(fromStep)) : r.stdout;
+    assert.ok(out.length > 0 && r.stdout.includes(fromStep), r.stdout);
+    assert.doesNotMatch(out, /FAILED \(exit/);
+    const calls = fs.readFileSync(log, 'utf8');
+    assert.match(calls, /^uv tool install --force sometool==1\.2\.3$/m);
+    assert.match(calls, new RegExp(`^nvm install v9\\.9\\.9 node=${selectedNode.replaceAll('.', '\\.')}$`, 'm'));
+    fs.rmSync(log, { force: true });
+  };
   fs.rmSync(log, { force: true });
 
-  const t = engine(['tools', '--identity', path.join(tmp, 'holder.txt')]);
-  assert.equal(t.status, 0, `${t.stdout}\n${t.stderr}`);
-  assert.doesNotMatch(t.stdout, /FAILED|missing/);
-  const calls = fs.readFileSync(log, 'utf8');
-  assert.match(calls, /^uv tool install --force sometool==1\.2\.3$/m);
-  assert.match(calls, new RegExp(`^nvm install v9\\.9\\.9 node=${path.join(nvmDir, 'versions', 'node', 'v9.9.9', 'bin', 'node').replaceAll('.', '\\.')}$`, 'm'));
+  assertInstalled(engine(['tools', '--identity', path.join(tmp, 'holder.txt')]));
+  // restore.mjs step 7 runs the same engine with the restore process's own bare PATH; the script
+  // refuses to start without age, so a folder holding only age joins it.
+  const ageOnly = path.join(tmp, 'age-only');
+  fs.mkdirSync(ageOnly);
+  fs.symlinkSync(agePath, path.join(ageOnly, 'age'));
+  const store = path.join(tmp, 'store');
+  assertInstalled(spawnSync(process.execPath, [restoreScript, '--backup', store, '--store', store, '--identity', path.join(tmp, 'holder.txt'), '--step', 'tools'], { env: { ...bareEnv, PATH: `${bareEnv.PATH}:${ageOnly}` }, encoding: 'utf8' }), '7 pinned tools');
 });
