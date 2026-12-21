@@ -264,7 +264,6 @@ test('the tools step does not call a link into the old home different once resto
   assert.match(wrong.stdout, /~\/\.local\/bin\/abs-tool: links to \/usr\/bin\/env/);
 });
 
-// Bug: restoring a real 181625-entry index crashed because readIndex spread each shard into push().
 test('readIndex reads a shard of 181625 entries, and several shards in order', { skip }, async () => {
   const { readIndex } = await import('../templates/backup/bin/backup.mjs');
   const store = path.join(tmp, 'big-store');
