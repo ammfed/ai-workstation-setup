@@ -3,6 +3,7 @@
 // nothing, a fork compares with `upstream`, a check runs at most once in 24 hours, and an
 // unreachable remote, a missing clone or the opt-out variable print nothing and exit 0.
 // The installer's hook entry is added once however often it runs, and answering no removes it.
+// After a restore into a new home, herdr's hook naming the old home is dropped once herdr adds its own.
 // Run: node --test test/update-check.test.mjs
 
 import assert from 'node:assert/strict';
@@ -13,7 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Context, detectPlatform } from '../lib/context.mjs';
-import { removeHook, removeSessionStartHook, setHook, settingsPath } from '../lib/claude.mjs';
+import { dropOtherHomeHooks, removeHook, removeSessionStartHook, setHook, settingsPath } from '../lib/claude.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const script = path.join(repoRoot, 'templates', 'claude-code', 'bin', 'update-check.mjs');
@@ -183,4 +184,44 @@ test('the old bare lavish-axi session hook is removed by its exact command, and 
   removeSessionStartHook(ctx, 'lavish-axi');
   assert.deepEqual(hooks(), ['lavish-axi --help', 'gh-axi']);
   assert.equal(removeSessionStartHook(ctx, 'lavish-axi'), false, 'a second run changes nothing');
+});
+
+// The bug: after a restore into a new home, `herdr integration install claude` (0.9.5) adds its hook
+// beside the old home's, which names a file that does not exist. The settings below are what it wrote.
+function herdrRestored(t, settings) {
+  const home = fs.mkdtempSync(path.join(tmp, 'install-'));
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR };
+  Object.assign(process.env, { HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude') });
+  t.after(() => {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+  const ctx = new Context({ platform: { ...detectPlatform(), home }, dryRun: false, interactive: false, answers: new Map(), prompter: null, repoRoot });
+  ctx.beginModule('test');
+  const current = path.join(home, '.claude', 'hooks', 'herdr-agent-state.sh');
+  fs.mkdirSync(path.dirname(settingsPath(ctx)), { recursive: true });
+  fs.writeFileSync(settingsPath(ctx), JSON.stringify(settings(current)));
+  return { ctx, current, read: () => JSON.parse(fs.readFileSync(settingsPath(ctx), 'utf8')) };
+}
+const herdr = (file, q = "'") => ({ type: 'command', command: `bash ${q}${file}${q} session`, timeout: 10 });
+
+test("herdr's hook naming another home is dropped once herdr added this home's, and other hooks stay", (t) => {
+  const guard = { matcher: 'Bash', hooks: [{ type: 'command', command: 'node "/home/olduser/.claude/hooks/git-guard.mjs"' }] };
+  const others = [{ hooks: [{ type: 'command', command: 'obsidian-axi' }] }, { hooks: [{ type: 'command', command: 'echo herdr-agent-state.sh' }] }, { hooks: [herdr('/opt/tools/herdr-agent-state.sh')] }];
+  const added = (current) => ({ matcher: '^(startup|resume|clear|compact|fork)$', hooks: [herdr(current)] });
+  const { ctx, current, read } = herdrRestored(t, (current) => ({
+    hooks: { PreToolUse: [guard], SessionStart: [{ hooks: [herdr('/home/olduser/.claude/hooks/herdr-agent-state.sh')] }, ...others, { hooks: [herdr('$HOME/.claude/hooks/herdr-agent-state.sh', '"')] }, added(current)] },
+  }));
+  assert.equal(dropOtherHomeHooks(ctx, current), true);
+  assert.deepEqual(read().hooks, { PreToolUse: [guard], SessionStart: [...others, added(current)] });
+  assert.equal(dropOtherHomeHooks(ctx, current), false, 'a second run changes nothing');
+});
+
+test("herdr's only hook stays when none names this home's file, such as before herdr ran", (t) => {
+  const restored = { hooks: { SessionStart: [{ hooks: [herdr('/home/olduser/.claude/hooks/herdr-agent-state.sh')] }] } };
+  const { ctx, current, read } = herdrRestored(t, () => restored);
+  assert.equal(dropOtherHomeHooks(ctx, current), false);
+  assert.deepEqual(read(), restored);
 });
