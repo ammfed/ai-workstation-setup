@@ -335,7 +335,7 @@ export default {
       key: 'CLAUDE_CARD_VOICE',
       type: 'confirm',
       message:
-        "Refuse an Infinitary card or reply whose words break the writing rules (over 120 open words, a sentence over 20 words, more than one question, em dashes, arrows, internal ids, padding words), and say what to fix? A card that is refused is sent again, shorter",
+        "Refuse an Infinitary card or reply whose words break the writing rules (over 120 open words, a sentence over 20 words, more than one question, a recommended checkbox left unticked, em dashes, arrows, internal ids, padding words), and say what to fix? A card that is refused is sent again, shorter",
       default: false,
     },
     {

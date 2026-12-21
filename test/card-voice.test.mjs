@@ -69,6 +69,32 @@ test('more than one named question is refused; one group, a hidden field and a w
   assert.equal(reply({ title: 't', body: '<input type="radio" name="a"><input type="radio" name="a"><input type="text" name="other" data-inf-write-in><input type="hidden" name="h">' }), '');
 });
 
+// Intent: a card must not rely on unticked recommended checkboxes; it offers an explicit radio choice.
+const CHOICE = (items) => `<p>Three preferences can move over. Say which ones.</p>
+<form><fieldset><legend>Which preferences should move?</legend>${items}
+<label><input type="checkbox" name="prefs" value="other" data-inf-write-in> Something else</label></fieldset></form>`;
+const BOX = (v, attrs = '') => `<label><input type="checkbox" name="prefs" value="${v}"${attrs}> ${v} preferences</label>`;
+
+test('unchecked recommended checkboxes are refused and the fix names the radio choice', () => {
+  const body = CHOICE(BOX('Writing', ' data-inf-recommended') + BOX('Review', ' data-inf-recommended') + BOX('Research'));
+  const why = reply({ title: 'Choose preferences to move', body });
+  assert.match(why, /2 checkboxes are marked data-inf-recommended but not checked/);
+  assert.match(why, /Use the recommended set/);
+  assert.match(why, /Choose items myself/);
+  assert.match(reply({ title: 't', body: BOX('Writing', ' DATA-INF-RECOMMENDED') }), /1 checkbox is marked/);
+  assert.match(reply({ title: 't', body: BOX('Writing', ' title="not checked" data-inf-recommended') }), /1 checkbox is marked/, 'quoted text is not a checked marker');
+});
+
+test('the explicit radio pattern, plain checkboxes and checked recommended checkboxes pass', () => {
+  const radios = `<p>Pick how to choose.</p><form><fieldset><legend>Which preferences should move?</legend>
+<label><input type="radio" name="mode" value="recommended" data-inf-recommended> Use the recommended set</label>
+<label><input type="radio" name="mode" value="manual"> Choose items myself</label></fieldset></form>`;
+  assert.equal(reply({ title: 'Choose preferences to move', body: radios }), '');
+  assert.equal(reply({ title: 't', body: CHOICE(BOX('Writing') + BOX('Review')) }), '');
+  assert.equal(reply({ title: 't', body: CHOICE(BOX('Writing', ' data-inf-recommended checked') + BOX('Review', ' data-inf-recommended checked="checked"')) }), '', 'careful-review exception');
+  assert.equal(reply({ title: 't', body: BOX('Writing', ' title="use data-inf-recommended"') }), '', 'quoted text is not a recommended marker');
+});
+
 test('an em dash is refused anywhere, and an arrow only in open text', () => {
   assert.match(reply({ title: 'Fast \u2014 simple' }), /em dash/);
   assert.match(reply({ title: 't', body: '<details><p>Folded \u2014 text.</p></details>' }), /em dash/);
