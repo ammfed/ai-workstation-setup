@@ -115,7 +115,7 @@ test('the full workflow preset names only known keys, holds nothing personal, an
   }
 });
 
-// Intent (DOTF-55): a rerun applies the merged overlay to a config that already exists, without losing local settings.
+// A rerun applies the merged overlay to a config that already exists, without losing local settings.
 const git = (dir, ...args) => {
   const r = spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=0+t@users.noreply.github.com', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
@@ -212,7 +212,7 @@ test('an old overlay is read from history when the overlay folder is a subfolder
   assert.equal(ctx.wasShipped(path.join(home, '.config', 'tool.json'), json({ v: 1, old: true }), origin), true, 'the overlay of the first commit');
 });
 
-// Captain's choice (review of DOTF-55): at a terminal the overlay merge is asked about first.
+// At a terminal the overlay merge is asked about first.
 for (const yes of [true, false]) {
   test(`at a terminal, merging the overlay into an unrecognised JSON file is asked about and ${yes ? 'done' : 'declined'}`, async () => {
     const home = tmp();
@@ -229,3 +229,20 @@ for (const yes of [true, false]) {
     assert.deepEqual(JSON.parse(fs.readFileSync(target, 'utf8')), yes ? { mine: 1, added: 1 } : { mine: 1 });
   });
 }
+
+test('an interactive dry run shows the overlay merge plan and asks nothing', async () => {
+  const home = tmp();
+  const overlay = path.join(home, 'overlay');
+  const target = path.join(home, 'd.json');
+  put(path.join(overlay, 'd.json.overlay.json'), JSON.stringify({ merge: { added: 1 } }));
+  put(target, json({ mine: 1 }));
+  const asked = [];
+  const ctx = new Context({ platform: { ...detectPlatform(), home }, dryRun: true, interactive: true, answers: new Map([['SETUP_OVERLAY', overlay]]), prompter: { confirm: async (m) => (asked.push(m), true), release() {} }, repoRoot });
+  ctx.beginModule('test');
+  const lines = [];
+  ctx.say = (l) => lines.push(l);
+  assert.equal(await ctx.writeFile(target, json({ t: 1 }), { onConflict: 'ask' }), true);
+  assert.deepEqual(asked, []);
+  assert.match(lines.join('\n'), /would merge your overlay into/);
+  assert.equal(fs.readFileSync(target, 'utf8'), json({ mine: 1 }));
+});
