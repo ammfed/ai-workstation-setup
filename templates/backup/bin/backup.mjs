@@ -1081,6 +1081,15 @@ function setAside(abs, asideRoot) {
   return to;
 }
 
+// An absolute link into the backed-up home points into the folder the files are restored to; a
+// relative link, or one to anywhere else, is kept as it was.
+function moveLink(text, oldHome, root) {
+  if (!oldHome || oldHome === root) return text;
+  const base = oldHome.replace(/\/+$/, '');
+  if (text === base) return root;
+  return text.startsWith(`${base}/`) ? path.join(root, text.slice(base.length)) : text;
+}
+
 async function restore() {
   const config = loadConfig({ required: false });
   const identity = await needIdentity(config);
@@ -1161,14 +1170,15 @@ async function restore() {
   });
   for (const l of entries.filter((e) => e.t === 'l')) {
     const abs = target(l.p);
-    if (isLink(abs) && fs.readlinkSync(abs) === l.l) continue;
+    const to = moveLink(l.l, index.home, root);
+    if (isLink(abs) && fs.readlinkSync(abs) === to) continue;
     if (dryRun) {
       counts.links += 1;
       continue;
     }
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     if (fs.existsSync(abs) || isLink(abs)) setAside(abs, aside), (counts.setAside += 1);
-    fs.symlinkSync(l.l, abs);
+    fs.symlinkSync(to, abs);
     try {
       fs.lutimesSync(abs, l.mt / 1000, l.mt / 1000);
     } catch {
@@ -1231,7 +1241,11 @@ async function verify() {
       continue;
     }
     if (e.t === 'l') {
-      if (fs.readlinkSync(abs) !== e.l) say(e.p, `link points to ${fs.readlinkSync(abs)}, was ${e.l}`);
+      const want = moveLink(e.l, index.home, root);
+      const have = fs.readlinkSync(abs);
+      if (have !== want) say(e.p, `link points to ${have}, was ${e.l}${want === e.l ? '' : ` (expected ${want})`}`);
+      // Pointing where the backup said is not enough: a link to a folder the restore never made is broken.
+      else if (!fs.existsSync(abs)) say(e.p, `link to ${have} is broken`);
       continue;
     }
     if ((st.mode & 0o7777) !== e.m) say(e.p, `mode ${(st.mode & 0o7777).toString(8)}, was ${e.m.toString(8)}`);

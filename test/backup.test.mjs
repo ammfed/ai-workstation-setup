@@ -73,6 +73,9 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
   sh(`touch -d '2024-02-03 04:05:06' "${path.join(home, '.fm/data/notes.md')}"`);
   fs.writeFileSync(path.join(home, '.fm/data/big.bin'), Buffer.alloc(3 * 1024 * 1024 + 17, 7));
   fs.symlinkSync('notes.md', path.join(home, '.fm/data/link.md'));
+  // Intent: a restore into another home moves absolute links into that home (and leaves others alone).
+  fs.symlinkSync(path.join(home, '.fm/data/notes.md'), path.join(home, '.fm/data/abs-link.md'));
+  fs.symlinkSync('/usr/bin', path.join(home, '.fm/data/outside-link'));
   write('.fm/data/run.sh', '#!/bin/sh\necho hi\n', 0o750);
   write('.fm/state/job.json', '{"ok":true}\n');
   write('.claude/projects/p1/memory/MEMORY.md', 'remember this\n');
@@ -154,6 +157,22 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
   assert.equal(fs.statSync(path.join(to, '.fm/data/run.sh')).mode & 0o777, 0o750);
   assert.equal(fs.statSync(path.join(to, '.fm/data/notes.md')).mtimeMs, fs.statSync(path.join(home, '.fm/data/notes.md')).mtimeMs);
   assert.equal(fs.readlinkSync(path.join(to, '.fm/data/link.md')), 'notes.md');
+  assert.equal(fs.readlinkSync(path.join(to, '.fm/data/abs-link.md')), path.join(to, '.fm/data/notes.md'));
+  assert.equal(fs.readlinkSync(path.join(to, '.fm/data/outside-link')), '/usr/bin');
+  assert.equal(fs.readFileSync(path.join(to, '.fm/data/abs-link.md'), 'utf8'), fs.readFileSync(path.join(home, '.fm/data/notes.md'), 'utf8'));
+
+  // Intent: verify catches a restored link that still points into the old home.
+  fs.rmSync(path.join(to, '.fm/data/abs-link.md'));
+  fs.symlinkSync(path.join(home, '.fm/data/notes.md'), path.join(to, '.fm/data/abs-link.md'));
+  const stale = backup('verify', '--identity', path.join(tmp, 'holder.txt'), '--root', to);
+  assert.equal(stale.status, 1);
+  assert.match(stale.stdout, /abs-link\.md: link points to .*, was .* \(expected /);
+  // and a link that points as recorded but at nothing is reported as broken.
+  fs.rmSync(path.join(to, '.fm/data/abs-link.md'));
+  fs.symlinkSync(path.join(to, '.fm/data/gone.md'), path.join(to, '.fm/data/abs-link.md'));
+  assert.match(backup('verify', '--identity', path.join(tmp, 'holder.txt'), '--root', to).stdout, /abs-link\.md: link points to/);
+  fs.rmSync(path.join(to, '.fm/data/abs-link.md'));
+  fs.symlinkSync(path.join(to, '.fm/data/notes.md'), path.join(to, '.fm/data/abs-link.md'));
   assert.equal(fs.readFileSync(path.join(to, '.fm/data/tool/a.txt'), 'utf8'), 'one, changed\n');
   assert.equal(fs.readFileSync(path.join(to, '.fm/data/tool/b.txt'), 'utf8'), 'two\n');
   assert.equal(fs.readFileSync(path.join(to, '.fm/data/answers.env'), 'utf8'), 'MODULES=core\n');
