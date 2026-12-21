@@ -10,6 +10,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
+import zlib from 'node:zlib';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
@@ -261,6 +262,29 @@ test('the tools step does not call a link into the old home different once resto
   fs.symlinkSync('/usr/bin/env', path.join(other, '.local/bin/abs-tool'));
   const wrong = spawnSync(process.execPath, [script, 'tools', '--dry-run', '--identity', path.join(tmp, 'other.txt'), '--config', path.join(tmp, 'config.json')], { env: { ...env, HOME: other }, encoding: 'utf8' });
   assert.match(wrong.stdout, /~\/\.local\/bin\/abs-tool: links to \/usr\/bin\/env/);
+});
+
+// Bug: restoring a real 181625-entry index crashed because readIndex spread each shard into push().
+test('readIndex reads a shard of 181625 entries, and several shards in order', { skip }, async () => {
+  const { readIndex } = await import('../templates/backup/bin/backup.mjs');
+  const store = path.join(tmp, 'big-store');
+  fs.mkdirSync(path.join(store, 'index'), { recursive: true });
+  sh(`age-keygen -o big-holder.txt 2>/dev/null`);
+  const pub = sh(`age-keygen -y big-holder.txt`);
+  const seal = (rel, value) => {
+    const plain = path.join(tmp, 'seal.gz');
+    fs.writeFileSync(plain, zlib.gzipSync(JSON.stringify(value)));
+    sh(`age -r ${pub} -o "${path.join(store, rel)}" "${plain}"`);
+  };
+  const mk = (n, from) => Array.from({ length: n }, (_, i) => ({ path: `/home/u/f${from + i}`, size: i }));
+  seal('index/big.age', mk(181625, 0));
+  seal('index/small.age', mk(3, 181625));
+  seal('index.age', { manifest: {}, shards: [{ name: 'big', count: 181625 }, { name: 'small', count: 3 }] });
+  const index = await readIndex({ store, age: 'age' }, path.join(tmp, 'big-holder.txt'));
+  assert.equal(index.entries.length, 181628);
+  assert.equal(index.entries[0].path, '/home/u/f0');
+  assert.equal(index.entries[181624].path, '/home/u/f181624');
+  assert.equal(index.entries[181627].path, '/home/u/f181627');
 });
 
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
