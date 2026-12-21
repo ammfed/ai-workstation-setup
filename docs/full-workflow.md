@@ -106,6 +106,13 @@ as your dotfiles.
   writes. When the template changes under an edit, that step fails and names the edit, so your
   change is never dropped silently: update the edit and run again.
 - A file with no overlay is written as the template renders it.
+- A rerun without a terminal replaces a file that already exists only when it is a version this
+  setup shipped. That includes an older template with an older overlay laid over it (the
+  overlay folder's git history is read). A JSON file that is none of those, and whose overlay has
+  a `merge`, gets the merge laid over it as it is: keys the overlay does not name stay, the
+  overlay's keys win (a list is replaced whole), and a backup is kept. At a terminal it asks
+  first, and no is the default. `edits` never apply to
+  a file this setup did not write.
 
 Firstmate's `data/captain.md` and `data/captain-shared.md` are your agents' own memory: Firstmate
 and `/stow` add to them every day. The installer writes them on a first install; once they hold

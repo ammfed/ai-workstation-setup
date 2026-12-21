@@ -114,3 +114,135 @@ test('the full workflow preset names only known keys, holds nothing personal, an
     assert.doesNotMatch(r.stdout, /unknown key/i, os);
   }
 });
+
+// A rerun applies the merged overlay to a config that already exists, without losing local settings.
+const git = (dir, ...args) => {
+  const r = spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=0+t@users.noreply.github.com', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+};
+const json = (v) => `${JSON.stringify(v, null, 2)}\n`;
+
+test('an unrecognised JSON file gets the overlay merged over it, keeping local keys, with a backup', async () => {
+  const home = tmp();
+  const overlay = path.join(home, 'overlay');
+  const target = path.join(home, '.config', 'tool', 'config.json');
+  put(path.join(overlay, '.config', 'tool', 'config.json.overlay.json'), JSON.stringify({ merge: { sources: ['a', 'b', 'c'], excluded: ['db'] } }));
+  const before = json({ sources: ['a'], mine: 'local', nested: { keep: 1 } });
+  put(target, before);
+  const dry = new Context({ platform: { ...detectPlatform(), home }, dryRun: true, interactive: false, answers: new Map([['SETUP_OVERLAY', overlay]]), prompter: null, repoRoot });
+  dry.beginModule('test');
+  assert.equal(await dry.writeFile(target, json({ sources: ['a'], template: 1 }), { onConflict: 'ask' }), true);
+  assert.equal(fs.readFileSync(target, 'utf8'), before, 'a dry run changes nothing');
+  const ctx = context(home, { SETUP_OVERLAY: overlay });
+  assert.equal(await ctx.writeFile(target, json({ sources: ['a'], template: 1 }), { onConflict: 'ask' }), true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(target, 'utf8')), { sources: ['a', 'b', 'c'], mine: 'local', nested: { keep: 1 }, excluded: ['db'] });
+  const backups = path.join(home, '.config', 'ai-workstation-setup', 'backups', 'files', '.config', 'tool');
+  const copy = fs.readdirSync(backups).find((n) => n.startsWith('config.json.bak-'));
+  assert.equal(fs.readFileSync(path.join(backups, copy), 'utf8'), before);
+  // The next run leaves it: it is not a shipped version, so the local keys are never replaced whole.
+  assert.equal(await context(home, { SETUP_OVERLAY: overlay }).writeFile(target, json({ sources: ['a'], template: 1 }), { onConflict: 'ask' }), false);
+});
+
+test('a text file with only edits, or a JSON file with no overlay, stays a local edit', async () => {
+  const home = tmp();
+  const overlay = path.join(home, 'overlay');
+  put(path.join(overlay, 'rules.md.overlay.json'), JSON.stringify({ edits: [{ find: 'x', replace: 'y' }] }));
+  put(path.join(home, 'rules.md'), 'my own text\n');
+  put(path.join(home, 'plain.json'), json({ mine: 1 }));
+  const ctx = context(home, { SETUP_OVERLAY: overlay });
+  assert.equal(await ctx.writeFile(path.join(home, 'rules.md'), 'x\n', { onConflict: 'ask' }), false);
+  assert.equal(await ctx.writeFile(path.join(home, 'plain.json'), json({ t: 1 }), { onConflict: 'ask' }), false);
+  assert.equal(fs.readFileSync(path.join(home, 'rules.md'), 'utf8'), 'my own text\n');
+});
+
+test('wasShipped recognises an old template with an old overlay laid over it, and not a hand edit', async () => {
+  const home = tmp();
+  const clone = path.join(home, 'clone');
+  const overlay = path.join(home, 'overlay');
+  const tpl = path.join(clone, 'templates', 'tool.json');
+  const ovl = path.join(overlay, '.config', 'tool.json.overlay.json');
+  const target = path.join(home, '.config', 'tool.json');
+  fs.mkdirSync(clone, { recursive: true });
+  fs.mkdirSync(overlay, { recursive: true });
+  git(clone, 'init', '-q');
+  put(tpl, json({ v: 1, list: ['a'] }));
+  git(clone, 'add', '.');
+  git(clone, 'commit', '-qm', 'v1');
+  git(overlay, 'init', '-q');
+  put(ovl, JSON.stringify({ merge: { list: ['a', 'mine'] } }));
+  git(overlay, 'add', '.');
+  git(overlay, 'commit', '-qm', 'o1');
+  // Today: the template moved on and so did the overlay.
+  put(tpl, json({ v: 2, list: ['a'] }));
+  git(clone, 'commit', '-qam', 'v2');
+  put(ovl, JSON.stringify({ merge: { list: ['a', 'mine', 'more'] } }));
+  git(overlay, 'commit', '-qam', 'o2');
+  const ctx = new Context({ platform: { ...detectPlatform(), home }, dryRun: false, interactive: false, answers: new Map([['SETUP_OVERLAY', overlay]]), prompter: null, repoRoot: clone });
+  ctx.beginModule('test');
+  const origin = () => { ctx.template('tool.json'); return ctx.rendered.get(fs.readFileSync(tpl, 'utf8')); };
+  const old = json({ v: 1, list: ['a', 'mine'] });
+  assert.equal(ctx.wasShipped(target, old, origin()), true, 'old template plus old overlay');
+  assert.equal(ctx.wasShipped(target, json({ v: 2, list: ['a', 'mine'] }), origin()), true, 'current template plus old overlay');
+  assert.equal(ctx.wasShipped(target, json({ v: 1, list: ['a', 'hand edit'] }), origin()), false);
+});
+
+test('an old overlay is read from history when the overlay folder is a subfolder of a larger git repository', () => {
+  const home = tmp();
+  const clone = path.join(home, 'clone');
+  const dotfiles = path.join(home, 'dotfiles');
+  const overlay = path.join(dotfiles, 'setup-overlay');
+  const tpl = path.join(clone, 'templates', 'tool.json');
+  const ovl = path.join(overlay, '.config', 'tool.json.overlay.json');
+  fs.mkdirSync(clone, { recursive: true });
+  git(clone, 'init', '-q');
+  put(tpl, json({ v: 1 }));
+  git(clone, 'add', '.');
+  git(clone, 'commit', '-qm', 'v1');
+  fs.mkdirSync(dotfiles, { recursive: true });
+  git(dotfiles, 'init', '-q');
+  put(ovl, JSON.stringify({ merge: { old: true } }));
+  git(dotfiles, 'add', '.');
+  git(dotfiles, 'commit', '-qm', 'o1');
+  put(ovl, JSON.stringify({ merge: { old: true, newer: true } }));
+  git(dotfiles, 'commit', '-qam', 'o2');
+  const ctx = new Context({ platform: { ...detectPlatform(), home }, dryRun: false, interactive: false, answers: new Map([['SETUP_OVERLAY', overlay]]), prompter: null, repoRoot: clone });
+  ctx.beginModule('test');
+  ctx.template('tool.json');
+  const origin = ctx.rendered.get(fs.readFileSync(tpl, 'utf8'));
+  assert.equal(ctx.wasShipped(path.join(home, '.config', 'tool.json'), json({ v: 1, old: true }), origin), true, 'the overlay of the first commit');
+});
+
+// At a terminal the overlay merge is asked about first.
+for (const yes of [true, false]) {
+  test(`at a terminal, merging the overlay into an unrecognised JSON file is asked about and ${yes ? 'done' : 'declined'}`, async () => {
+    const home = tmp();
+    const overlay = path.join(home, 'overlay');
+    const target = path.join(home, 'c.json');
+    put(path.join(overlay, 'c.json.overlay.json'), JSON.stringify({ merge: { added: 1 } }));
+    put(target, json({ mine: 1 }));
+    const asked = [];
+    const ctx = new Context({ platform: { ...detectPlatform(), home }, dryRun: false, interactive: true, answers: new Map([['SETUP_OVERLAY', overlay]]), prompter: { confirm: async (m) => (asked.push(m), yes), release() {} }, repoRoot });
+    ctx.beginModule('test');
+    assert.equal(await ctx.writeFile(target, json({ t: 1 }), { onConflict: 'ask' }), yes);
+    assert.equal(asked.length, 1);
+    assert.match(asked[0], /Merge your overlay/);
+    assert.deepEqual(JSON.parse(fs.readFileSync(target, 'utf8')), yes ? { mine: 1, added: 1 } : { mine: 1 });
+  });
+}
+
+test('an interactive dry run shows the overlay merge plan and asks nothing', async () => {
+  const home = tmp();
+  const overlay = path.join(home, 'overlay');
+  const target = path.join(home, 'd.json');
+  put(path.join(overlay, 'd.json.overlay.json'), JSON.stringify({ merge: { added: 1 } }));
+  put(target, json({ mine: 1 }));
+  const asked = [];
+  const ctx = new Context({ platform: { ...detectPlatform(), home }, dryRun: true, interactive: true, answers: new Map([['SETUP_OVERLAY', overlay]]), prompter: { confirm: async (m) => (asked.push(m), true), release() {} }, repoRoot });
+  ctx.beginModule('test');
+  const lines = [];
+  ctx.say = (l) => lines.push(l);
+  assert.equal(await ctx.writeFile(target, json({ t: 1 }), { onConflict: 'ask' }), true);
+  assert.deepEqual(asked, []);
+  assert.match(lines.join('\n'), /would merge your overlay into/);
+  assert.equal(fs.readFileSync(target, 'utf8'), json({ mine: 1 }));
+});

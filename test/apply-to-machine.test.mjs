@@ -171,3 +171,27 @@ test('apply-to-machine leaves a hook you edited and refuses settings it cannot r
 
   assert.equal(f.run('--sideways').status, 2);
 });
+
+// The partial update keeps the person's private overlay on the files it writes, new or refreshed.
+test('a file the update writes carries the private overlay, and a past overlaid version is refreshed', { skip: !unix }, () => {
+  const f = fixture();
+  const dir = path.join(f.home, '.dotfiles', 'setup-overlay');
+  const overlay = path.join(dir, '.claude', 'agents', 'reader.md.overlay.json');
+  const git = (...args) => assert.equal(spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=0+t@users.noreply.github.com', '-c', 'commit.gpgsign=false', ...args]).status, 0, args.join(' '));
+  fs.mkdirSync(path.dirname(overlay), { recursive: true });
+  git('init', '-q');
+  fs.writeFileSync(overlay, JSON.stringify({ edits: [{ find: 'model: haiku', replace: 'model: old' }] }));
+  git('add', '.');
+  git('commit', '-qm', 'first overlay');
+  fs.writeFileSync(overlay, JSON.stringify({ edits: [{ find: 'model: haiku', replace: 'model: mine' }] }));
+  git('commit', '-qam', 'second overlay');
+  // The reader an earlier run wrote: the template with the first overlay laid over it, not in the shipped record.
+  const reader = path.join(f.claude, 'agents', 'reader.md');
+  fs.mkdirSync(path.dirname(reader), { recursive: true });
+  fs.writeFileSync(reader, shipped('claude-code/agents/reader.md').replace('model: haiku', 'model: old'));
+  const r = f.run();
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const now = fs.readFileSync(reader, 'utf8');
+  assert.match(now, /^model: mine$/m);
+  assert.doesNotMatch(now, /^model: (haiku|old)$/m);
+});
