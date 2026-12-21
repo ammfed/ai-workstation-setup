@@ -2,6 +2,7 @@
 
 One line per merge to main, newest first. The release workflow writes it; do not edit it by hand.
 
+- **2026.12.21.9** 2026-12-21 fix(agent-clis): treat an already-registered Composio marketplace as a to-do, not a failed step
 - **2026.12.21.8** 2026-12-21 fix(installer): restore every module the saved answers configure
 - **2026.12.21.7** 2026-12-21 fix(backup): put local tools and the nvm node first on PATH during restore
 - **2026.12.21.6** 2026-12-21 fix(installer): pass CODEX_NON_INTERACTIVE=1 to install commands when unattended
