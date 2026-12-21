@@ -516,12 +516,15 @@ function ageDecrypt(config, identity, file) {
 const decryptJson = async (config, identity, file) => JSON.parse(zlib.gunzipSync(await ageDecrypt(config, identity, file)).toString('utf8'));
 
 /** The whole index: index.age, with the entries of every shard it names in `entries`. */
-async function readIndex(config, identity) {
+export async function readIndex(config, identity) {
   const file = path.join(config.store, 'index.age');
   if (!fs.existsSync(file)) die(`no index.age in ${tilde(config.store)}; clone the backup repository there first (--store)`, 2);
   const index = await decryptJson(config, identity, file);
   index.entries = [];
-  for (const s of index.shards) index.entries.push(...(await decryptJson(config, identity, path.join(config.store, 'index', `${s.name}.age`))));
+  // Never spread a shard into push(): a shard past the engine's argument limit throws a RangeError.
+  for (const s of index.shards) {
+    for (const e of await decryptJson(config, identity, path.join(config.store, 'index', `${s.name}.age`))) index.entries.push(e);
+  }
   return index;
 }
 
