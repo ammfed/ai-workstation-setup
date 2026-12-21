@@ -34,7 +34,9 @@ since your last run are added to `SKILLS` (the installer keeps the list it offer
 `SKILLS_OFFERED`), while a skill you removed stays off. To change an answer, edit that line in
 `answers.env` (or delete it to be asked again). A new module is not switched on for you;
 the installer lists modules you have not selected, and you add one by putting its name in
-`MODULES` in `answers.env`.
+`MODULES` in `answers.env`. Without a `MODULES` line, a module whose own answers are saved
+(`DAILY_SYNC_*` for daily sync) is selected with the recommended set, which is what a restore
+relies on. A `--modules` run adds its modules to the saved selection unless `--save-answers` is given.
 
 To update only the Claude Code part (shipped hooks, status line, reader subagent, hook
 registrations and the default agent tools), run `scripts/apply-to-machine.sh --dry-run` to
