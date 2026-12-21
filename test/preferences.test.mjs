@@ -1644,10 +1644,10 @@ test('with tracking work on, finished work goes to GitHub in the same step, and 
     const status = fs.readFileSync(path.join(home, '.claude', 'skills', 'status-and-away', 'SKILL.md'), 'utf8');
     assert.ok(status.includes(`run \`node ${script}\``), status);
     assert.match(sectionOf(fs.readFileSync(path.join(home, '.claude', 'rules', 'working-preferences.md'), 'utf8'), 'Tracking work'), /A step is done only when it is pushed to the project's repo and its issue is updated with the link\./);
-    // A map the person wrote into the file by hand stays too.
+    // A map the person wrote into the file by hand stays, and the overlay is merged over it.
     fs.writeFileSync(config, '{"projects":{"mine":{}}}\n');
     await installInto(home, given);
-    assert.equal(fs.readFileSync(config, 'utf8'), '{"projects":{"mine":{}}}\n');
+    assert.deepEqual(JSON.parse(fs.readFileSync(config, 'utf8')), { projects: { mine: {}, website: { repo: 'you/website' } }, homeRepo: 'you/home' });
   } finally {
     delete process.env.CLAUDE_CONFIG_DIR;
     fs.rmSync(home, { recursive: true, force: true });
