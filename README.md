@@ -192,6 +192,8 @@ What the rerun does:
 - It replaces a file it wrote earlier (a hook, the status line, the reader subagent, a
   bundled skill) with the new version, and keeps the old one as `<file>.bak-<time>` in that backups folder. A file
   you edited is left untouched with a note; at a terminal it asks first, and no is the default.
+  The exception is a JSON file with an overlay `merge` (see `docs/full-workflow.md`): the merge is laid over
+  it as it is, your other keys stay, and a backup is kept.
 - It edits only its own keys in Claude Code's `settings.json`, from your answers, and keeps
   your other settings.
 - A new module is not switched on for you: the installer lists it, and you add it to

@@ -236,14 +236,15 @@ export async function main(argv) {
   const writes = [];
   let reminderCurrent = true;
   for (const [rel, target] of files) {
-    const content = ctx.template(rel);
+    const raw = ctx.template(rel);
+    const content = ctx.overlaid(target, raw); // the text a setup run would write, overlay included
     if (!fs.existsSync(target)) {
       writes.push({ target, content, label: `copy ${path.basename(target)} into ${path.dirname(target)}` });
       continue;
     }
     const current = fs.readFileSync(target, 'utf8');
     if (current === content) continue;
-    if (ctx.wasShipped(target, current, ctx.rendered.get(content))) {
+    if (ctx.wasShipped(target, current, ctx.rendered.get(raw))) {
       writes.push({ target, content, label: `update ${target} (an older version this setup shipped)` });
     } else if (await ask(`${target} differs from the shipped version and is not one this setup shipped. Replace it (a backup is kept)?`)) {
       writes.push({ target, content, label: `replace ${target} (you said yes)` });

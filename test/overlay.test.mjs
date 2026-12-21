@@ -185,3 +185,29 @@ test('wasShipped recognises an old template with an old overlay laid over it, an
   assert.equal(ctx.wasShipped(target, json({ v: 2, list: ['a', 'mine'] }), origin()), true, 'current template plus old overlay');
   assert.equal(ctx.wasShipped(target, json({ v: 1, list: ['a', 'hand edit'] }), origin()), false);
 });
+
+test('an old overlay is read from history when the overlay folder is a subfolder of a larger git repository', () => {
+  const home = tmp();
+  const clone = path.join(home, 'clone');
+  const dotfiles = path.join(home, 'dotfiles');
+  const overlay = path.join(dotfiles, 'setup-overlay');
+  const tpl = path.join(clone, 'templates', 'tool.json');
+  const ovl = path.join(overlay, '.config', 'tool.json.overlay.json');
+  fs.mkdirSync(clone, { recursive: true });
+  git(clone, 'init', '-q');
+  put(tpl, json({ v: 1 }));
+  git(clone, 'add', '.');
+  git(clone, 'commit', '-qm', 'v1');
+  fs.mkdirSync(dotfiles, { recursive: true });
+  git(dotfiles, 'init', '-q');
+  put(ovl, JSON.stringify({ merge: { old: true } }));
+  git(dotfiles, 'add', '.');
+  git(dotfiles, 'commit', '-qm', 'o1');
+  put(ovl, JSON.stringify({ merge: { old: true, newer: true } }));
+  git(dotfiles, 'commit', '-qam', 'o2');
+  const ctx = new Context({ platform: { ...detectPlatform(), home }, dryRun: false, interactive: false, answers: new Map([['SETUP_OVERLAY', overlay]]), prompter: null, repoRoot: clone });
+  ctx.beginModule('test');
+  ctx.template('tool.json');
+  const origin = ctx.rendered.get(fs.readFileSync(tpl, 'utf8'));
+  assert.equal(ctx.wasShipped(path.join(home, '.config', 'tool.json'), json({ v: 1, old: true }), origin), true, 'the overlay of the first commit');
+});

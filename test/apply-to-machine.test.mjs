@@ -171,3 +171,16 @@ test('apply-to-machine leaves a hook you edited and refuses settings it cannot r
 
   assert.equal(f.run('--sideways').status, 2);
 });
+
+// Intent (DOTF-55): the partial update keeps the person's private overlay on the files it writes.
+test('a file the update writes carries the private overlay, and a past overlaid version is refreshed', { skip: !unix }, () => {
+  const f = fixture();
+  const overlay = path.join(f.home, '.dotfiles', 'setup-overlay', '.claude', 'agents', 'reader.md.overlay.json');
+  fs.mkdirSync(path.dirname(overlay), { recursive: true });
+  fs.writeFileSync(overlay, JSON.stringify({ edits: [{ find: 'model: haiku', replace: 'model: mine' }] }));
+  const reader = path.join(f.claude, 'agents', 'reader.md');
+  let r = f.run();
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(fs.readFileSync(reader, 'utf8'), /^model: mine$/m);
+  assert.doesNotMatch(fs.readFileSync(reader, 'utf8'), /^model: haiku$/m);
+});
