@@ -621,10 +621,12 @@ test('a downloaded playbook of an unsupported major version stops the step befor
     const choice = skills.questions.find((q) => q.key === 'SKILLS').choices.find((c) => c.value === 'workflow-playbook');
     const dir = path.join(home, '.claude', 'skills', 'workflow-playbook');
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 5.0\n');
-    await capture(() => choice.after(context(home)));
-    fs.rmSync(path.join(dir, 'principles'), { recursive: true });
-    fs.rmSync(path.join(dir, 'stage-board.sh'));
+    for (const title of ['4.0', '5.0']) {
+      fs.writeFileSync(path.join(dir, 'SKILL.md'), `# Workflow playbook ${title}\n`);
+      await capture(() => choice.after(context(home)));
+      fs.rmSync(path.join(dir, 'principles'), { recursive: true, force: true });
+      fs.rmSync(path.join(dir, 'stage-board.sh'), { force: true });
+    }
     fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 6.0\n');
     await assert.rejects(() => choice.after(context(home)), /now serves playbook 6, and this setup is written for 3\.x and 4\.x and 5\.x/);
     assert.equal(fs.existsSync(path.join(dir, 'principles')), false);
