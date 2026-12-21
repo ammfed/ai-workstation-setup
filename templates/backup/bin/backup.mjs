@@ -1226,7 +1226,10 @@ async function verify() {
   const root = expandHome(option('--root') || HOME);
   const diffs = [];
   const say = (p, what) => diffs.push(`${p}: ${what}`);
+  // A file the restore changed on purpose (the installer answers, moved to the new home) is not compared.
+  const changedOnPurpose = option('--changed-on-purpose');
   for (const e of index.entries) {
+    if (e.p === changedOnPurpose) continue;
     const abs = path.join(root, e.p);
     let st;
     try {

@@ -162,6 +162,13 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
   assert.equal(fs.readlinkSync(path.join(to, '.fm/data/outside-link')), '/usr/bin');
   assert.equal(fs.readFileSync(path.join(to, '.fm/data/abs-link.md'), 'utf8'), fs.readFileSync(path.join(home, '.fm/data/notes.md'), 'utf8'));
 
+  // Intent: a file the restore changed on purpose is not reported; every other difference still is.
+  fs.writeFileSync(path.join(to, '.fm/data/answers.env'), 'MODULES=core\nSETUP_OVERLAY=/new/home\n');
+  const rewritten = (...extra) => backup('verify', '--identity', path.join(tmp, 'holder.txt'), '--root', to, ...extra);
+  assert.match(rewritten().stdout, /answers\.env: size/);
+  assert.match(rewritten('--changed-on-purpose', '.fm/data/answers.env').stdout, / 0 difference/);
+  fs.writeFileSync(path.join(to, '.fm/data/answers.env'), 'MODULES=core\n');
+
   // Intent: verify catches a restored link that still points into the old home.
   fs.rmSync(path.join(to, '.fm/data/abs-link.md'));
   fs.symlinkSync(path.join(home, '.fm/data/notes.md'), path.join(to, '.fm/data/abs-link.md'));

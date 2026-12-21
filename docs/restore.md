@@ -45,7 +45,7 @@ Clone this setup to the same path it had before: the backup records it there, wi
 | 6 records | Puts every backed-up file back with its content, mode and time, and links as links. A git checkout found inside a record folder is cloned again at its commit, with its changed files on top | safe |
 | 7 tools | Installs the pinned versions: Node versions and global npm packages, uv, pipx and cargo tools, and the Claude Code version. Then it lists every program in `~/.local/bin` that differs from the backup, and the apt packages and snaps the backed-up machine had that are missing here, with the command to install them (it needs your password, so you run it) | safe |
 | 8 sign-ins | Lists what to sign in to again | safe |
-| 9 verify | Compares every restored file with the backup, byte for byte, and each checkout's commit | safe |
+| 9 verify | Compares every restored file with the backup, byte for byte, and each checkout's commit. Links into the old home are expected to point into the new one, and the installer answers are not compared when the home changed | safe |
 
 `--step <name>` runs one step, and `--from <name>` runs from that step on. A file that is
 already right is left alone. A file in the way is moved to
