@@ -1081,6 +1081,15 @@ function setAside(abs, asideRoot) {
   return to;
 }
 
+// An absolute link into the backed-up home points into the folder the files are restored to; a
+// relative link, or one to anywhere else, is kept as it was.
+function moveLink(text, oldHome, root) {
+  if (!oldHome || oldHome === root) return text;
+  const base = oldHome.replace(/\/+$/, '');
+  if (text === base) return root;
+  return text.startsWith(`${base}/`) ? path.join(root, text.slice(base.length)) : text;
+}
+
 async function restore() {
   const config = loadConfig({ required: false });
   const identity = await needIdentity(config);
@@ -1161,14 +1170,15 @@ async function restore() {
   });
   for (const l of entries.filter((e) => e.t === 'l')) {
     const abs = target(l.p);
-    if (isLink(abs) && fs.readlinkSync(abs) === l.l) continue;
+    const to = moveLink(l.l, index.home, root);
+    if (isLink(abs) && fs.readlinkSync(abs) === to) continue;
     if (dryRun) {
       counts.links += 1;
       continue;
     }
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     if (fs.existsSync(abs) || isLink(abs)) setAside(abs, aside), (counts.setAside += 1);
-    fs.symlinkSync(l.l, abs);
+    fs.symlinkSync(to, abs);
     try {
       fs.lutimesSync(abs, l.mt / 1000, l.mt / 1000);
     } catch {
@@ -1216,6 +1226,8 @@ async function verify() {
   const root = expandHome(option('--root') || HOME);
   const diffs = [];
   const say = (p, what) => diffs.push(`${p}: ${what}`);
+  // A file the restore changed on purpose (the installer answers, moved to the new home) must still exist as the same type; its content and metadata are not compared.
+  const changedOnPurpose = option('--changed-on-purpose');
   for (const e of index.entries) {
     const abs = path.join(root, e.p);
     let st;
@@ -1230,8 +1242,13 @@ async function verify() {
       say(e.p, `is a ${type}, was a ${e.t}`);
       continue;
     }
+    if (e.p === changedOnPurpose) continue;
     if (e.t === 'l') {
-      if (fs.readlinkSync(abs) !== e.l) say(e.p, `link points to ${fs.readlinkSync(abs)}, was ${e.l}`);
+      const want = moveLink(e.l, index.home, root);
+      const have = fs.readlinkSync(abs);
+      if (have !== want) say(e.p, `link points to ${have}, was ${e.l}${want === e.l ? '' : ` (expected ${want})`}`);
+      // Pointing where the backup said is not enough: a link to a folder the restore never made is broken.
+      else if (!fs.existsSync(abs)) say(e.p, `link to ${have} is broken`);
       continue;
     }
     if ((st.mode & 0o7777) !== e.m) say(e.p, `mode ${(st.mode & 0o7777).toString(8)}, was ${e.m.toString(8)}`);
@@ -1259,7 +1276,8 @@ async function verify() {
 
 async function tools() {
   const config = loadConfig({ required: false });
-  const m = (await readIndex(config, await needIdentity(config))).manifest;
+  const index = await readIndex(config, await needIdentity(config));
+  const m = index.manifest;
   const steps = [];
   const nvm = `. "${process.env.NVM_DIR || path.join(HOME, '.nvm')}/nvm.sh"`;
   if (m.nvm) {
@@ -1292,7 +1310,7 @@ async function tools() {
     const have = now.localBin?.[n];
     if (!have) console.log(`~/.local/bin/${n}: missing${want.link ? ` (was a link to ${want.link})` : ''}`);
     else if (want.sha256 && have.sha256 !== want.sha256) console.log(`~/.local/bin/${n}: a different build than the backup's`);
-    else if (want.link && have.link !== want.link) console.log(`~/.local/bin/${n}: links to ${have.link}, was ${want.link}`);
+    else if (want.link && have.link !== moveLink(want.link, index.home, HOME)) console.log(`~/.local/bin/${n}: links to ${have.link}, was ${want.link}`);
   }
   for (const [n, v] of Object.entries(m.versions || {})) if (now.versions[n] !== v) console.log(`${n}: ${now.versions[n] || 'missing'}, was ${v}`);
   // System packages need your password and may not exist on another release, so they are listed, not installed.
