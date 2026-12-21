@@ -198,7 +198,7 @@ test('ownership: the vendor sentence goes into worker briefs for code agents kee
 test('the explicit merge rule lets only paperwork merge on green checks, and only in a project where the user chose it in the setup line', async () => {
   const safety = sectionOf((await renderHomes()).core, 'Safety');
   assert.match(safety, /Merge a pull request only when the user explicitly says to merge that pull request\./);
-  assert.match(safety, /The one exception: paperwork \(notes, research, decision records, documents, prototypes\) in a project where the user chose in the setup line that it merges on green checks \(the merge mode the project chose at its start\)\./);
+  assert.match(safety, /The one exception: paperwork \(notes, research, decision records, documents, prototypes\) in a project where the user chose in the setup line that it merges on green checks\./);
   assert.match(safety, /Product code, sign-in, real data, a public repository and anything hard to undo still wait,/);
   assert.doesNotMatch(sectionOf((await renderHomes({ PREFS_MERGE: 'green' })).core, 'Safety'), /The one exception: paperwork/);
 });
