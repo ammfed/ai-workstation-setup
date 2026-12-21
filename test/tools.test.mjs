@@ -236,3 +236,29 @@ test('an env passed to run() overrides the unattended default', () => {
   Object.assign(ctx, { interactive: false, terminal: false });
   assert.equal(runAndRead(ctx, { env: { CODEX_NON_INTERACTIVE: '0' } }).trim(), '0');
 });
+
+// DOTF-53: on a restored machine Composio's installer exits 1 after installing the CLI because a
+// "composio" marketplace from another source is already registered. Real message from the restore log.
+const CONFLICT = "Composio setup was unsuccessful. Adding the codex marketplace failed: Error: marketplace 'composio' is already added from a different source; remove it before adding this source.";
+const { runComposio } = await import('../modules/agent-clis/tools.mjs');
+
+test('composio: the already-registered marketplace conflict is a to-do, not a failed step', async () => {
+  const { ctx, rec } = context();
+  await ctx.step('composio', () => runComposio(ctx, `echo "${CONFLICT}" >&2; exit 1`));
+  assert.deepEqual(rec.failures, []);
+  assert.equal(rec.todos.length, 1);
+  assert.match(rec.todos[0], /marketplace from another source is already registered/);
+});
+
+test('composio: any other installer failure still fails the step', async () => {
+  const { ctx, rec } = context();
+  await ctx.step('composio', () => runComposio(ctx, 'echo "network unreachable" >&2; exit 1'));
+  assert.equal(rec.failures.length, 1);
+  assert.deepEqual(rec.todos, []);
+});
+
+test('composio: a clean run adds no to-do', async () => {
+  const { ctx, rec } = context();
+  await ctx.step('composio', () => runComposio(ctx, 'echo done'));
+  assert.deepEqual([rec.failures, rec.todos], [[], []]);
+});
