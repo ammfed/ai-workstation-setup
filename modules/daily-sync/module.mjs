@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { Skip, withoutPath } from '../../lib/context.mjs';
-import { addSessionStartHook } from '../../lib/claude.mjs';
+import { setHook } from '../../lib/claude.mjs';
 import { registeredHomes } from '../../lib/firstmate-homes.mjs';
 import { GITLEAKS } from '../claude-code/module.mjs';
 
@@ -496,7 +496,8 @@ export default {
     }
 
     if (ctx.get('DAILY_SYNC_SCHEDULE') === 'auto') await ctx.step('schedule', () => schedule(ctx, script, time));
-    if (ctx.get('DAILY_SYNC_SESSION_HOOK')) await ctx.step('session check', () => addSessionStartHook(ctx, `node "${script}" --status`));
+    // Replaced by its marker, not added beside: a restore into a new home leaves the old home's copy.
+    if (ctx.get('DAILY_SYNC_SESSION_HOOK')) await ctx.step('session check', () => setHook(ctx, 'SessionStart', 'daily-sync.mjs" --status', `node "${script}" --status`));
 
     ctx.todo(`see what a run would do, changing nothing: node "${script}" --dry-run`);
     ctx.info(`reports go to ${path.join(base, 'reports')}; pause it by creating ${path.join(base, 'off')}; more checks (such as recorded versions) are described in docs/daily-sync.md`);

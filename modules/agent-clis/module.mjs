@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Skip, which, withoutPath } from '../../lib/context.mjs';
-import { addSessionStartHook, claudeDir, removeSessionStartHook } from '../../lib/claude.mjs';
+import { addSessionStartHook, claudeDir, dropOtherHomeHooks, removeSessionStartHook } from '../../lib/claude.mjs';
 import { PRIVATE_RULES_DEFAULT, parsePrivateRules } from '../preferences/private-rules.mjs';
 import { TOOLS, warnPathOrder } from './tools.mjs';
 import { earlierOfficeNamesHelper, mergePixelSettings, patchPixelAgents } from './pixel-agents.mjs';
@@ -452,8 +452,12 @@ export default {
     }
 
     if (chosen.includes('herdr') && ctx.get('HERDR_CLAUDE_INTEGRATION')) {
-      // herdr manages this hook file itself; reinstalling just refreshes it.
-      await ctx.step('herdr integration', () => ctx.run('herdr integration install claude'));
+      // herdr manages this hook file itself; reinstalling just refreshes it. It adds its hook beside
+      // one naming another home (left by a restore into a new home), so that one is dropped after it.
+      await ctx.step('herdr integration', () => {
+        ctx.run('herdr integration install claude');
+        dropOtherHomeHooks(ctx, 'herdr-agent-state.sh', path.join(claudeDir(ctx), 'hooks', 'herdr-agent-state.sh'));
+      });
     }
 
     if (chosen.includes('herdr') && ctx.get('HERDR_SETTINGS')) {
