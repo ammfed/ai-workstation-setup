@@ -3,7 +3,7 @@
 One command that sets up an AI-assisted development workstation: Claude Code and
 its settings, agent-ergonomic CLIs, MCP servers, skills, the
 agent-fleet workflow (Infinitary, the desktop app the template's author runs, is covered
-by backup and restore; the installer itself sets up the upstream
+by the optional encrypted daily backup and by restore; the installer itself sets up the upstream
 [Firstmate](https://github.com/kunchenguid/firstmate) fleet supervisor, see
 [docs/firstmate.md](docs/firstmate.md)), an Obsidian second brain, ClickUp, an optional
 terminal theme, and your working preferences (how agents report, ask, merge and
@@ -44,7 +44,7 @@ brackets; nothing is vendored. Items marked optional are off until you pick them
 - Working preferences as a short rules file every session loads (tone, decisions, priorities, safety) plus five skills that load when their work comes up (writing for others, status and away mode, review pages, running workers, models and research); one question takes the recommended set, or you go through each one, with an optional taste preset of screen taste and review habits, off by default. Also optional, off by default: tracking work in GitHub Issues the way [the Home Repo pattern](https://www.aihero.dev/the-home-repo-pattern) does, with code repos keeping their own issues and everything else in one private Home Repo that the installer fills with what it lacks (AGENTS.md with a pointer line per repo, CLAUDE.md, GLOSSARY.md, the setup skill's docs/agents files, and on yes the private GitHub repo and its triage, type and priority labels) (preferences; [guide](docs/working-preferences.md)).
 
 **Agent fleet**
-- [Infinitary](https://getinfinitary.com), the desktop app that supervises agents in their own worktrees. The installer does not install it. It adds an optional card voice hook (claude-code), keeps Infinitary's data in the daily sync, and `restore.sh` installs it on Debian and Ubuntu ([restore guide](docs/restore.md)).
+- [Infinitary](https://getinfinitary.com), the desktop app that supervises agents in their own worktrees. The installer does not install it. It adds an optional card voice hook (claude-code), includes Infinitary's data in the optional encrypted daily backup, and `restore.sh` installs it on Debian and Ubuntu ([restore guide](docs/restore.md)).
 - [Firstmate](https://github.com/kunchenguid/firstmate), cloned from upstream, with its backend, harnesses, permission mode, example dispatch profiles after the [model map](docs/model-map.md), a home kept apart from the code, and one persistent second mate per domain (firstmate; [notes](docs/firstmate.md)).
 - [tasks-axi](https://github.com/kunchenguid/tasks-axi) backlog, [quota-axi](https://github.com/kunchenguid/quota-axi) plan limits, [no-mistakes](https://github.com/kunchenguid/no-mistakes) validation pipeline (reviews on Opus 5.5 at medium, with design review rules for interface files), [treehouse](https://github.com/kunchenguid/treehouse) worktree pool; optional [herdr](https://github.com/ogulcancelik/herdr) workspace backend, with starter settings (theme, agents grouped by space, names on pane borders, desktop notifications), or tmux (agent-clis, firstmate).
 - Optional [gnhf](https://github.com/kunchenguid/gnhf) overnight loop and [pixel-agents](https://github.com/pixel-agents-hq/pixel-agents) live office view, with its view settings and, off by default, characters named after their herdr agent (agent-clis; [guide](docs/pixel-agents.md)).

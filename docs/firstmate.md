@@ -3,7 +3,7 @@
 Infinitary is a desktop app that supervises background agents in their own worktrees and
 brings you only the decisions that are yours, the same job as Firstmate. The installer does
 not install it, but `restore.sh` does on Debian and Ubuntu (see [restore.md](restore.md)).
-The setup also keeps Infinitary's data in the daily sync and offers an optional card voice
+The setup also includes Infinitary's data in the optional encrypted daily backup (off by default) and offers an optional card voice
 hook in the `claude-code` module. Everything below describes the `firstmate` module, which still
 installs the upstream Firstmate clone.
 
