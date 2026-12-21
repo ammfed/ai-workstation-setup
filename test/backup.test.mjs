@@ -1,7 +1,8 @@
 // Tests for templates/backup/bin/backup.mjs against a throwaway home folder: a backup holds no
 // plain text, leaves out secret-named and secret-holding files and files over the size cap, records
 // a git checkout to clone again, and a restore into another folder is byte for byte the same
-// (content, mode, time, links). The data key opens only with a holder's key, and a holder can be
+// (content, mode, time, and the text of links, except absolute links into the old home, which
+// point into the new folder). The data key opens only with a holder's key, and a holder can be
 // added and removed without touching the files. A second run with no change adds no blob.
 // Needs git and age on PATH (skipped without age); gitleaks is replaced by a stand-in script.
 // Run: node --test test/backup.test.mjs
@@ -146,7 +147,7 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
   // and prints nothing, so the daily pass has nothing to report.
   assert.equal(again.stdout, '');
 
-  // A restore into an empty folder is the same, byte for byte.
+  // A restore into an empty folder is the same, byte for byte (links into the old home aside).
   const to = path.join(tmp, 'restored');
   const restored = backup('restore', '--identity', path.join(tmp, 'holder.txt'), '--root', to);
   assert.equal(restored.status, 0, restored.stderr);
@@ -169,10 +170,13 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
   assert.match(stale.stdout, /abs-link\.md: link points to .*, was .* \(expected /);
   // and a link that points as recorded but at nothing is reported as broken.
   fs.rmSync(path.join(to, '.fm/data/abs-link.md'));
-  fs.symlinkSync(path.join(to, '.fm/data/gone.md'), path.join(to, '.fm/data/abs-link.md'));
-  assert.match(backup('verify', '--identity', path.join(tmp, 'holder.txt'), '--root', to).stdout, /abs-link\.md: link points to/);
-  fs.rmSync(path.join(to, '.fm/data/abs-link.md'));
   fs.symlinkSync(path.join(to, '.fm/data/notes.md'), path.join(to, '.fm/data/abs-link.md'));
+  const target = path.join(to, '.fm/data/notes.md');
+  fs.renameSync(target, `${target}.hidden`);
+  const broken = backup('verify', '--identity', path.join(tmp, 'holder.txt'), '--root', to);
+  assert.equal(broken.status, 1);
+  assert.match(broken.stdout, /abs-link\.md: link to .* is broken/);
+  fs.renameSync(`${target}.hidden`, target);
   assert.equal(fs.readFileSync(path.join(to, '.fm/data/tool/a.txt'), 'utf8'), 'one, changed\n');
   assert.equal(fs.readFileSync(path.join(to, '.fm/data/tool/b.txt'), 'utf8'), 'two\n');
   assert.equal(fs.readFileSync(path.join(to, '.fm/data/answers.env'), 'utf8'), 'MODULES=core\n');
@@ -226,6 +230,26 @@ test('the manifest lists versions and the programs in ~/.local/bin', { skip }, (
   assert.equal(m.localBin.tool.size, 10);
   assert.match(m.localBin.tool.sha256, /^[0-9a-f]{64}$/);
   assert.deepEqual(m.localBin['tool-link'], { link: 'tool' });
+});
+
+test('the tools step does not call a link into the old home different once restored under a new home', { skip }, () => {
+  // Intent: a correctly mapped ~/.local/bin link is not reported as a difference (DOTF-50).
+  fs.symlinkSync(path.join(home, '.local/bin/tool'), path.join(home, '.local/bin/abs-tool'));
+  assert.equal(backup('run').status, 0, 'the run needs a current holder');
+  const other = path.join(tmp, 'other-home');
+  fs.mkdirSync(path.join(other, '.local/bin'), { recursive: true });
+  fs.copyFileSync(path.join(home, '.local/bin/tool'), path.join(other, '.local/bin/tool'));
+  fs.chmodSync(path.join(other, '.local/bin/tool'), 0o755);
+  fs.symlinkSync(path.join(other, '.local/bin/tool'), path.join(other, '.local/bin/abs-tool'));
+  fs.symlinkSync('tool', path.join(other, '.local/bin/tool-link'));
+  const r = spawnSync(process.execPath, [script, 'tools', '--dry-run', '--identity', path.join(tmp, 'other.txt'), '--config', path.join(tmp, 'config.json')], { env: { ...env, HOME: other }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /tool-link|apt|\S/s, 'the step printed nothing, so it did not run');
+  assert.ok(!/abs-tool/.test(r.stdout), r.stdout);
+  fs.rmSync(path.join(other, '.local/bin/abs-tool'));
+  fs.symlinkSync('/usr/bin/env', path.join(other, '.local/bin/abs-tool'));
+  const wrong = spawnSync(process.execPath, [script, 'tools', '--dry-run', '--identity', path.join(tmp, 'other.txt'), '--config', path.join(tmp, 'config.json')], { env: { ...env, HOME: other }, encoding: 'utf8' });
+  assert.match(wrong.stdout, /~\/\.local\/bin\/abs-tool: links to \/usr\/bin\/env/);
 });
 
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));

@@ -1273,7 +1273,8 @@ async function verify() {
 
 async function tools() {
   const config = loadConfig({ required: false });
-  const m = (await readIndex(config, await needIdentity(config))).manifest;
+  const index = await readIndex(config, await needIdentity(config));
+  const m = index.manifest;
   const steps = [];
   const nvm = `. "${process.env.NVM_DIR || path.join(HOME, '.nvm')}/nvm.sh"`;
   if (m.nvm) {
@@ -1306,7 +1307,7 @@ async function tools() {
     const have = now.localBin?.[n];
     if (!have) console.log(`~/.local/bin/${n}: missing${want.link ? ` (was a link to ${want.link})` : ''}`);
     else if (want.sha256 && have.sha256 !== want.sha256) console.log(`~/.local/bin/${n}: a different build than the backup's`);
-    else if (want.link && have.link !== want.link) console.log(`~/.local/bin/${n}: links to ${have.link}, was ${want.link}`);
+    else if (want.link && have.link !== moveLink(want.link, index.home, HOME)) console.log(`~/.local/bin/${n}: links to ${have.link}, was ${want.link}`);
   }
   for (const [n, v] of Object.entries(m.versions || {})) if (now.versions[n] !== v) console.log(`${n}: ${now.versions[n] || 'missing'}, was ${v}`);
   // System packages need your password and may not exist on another release, so they are listed, not installed.
