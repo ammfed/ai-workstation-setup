@@ -413,16 +413,23 @@ test('a saved MODULES line is never widened by answers left from an earlier run'
 });
 
 test('a key two modules ask, and a secret, do not select a module', () => {
-  const asked = new Map();
-  for (const m of modules) for (const q of m.questions || []) if (typeof m.questions !== 'function') asked.set(q.key, [...(asked.get(q.key) || []), m.name]);
-  const shared = [...asked].find(([, owners]) => owners.length > 1);
-  if (shared) {
-    const { ctx } = ctxFor({ interactive: false, answers: { [shared[0]]: 'x' } });
-    const names = savedSelection(ctx, modules);
-    for (const o of shared[1]) if (!recommended.includes(o)) assert.ok(!names.includes(o), `${o} selected by shared ${shared[0]}`);
-  }
-  const { ctx } = ctxFor({ interactive: false, answers: { CLICKUP_TOKEN: 'x', OPENROUTER_API_KEY: 'x' } });
-  assert.deepEqual(savedSelection(ctx, modules), recommended.filter((n) => modules.find((m) => m.name === n)));
+  const mod = (name, qs) => ({ name, requires: [], default: false, unsupported: {}, platforms: ['linux'], questions: qs });
+  const text = (key) => ({ key, type: 'text', message: key, default: '' });
+  const synthetic = [
+    mod('owner-a', [text('SHARED_KEY'), text('A_OWN')]),
+    mod('owner-b', [text('SHARED_KEY'), text('B_OWN')]),
+    mod('reader', [{ key: 'READER_TOKEN', type: 'secret', message: 'token' }]),
+  ];
+  const { ctx } = ctxFor({ interactive: false, answers: { SHARED_KEY: 'x', READER_TOKEN: 'x' } });
+  assert.deepEqual(savedSelection(ctx, synthetic), []);
+  const own = ctxFor({ interactive: false, answers: { A_OWN: 'x' } }).ctx;
+  assert.deepEqual(savedSelection(own, synthetic), ['owner-a']);
+});
+
+test('FIRSTMATE_HOME, which other modules read, adds only the module that asks it', () => {
+  const { ctx } = ctxFor({ interactive: false, answers: { FIRSTMATE_HOME: '/x' } });
+  const expected = new Set([...recommended, 'firstmate']);
+  assert.deepEqual(savedSelection(ctx, modules), modules.filter((m) => expected.has(m.name)).map((m) => m.name));
 });
 
 test('a --modules run adds its modules to the saved selection; --save-answers records only its own', () => {
@@ -454,4 +461,43 @@ test('a dry run of a MODULES-less answers file with DAILY_SYNC_* sets up daily-s
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /\n\[daily-sync\]/);
   assert.match(r.stdout, /\n\[core\]/);
+});
+
+// The installer end to end in a scratch clone with two empty modules, so a real run saves its own
+// answers.env without touching this repository's.
+function scratchClone(saved) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plan-clone-'));
+  for (const d of ['lib', 'scripts', 'templates']) fs.cpSync(path.join(repoRoot, d), path.join(dir, d), { recursive: true });
+  for (const name of ['aa', 'bb']) {
+    fs.mkdirSync(path.join(dir, 'modules', name), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'modules', name, 'module.mjs'), `export default { name: '${name}', title: '${name}', description: '${name}', order: ${name === 'aa' ? 1 : 2}, group: 'tools', summary: '${name}', platforms: ['linux'], default: ${name === 'aa'}, install() {} };\n`);
+  }
+  fs.writeFileSync(path.join(dir, 'answers.env'), saved);
+  return dir;
+}
+const runClone = (dir, args) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'plan-home-'));
+  return spawnSync(process.execPath, [path.join(dir, 'lib/installer.mjs'), '--yes', ...args], { encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, NO_COLOR: '1' }, stdin: 'ignore' });
+};
+
+test('a --modules run saves the earlier selection plus its modules, and a later run reloads both', () => {
+  const dir = scratchClone('MODULES=aa\n');
+  const dry = runClone(dir, ['--dry-run', '--modules', 'bb']);
+  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.equal(fs.readFileSync(path.join(dir, 'answers.env'), 'utf8'), 'MODULES=aa\n');
+  const r = runClone(dir, ['--modules', 'bb']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(fs.readFileSync(path.join(dir, 'answers.env'), 'utf8'), /^MODULES=aa,bb$/m);
+  const again = runClone(dir, []);
+  assert.equal(again.status, 0, again.stdout + again.stderr);
+  assert.match(again.stdout, /\n\[aa\]/);
+  assert.match(again.stdout, /\n\[bb\]/);
+});
+
+test('a --modules run with --save-answers records only its own modules', () => {
+  const dir = scratchClone('MODULES=aa\n');
+  const out = path.join(dir, 'mine.env');
+  const r = runClone(dir, ['--modules', 'bb', '--save-answers', out]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(fs.readFileSync(out, 'utf8'), /^MODULES=bb$/m);
 });
