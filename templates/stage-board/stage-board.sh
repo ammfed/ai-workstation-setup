@@ -68,8 +68,11 @@ checklist() {
 version() { sed -n 's/^# Workflow playbook \([0-9.]*\)$/\1/p' "$PLAYBOOK"; }
 
 stage_body() {
-  local n="$1" row
-  mapfile -t row < <(stage_row "$n")
+  local n="$1" line
+  local -a row
+  # bash 3.2 (the one macOS ships) has no mapfile, so the three lines are read one by one.
+  row=()
+  while IFS= read -r line; do row+=("$line"); done < <(stage_row "$n")
   {
     printf 'Stage %s of the project, from workflow playbook %s. This issue is an overview only. Decisions stay on cards, and private material stays on the owner'"'"'s computer.\n\n' "$n" "$(version)"
     printf '**Input.** %s\n\n**Output.** %s\n\n**Ends when.** %s\n\n' "${row[0]}" "${row[1]}" "${row[2]}"
@@ -295,7 +298,8 @@ cmd_open() {
   ensure_board || fail "board (does gh have the project scope? run: gh auth refresh -h github.com -s project)"
 
   # Stage issues first, so the map can list them.
-  declare -A num_of
+  # Indexed by stage number, since bash 3.2 has no associative arrays.
+  num_of=()
   for n in "${stages[@]}"; do
     if ! num="$(issue_number "$(slug "$n")")"; then fail "read the issue of stage $n"; continue; fi
     if [ -z "$num" ]; then
@@ -306,7 +310,7 @@ cmd_open() {
     else
       say "stage $n exists as #$num"
     fi
-    num_of[$n]="$num"
+    num_of[n]="$num"
   done
 
   {
