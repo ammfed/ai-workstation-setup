@@ -1029,32 +1029,39 @@ test('the installer points the status lines at its install record and at ~/.dotf
 });
 
 // The bug: a restore into a new home kept the old home's status hook in settings.json, and setup
-// added this home's beside it, so every session start ran a script that does not exist.
-test('setup run twice after a restore into a new home leaves one status hook, for this home, and keeps the others', { skip: process.platform === 'win32' && 'runs the Linux plan' }, async () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-sync-restore-'));
-  const claude = path.join(home, '.claude');
-  fs.mkdirSync(claude);
-  const guard = { matcher: 'Bash', hooks: [{ type: 'command', command: 'node "/home/olduser/.claude/hooks/git-guard.mjs"' }] };
-  const other = { hooks: [{ type: 'command', command: 'obsidian-axi' }] };
-  const restored = { hooks: [{ type: 'command', command: 'node "/home/olduser/.config/ai-workstation-setup/daily-sync/daily-sync.mjs" --status' }] };
-  fs.writeFileSync(path.join(claude, 'settings.json'), JSON.stringify({ hooks: { PreToolUse: [guard], SessionStart: [other, restored] } }));
-  const before = process.env.CLAUDE_CONFIG_DIR;
-  process.env.CLAUDE_CONFIG_DIR = claude;
-  try {
-    for (let run = 1; run <= 2; run++) {
-      const answers = new Map(Object.entries({ DAILY_SYNC_SCHEDULE: 'none', DAILY_SYNC_SURFACES: '', DAILY_SYNC_VAULT: 'no', DAILY_SYNC_BACKUP: 'no', DAILY_SYNC_SESSION_HOOK: 'yes' }));
-      const ctx = new Context({ platform: { ...detectPlatform(), home }, dryRun: false, interactive: false, answers, prompter: null, repoRoot });
-      ctx.beginModule('daily-sync');
-      for (const q of dailySync.questions) if (!q.when || q.when(ctx)) await ctx.ask(q);
-      await dailySync.install(ctx);
-      assert.equal(ctx.record.failures.length, 0, `run ${run}`);
-      const { hooks } = JSON.parse(fs.readFileSync(path.join(claude, 'settings.json'), 'utf8'));
-      const status = `node "${path.join(home, '.config', 'ai-workstation-setup', 'daily-sync', 'daily-sync.mjs')}" --status`;
-      assert.deepEqual(hooks, { PreToolUse: [guard], SessionStart: [other, { hooks: [{ type: 'command', command: status }] }] }, `run ${run}`);
+// added this home's beside it, so every session start ran a script that does not exist. An earlier
+// setup may already have added this home's, so both starting states must end with one.
+for (const earlier of [false, true]) {
+  test(`setup run twice after a restore into a new home leaves one status hook, for this home, and keeps the others${earlier ? ', when this home\'s was already added' : ''}`, { skip: process.platform === 'win32' && 'runs the Linux plan' }, async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-sync-restore-'));
+    const claude = path.join(home, '.claude');
+    fs.mkdirSync(claude);
+    const status = `node "${path.join(home, '.config', 'ai-workstation-setup', 'daily-sync', 'daily-sync.mjs')}" --status`;
+    const guard = { matcher: 'Bash', hooks: [{ type: 'command', command: 'node "/home/olduser/.claude/hooks/git-guard.mjs"' }] };
+    const other = { hooks: [{ type: 'command', command: 'obsidian-axi' }] };
+    const lookalike = { hooks: [{ type: 'command', command: 'node "/opt/my-daily-sync.mjs" --status' }] };
+    const restored = { hooks: [{ type: 'command', command: 'node "/home/olduser/.config/ai-workstation-setup/daily-sync/daily-sync.mjs" --status' }] };
+    const added = { hooks: [{ type: 'command', command: status }] };
+    fs.writeFileSync(path.join(claude, 'settings.json'), JSON.stringify({ hooks: { PreToolUse: [guard], SessionStart: [other, restored, lookalike, ...(earlier ? [added] : [])] } }));
+    const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR };
+    Object.assign(process.env, { HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: claude });
+    try {
+      for (let run = 1; run <= 2; run++) {
+        const answers = new Map(Object.entries({ DAILY_SYNC_SCHEDULE: 'none', DAILY_SYNC_SURFACES: '', DAILY_SYNC_VAULT: 'no', DAILY_SYNC_BACKUP: 'no', DAILY_SYNC_SESSION_HOOK: 'yes' }));
+        const ctx = new Context({ platform: { ...detectPlatform(), home }, dryRun: false, interactive: false, answers, prompter: null, repoRoot });
+        ctx.beginModule('daily-sync');
+        for (const q of dailySync.questions) if (!q.when || q.when(ctx)) await ctx.ask(q);
+        await dailySync.install(ctx);
+        assert.equal(ctx.record.failures.length, 0, `run ${run}`);
+        const { hooks } = JSON.parse(fs.readFileSync(path.join(claude, 'settings.json'), 'utf8'));
+        assert.deepEqual(hooks, { PreToolUse: [guard], SessionStart: [other, lookalike, added] }, `run ${run}`);
+      }
+    } finally {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      fs.rmSync(home, { recursive: true, force: true });
     }
-  } finally {
-    if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR;
-    else process.env.CLAUDE_CONFIG_DIR = before;
-    fs.rmSync(home, { recursive: true, force: true });
-  }
-});
+  });
+}

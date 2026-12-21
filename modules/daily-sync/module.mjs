@@ -497,7 +497,9 @@ export default {
 
     if (ctx.get('DAILY_SYNC_SCHEDULE') === 'auto') await ctx.step('schedule', () => schedule(ctx, script, time));
     // Replaced by its marker, not added beside: a restore into a new home leaves the old home's copy.
-    if (ctx.get('DAILY_SYNC_SESSION_HOOK')) await ctx.step('session check', () => setHook(ctx, 'SessionStart', 'daily-sync.mjs" --status', `node "${script}" --status`));
+    // The marker is the installed script's place under any home, so another daily-sync.mjs is kept.
+    const marker = `${path.sep}${path.join('.config', 'ai-workstation-setup', NAME, 'daily-sync.mjs')}" --status`;
+    if (ctx.get('DAILY_SYNC_SESSION_HOOK')) await ctx.step('session check', () => setHook(ctx, 'SessionStart', marker, `node "${script}" --status`));
 
     ctx.todo(`see what a run would do, changing nothing: node "${script}" --dry-run`);
     ctx.info(`reports go to ${path.join(base, 'reports')}; pause it by creating ${path.join(base, 'off')}; more checks (such as recorded versions) are described in docs/daily-sync.md`);

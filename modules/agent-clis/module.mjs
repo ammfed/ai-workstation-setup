@@ -456,7 +456,7 @@ export default {
       // one naming another home (left by a restore into a new home), so that one is dropped after it.
       await ctx.step('herdr integration', () => {
         ctx.run('herdr integration install claude');
-        dropOtherHomeHooks(ctx, 'herdr-agent-state.sh', path.join(claudeDir(ctx), 'hooks', 'herdr-agent-state.sh'));
+        dropOtherHomeHooks(ctx, path.join(claudeDir(ctx), 'hooks', 'herdr-agent-state.sh'));
       });
     }
 

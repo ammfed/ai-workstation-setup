@@ -188,36 +188,40 @@ test('the old bare lavish-axi session hook is removed by its exact command, and 
 
 // The bug: after a restore into a new home, `herdr integration install claude` (0.9.5) adds its hook
 // beside the old home's, which names a file that does not exist. The settings below are what it wrote.
-function herdrRestored() {
+function herdrRestored(t, settings) {
   const home = fs.mkdtempSync(path.join(tmp, 'install-'));
-  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR };
+  Object.assign(process.env, { HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude') });
+  t.after(() => {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
   const ctx = new Context({ platform: { ...detectPlatform(), home }, dryRun: false, interactive: false, answers: new Map(), prompter: null, repoRoot });
   ctx.beginModule('test');
   const current = path.join(home, '.claude', 'hooks', 'herdr-agent-state.sh');
-  const herdr = (file) => ({ type: 'command', command: `bash '${file}' session`, timeout: 10 });
-  return { ctx, current, herdr };
-}
-
-test("herdr's hook naming another home is dropped once herdr added this home's, and other hooks stay", () => {
-  const { ctx, current, herdr } = herdrRestored();
-  const guard = { matcher: 'Bash', hooks: [{ type: 'command', command: 'node "/home/olduser/.claude/hooks/git-guard.mjs"' }] };
-  const other = { hooks: [{ type: 'command', command: 'obsidian-axi' }] };
-  const added = { matcher: '^(startup|resume|clear|compact|fork)$', hooks: [herdr(current)] };
   fs.mkdirSync(path.dirname(settingsPath(ctx)), { recursive: true });
-  fs.writeFileSync(
-    settingsPath(ctx),
-    JSON.stringify({ hooks: { PreToolUse: [guard], SessionStart: [{ hooks: [herdr('/home/olduser/.claude/hooks/herdr-agent-state.sh')] }, other, { hooks: [{ type: 'command', command: 'bash "$HOME/.claude/hooks/herdr-agent-state.sh" session', timeout: 10 }] }, added] } }),
-  );
-  assert.equal(dropOtherHomeHooks(ctx, 'herdr-agent-state.sh', current), true);
-  assert.deepEqual(JSON.parse(fs.readFileSync(settingsPath(ctx), 'utf8')).hooks, { PreToolUse: [guard], SessionStart: [other, added] });
-  assert.equal(dropOtherHomeHooks(ctx, 'herdr-agent-state.sh', current), false, 'a second run changes nothing');
+  fs.writeFileSync(settingsPath(ctx), JSON.stringify(settings(current)));
+  return { ctx, current, read: () => JSON.parse(fs.readFileSync(settingsPath(ctx), 'utf8')) };
+}
+const herdr = (file, q = "'") => ({ type: 'command', command: `bash ${q}${file}${q} session`, timeout: 10 });
+
+test("herdr's hook naming another home is dropped once herdr added this home's, and other hooks stay", (t) => {
+  const guard = { matcher: 'Bash', hooks: [{ type: 'command', command: 'node "/home/olduser/.claude/hooks/git-guard.mjs"' }] };
+  const others = [{ hooks: [{ type: 'command', command: 'obsidian-axi' }] }, { hooks: [{ type: 'command', command: 'echo herdr-agent-state.sh' }] }, { hooks: [herdr('/opt/tools/herdr-agent-state.sh')] }];
+  const added = (current) => ({ matcher: '^(startup|resume|clear|compact|fork)$', hooks: [herdr(current)] });
+  const { ctx, current, read } = herdrRestored(t, (current) => ({
+    hooks: { PreToolUse: [guard], SessionStart: [{ hooks: [herdr('/home/olduser/.claude/hooks/herdr-agent-state.sh')] }, ...others, { hooks: [herdr('$HOME/.claude/hooks/herdr-agent-state.sh', '"')] }, added(current)] },
+  }));
+  assert.equal(dropOtherHomeHooks(ctx, current), true);
+  assert.deepEqual(read().hooks, { PreToolUse: [guard], SessionStart: [...others, added(current)] });
+  assert.equal(dropOtherHomeHooks(ctx, current), false, 'a second run changes nothing');
 });
 
-test("herdr's only hook stays when none names this home's file, such as before herdr ran", () => {
-  const { ctx, current, herdr } = herdrRestored();
+test("herdr's only hook stays when none names this home's file, such as before herdr ran", (t) => {
   const restored = { hooks: { SessionStart: [{ hooks: [herdr('/home/olduser/.claude/hooks/herdr-agent-state.sh')] }] } };
-  fs.mkdirSync(path.dirname(settingsPath(ctx)), { recursive: true });
-  fs.writeFileSync(settingsPath(ctx), JSON.stringify(restored));
-  assert.equal(dropOtherHomeHooks(ctx, 'herdr-agent-state.sh', current), false);
-  assert.deepEqual(JSON.parse(fs.readFileSync(settingsPath(ctx), 'utf8')), restored);
+  const { ctx, current, read } = herdrRestored(t, () => restored);
+  assert.equal(dropOtherHomeHooks(ctx, current), false);
+  assert.deepEqual(read(), restored);
 });
