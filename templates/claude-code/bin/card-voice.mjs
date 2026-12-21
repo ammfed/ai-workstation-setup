@@ -16,6 +16,9 @@
 //   - any sentence is over 20 words
 //   - the body asks more than one question (distinct control names, hidden fields excluded)
 //   - there is an em dash
+//   - a checkbox carries data-inf-recommended without being checked (a tick the reader must
+//     notice is not a choice; offer a radio such as "Use the recommended set" beside "Choose items
+//     myself"). Radios, plain checkboxes and checked recommended checkboxes are fine.
 //   - open text has arrow shorthand (an arrow character, ->, => or an arrow made of =)
 //   - open text has a task code (ABC-12), a d: direction id, a card id or a commit hash
 //   - a padding word or phrase is used (leverage, robust, seamless, delve, comprehensive, utilize,
@@ -51,6 +54,7 @@ export function readBody(html) {
   const open = [];
   const folded = [];
   const names = new Set();
+  let unticked = 0;
   let depth = 0;
   const tag = /<(\/?)([a-z][a-z0-9-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/gi;
   let last = 0;
@@ -74,12 +78,14 @@ export function readBody(html) {
       const hidden = type && (type[1] ?? type[2] ?? type[3]).toLowerCase() === 'hidden';
       const writeIn = /\sdata-inf-write-in\b/i.test(attrs);
       const n = get('name');
+      const kind = type ? (type[1] ?? type[2] ?? type[3]).toLowerCase() : '';
+      if (name === 'input' && kind === 'checkbox' && /\sdata-inf-recommended\b/i.test(attrs) && !/\schecked\b/i.test(attrs)) unticked += 1;
       if (n && !hidden && !writeIn) names.add(decode(n[1] ?? n[2] ?? n[3]));
     }
   }
   emit(src.slice(last));
   const clean = (parts) => decode(parts.join('')).replace(/[ \t\f\v\u00a0]+/g, ' ');
-  return { open: clean(open), folded: clean(folded), questions: [...names] };
+  return { open: clean(open), folded: clean(folded), questions: [...names], unticked };
 }
 
 export const countWords = (text) => text.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
@@ -123,7 +129,7 @@ const clip = (s) => (s.length > 70 ? `${s.slice(0, 67)}...` : s);
 export function faults(parts) {
   const out = [];
   const { title = '', reply = '', body = null } = parts;
-  const doc = body === null ? { open: '', folded: '', questions: [] } : readBody(body);
+  const doc = body === null ? { open: '', folded: '', questions: [], unticked: 0 } : readBody(body);
   const openAll = [doc.open, reply].filter(Boolean).join('\n');
   const everything = [title, reply, doc.open, doc.folded].join('\n');
 
@@ -144,6 +150,8 @@ export function faults(parts) {
   if (long.length) out.push(`${long.length} sentence${long.length > 1 ? 's are' : ' is'} over ${LIMITS.sentence} words (${long.slice(0, 3).join('; ')}). Split each into short sentences with one fact each.`);
 
   if (doc.questions.length > 1) out.push(`The body asks ${doc.questions.length} questions (${doc.questions.join(', ')}). Ask one question per card and file the rest as separate cards or decide them yourself.`);
+
+  if (doc.unticked) out.push(`${doc.unticked} checkbox${doc.unticked > 1 ? 'es are' : ' is'} marked data-inf-recommended but not checked, so the reader must guess the recommendation. Offer a radio choice such as "Use the recommended set" and "Choose items myself", and keep data-inf-recommended off the individual checkboxes.`);
 
   if (/\u2014/.test(everything)) out.push('There is an em dash. Use a period, a comma or a plain conjunction instead.');
 
