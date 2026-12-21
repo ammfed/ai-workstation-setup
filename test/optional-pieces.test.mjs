@@ -612,8 +612,8 @@ function legacyHome(answers) {
   return { out: r.stdout + r.stderr, code: r.status };
 }
 
-// Source: the captain's choice to track the default branch and require 3.x.
-test('a downloaded playbook of another major version stops the step before the checker is written', async () => {
+// Source: the captain's choice to track the default branch and require 3.x, widened to 4.x by the approved move to playbook 4.0.
+test('a downloaded playbook of an unsupported major version stops the step before the checker is written', async () => {
   const home = tempHome();
   process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
   try {
@@ -621,7 +621,10 @@ test('a downloaded playbook of another major version stops the step before the c
     const dir = path.join(home, '.claude', 'skills', 'workflow-playbook');
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 4.0\n');
-    await assert.rejects(() => choice.after(context(home)), /now serves playbook 4, and this setup is written for 3\.x/);
+    await capture(() => choice.after(context(home)));
+    fs.rmSync(path.join(dir, 'principles'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 5.0\n');
+    await assert.rejects(() => choice.after(context(home)), /now serves playbook 5, and this setup is written for 3\.x and 4\.x/);
     assert.equal(fs.existsSync(path.join(dir, 'principles')), false);
   } finally {
     delete process.env.CLAUDE_CONFIG_DIR;
