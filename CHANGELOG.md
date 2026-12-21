@@ -2,6 +2,8 @@
 
 One line per merge to main, newest first. The release workflow writes it; do not edit it by hand.
 
+- **2026.12.21.11** 2026-12-21 feat(skills): accept workflow playbook 5.x and install stage-board.sh
+- **2026.12.21.10** 2026-12-21 fix(restore): rewrite old-home paths and verify restored links
 - **2026.12.21.9** 2026-12-21 fix(agent-clis): treat an already-registered Composio marketplace as a to-do, not a failed step
 - **2026.12.21.8** 2026-12-21 fix(installer): restore every module the saved answers configure
 - **2026.12.21.7** 2026-12-21 fix(backup): put local tools and the nvm node first on PATH during restore
