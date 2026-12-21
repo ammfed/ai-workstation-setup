@@ -79,6 +79,16 @@ test('a folder inside the clone is refused', () => {
   assert.match(r.out, /inside this clone/);
 });
 
+test('a saved EXTRAS answer that names the dropped lavish-library extra still runs and keeps the other picks', () => {
+  const file = path.join(tmp, 'retired-extra.env');
+  fs.writeFileSync(file, 'MODULES=extras\nEXTRAS=docling,lavish-library\nLAVISH_LIBRARY_DIR=~/apps/lavish-library\n');
+  const r = install('--answers', file);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /EXTRAS: lavish-library is retired and no longer offered; it was dropped/);
+  assert.match(r.out, /docling/);
+  assert.doesNotMatch(r.out, /git clone|systemctl/);
+});
+
 test('a retired choice is swapped for what covers it; an unknown one still stops the run', () => {
   const file = path.join(tmp, 'retired.env');
   // Everything on offer today plus the two retired names, so no new skill joins the selection.

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { Skip, withoutPath } from '../../lib/context.mjs';
+import { Skip } from '../../lib/context.mjs';
 import { versionCheck, warnPathOrder } from '../agent-clis/tools.mjs';
 
 // Optional desktop and document tools that sit next to an agent setup. Nothing is
@@ -12,84 +12,7 @@ import { versionCheck, warnPathOrder } from '../agent-clis/tools.mjs';
 //   OpenWhispr: docs quickstart downloads a release (github.com/OpenWhispr/openwhispr);
 //     the same app is packaged as a Homebrew cask and a winget package.
 //   llama.cpp: docs/install.md (github.com/ggml-org/llama.cpp): Homebrew or winget.
-//   Lavish Library: README "Run it" (github.com/ammfed/lavish-library): clone, npm install,
-//     then its web UI and its filesystem companion, run here as two user services.
 //   open-guard and fontcache-guard: small Linux desktop fixes written here, no third-party code.
-
-const LAVISH_LIBRARY_REPO = 'https://github.com/ammfed/lavish-library';
-const unitQuote = (s) => `"${String(s).replace(/%/g, '%%').replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
-// WorkingDirectory= takes a bare path: systemd rejects quotes there, and spaces need no escaping.
-const unitPath = (s) => String(s).replace(/%/g, '%%');
-
-function lavishUnit(dir, { description, exec, extra = [], requires }) {
-  return [
-    '[Unit]',
-    `Description=${description} (ai-workstation-setup extras)`,
-    ...(requires ? [`Requires=${requires}`, `After=${requires}`] : []),
-    '',
-    '[Service]',
-    'Type=simple',
-    `WorkingDirectory=${unitPath(dir)}`,
-    `Environment=${unitQuote(`PATH=${process.env.PATH}`)}`,
-    'Environment=NODE_ENV=production',
-    ...extra,
-    `ExecStart=${exec}`,
-    'Restart=on-failure',
-    'RestartSec=3',
-    '',
-    '[Install]',
-    'WantedBy=default.target',
-    '',
-  ].join('\n');
-}
-
-/** The two systemd user services for Lavish Library: its filesystem companion and its web UI. */
-export function lavishUnits(dir, lavishBin) {
-  const node = unitQuote(process.execPath);
-  return {
-    api: lavishUnit(dir, {
-      description: 'Lavish Library filesystem companion (127.0.0.1:4318)',
-      exec: `${node} ${unitQuote(path.join(dir, 'scripts', 'local-api.mjs'))}`,
-      // Its Open button opens a browser tab, even where agents keep LAVISH_AXI_NO_OPEN set. It
-      // also calls lavish-axi by its npm path, so a no-open wrapper earlier on PATH is skipped.
-      extra: [...(lavishBin ? [`Environment=${unitQuote(`LAVISH_AXI_BIN=${lavishBin}`)}`] : []), 'UnsetEnvironment=LAVISH_AXI_NO_OPEN'],
-    }),
-    ui: lavishUnit(dir, {
-      description: 'Lavish Library web UI (127.0.0.1:3000)',
-      exec: `${node} ${unitQuote(path.join(dir, 'node_modules', '.bin', 'vinext'))} start -H 127.0.0.1 -p 3000`,
-      requires: 'lavish-library-api.service',
-    }),
-  };
-}
-
-async function installLavishLibrary(ctx) {
-  const dir = ctx.get('LAVISH_LIBRARY_DIR');
-  const [major, minor] = process.versions.node.split('.').map(Number);
-  if (major < 22 || (major === 22 && minor < 13)) throw new Skip(`needs Node 22.13+ (running ${process.versions.node}); run \`nvm install 24\` and re-run`);
-  if (!ctx.dryRun && !ctx.has('lavish-axi')) throw new Skip('needs lavish-axi; pick it in agent-clis first');
-  if (fs.existsSync(path.join(dir, '.git'))) ctx.ok(`${dir} is already a clone`);
-  else if (fs.existsSync(dir) && fs.readdirSync(dir).length) throw new Error(`${dir} exists and is not a git clone; choose another LAVISH_LIBRARY_DIR`);
-  else ctx.run(`git clone ${LAVISH_LIBRARY_REPO} "${dir}"`);
-  if (!fs.existsSync(path.join(dir, 'node_modules')) || !fs.existsSync(path.join(dir, 'dist'))) ctx.run(`cd "${dir}" && npm install && npm run build`);
-  else ctx.ok('dependencies installed and built (to update: git pull, npm install, npm run build)');
-
-  if (ctx.os === 'macos') return ctx.todo(`start Lavish Library: cd "${dir}" && npm run start   (then open http://localhost:3000)`);
-  if (ctx.platform.simulated) return ctx.info('would run the library UI and its companion as systemd user services when `systemctl --user` works');
-  if (ctx.capture('systemctl --user show-environment') === null) {
-    const hint = ctx.os === 'wsl' ? ' (in WSL, turn on systemd in /etc/wsl.conf)' : '';
-    throw new Skip(`no systemd user session found${hint}; start it yourself: cd "${dir}" && npm run start`);
-  }
-  const units = path.join(ctx.home, '.config', 'systemd', 'user');
-  const prefix = ctx.capture('npm prefix -g');
-  const lavishBin = prefix && fs.existsSync(path.join(prefix, 'bin', 'lavish-axi')) ? path.join(prefix, 'bin', 'lavish-axi') : null;
-  const rendered = lavishUnits(dir, lavishBin);
-  const api = await ctx.writeFile(path.join(units, 'lavish-library-api.service'), rendered.api, { onConflict: 'ask', same: withoutPath });
-  const ui = await ctx.writeFile(path.join(units, 'lavish-library.service'), rendered.ui, { onConflict: 'ask', same: withoutPath });
-  const running = ctx.capture('systemctl --user is-active lavish-library.service') === 'active';
-  if (api || ui || !running) ctx.run('systemctl --user daemon-reload && systemctl --user enable --now lavish-library-api.service lavish-library.service');
-  else ctx.ok('lavish-library.service is enabled and running');
-  ctx.info('Lavish Library: http://127.0.0.1:3000');
-}
 
 // Linux user-service check shared by the guards: real systemd, or a reasoned skip.
 function needSystemd(ctx, what) {
@@ -265,20 +188,12 @@ const EXTRAS = [
     label: "fontcache-guard - Linux: repairs the font cache when Chrome's bundled fontconfig leaves links that make fonts vanish in other apps",
     install: installFontcacheGuard,
   },
-  {
-    value: 'lavish-library',
-    label: 'lavish-library - a local library to find and reopen every Lavish review page, on 127.0.0.1:3000 (Linux, macOS)',
-    install(ctx) {
-      if (ctx.os === 'windows') throw new Skip('runs on Linux and macOS; install it inside WSL');
-      return installLavishLibrary(ctx);
-    },
-  },
 ];
 
 export default {
   name: 'extras',
   title: 'Extra tools',
-  description: 'Optional: docling and markitdown document converters, OpenWhispr voice dictation, llama.cpp local models, Lavish Library',
+  description: 'Optional: docling and markitdown document converters, OpenWhispr voice dictation, llama.cpp local models',
   order: 90,
   group: 'tools',
   summary: 'extra desktop tools you pick',
@@ -292,14 +207,7 @@ export default {
       message: 'Extra tools to install',
       default: [],
       choices: EXTRAS,
-    },
-    {
-      key: 'LAVISH_LIBRARY_DIR',
-      type: 'text',
-      path: true,
-      message: 'Where to clone Lavish Library',
-      default: '~/apps/lavish-library',
-      when: (ctx) => ctx.get('EXTRAS').includes('lavish-library'),
+      retired: { 'lavish-library': '' },
     },
     {
       key: 'OPEN_GUARD_SECONDS',
