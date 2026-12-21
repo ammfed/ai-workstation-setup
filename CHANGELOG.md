@@ -2,6 +2,7 @@
 
 One line per merge to main, newest first. The release workflow writes it; do not edit it by hand.
 
+- **2026.12.21** 2026-12-21 feat(claude-code): refuse unchecked recommended checkboxes in the card voice hook
 - **2026.12.19.4** 2026-12-19 feat(claude-code): add an opt-in card voice hook that refuses Infinitary cards over the writing limits
 - **2026.12.19.3** 2026-12-19 feat(backup): close the gaps in the laptop restore
 - **2026.12.19.2** 2026-12-19 docs(playbook): standard deliverable names and tiers, and three stage steps
