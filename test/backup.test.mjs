@@ -167,6 +167,10 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
   const rewritten = (...extra) => backup('verify', '--identity', path.join(tmp, 'holder.txt'), '--root', to, ...extra);
   assert.match(rewritten().stdout, /answers\.env: size/);
   assert.match(rewritten('--changed-on-purpose', '.fm/data/answers.env').stdout, / 0 difference/);
+  // A missing rewritten file is still reported.
+  fs.renameSync(path.join(to, '.fm/data/answers.env'), path.join(to, '.fm/data/answers.env.hidden'));
+  assert.match(rewritten('--changed-on-purpose', '.fm/data/answers.env').stdout, /answers\.env: missing/);
+  fs.renameSync(path.join(to, '.fm/data/answers.env.hidden'), path.join(to, '.fm/data/answers.env'));
   fs.writeFileSync(path.join(to, '.fm/data/answers.env'), 'MODULES=core\n');
 
   // Intent: verify catches a restored link that still points into the old home.

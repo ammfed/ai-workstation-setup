@@ -1226,10 +1226,9 @@ async function verify() {
   const root = expandHome(option('--root') || HOME);
   const diffs = [];
   const say = (p, what) => diffs.push(`${p}: ${what}`);
-  // A file the restore changed on purpose (the installer answers, moved to the new home) is not compared.
+  // A file the restore changed on purpose (the installer answers, moved to the new home) must still exist as the same type; its content and metadata are not compared.
   const changedOnPurpose = option('--changed-on-purpose');
   for (const e of index.entries) {
-    if (e.p === changedOnPurpose) continue;
     const abs = path.join(root, e.p);
     let st;
     try {
@@ -1243,6 +1242,7 @@ async function verify() {
       say(e.p, `is a ${type}, was a ${e.t}`);
       continue;
     }
+    if (e.p === changedOnPurpose) continue;
     if (e.t === 'l') {
       const want = moveLink(e.l, index.home, root);
       const have = fs.readlinkSync(abs);
