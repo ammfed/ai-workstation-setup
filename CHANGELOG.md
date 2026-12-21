@@ -2,6 +2,8 @@
 
 One line per merge to main, newest first. The release workflow writes it; do not edit it by hand.
 
+- **2026.12.21.13** 2026-12-21 fix(backup): read large index shards without spreading them into push
+- **2026.12.21.12** 2026-12-21 fix(setup): apply the overlay to a config that already exists
 - **2026.12.21.11** 2026-12-21 feat(skills): accept workflow playbook 5.x and install stage-board.sh
 - **2026.12.21.10** 2026-12-21 fix(restore): rewrite old-home paths and verify restored links
 - **2026.12.21.9** 2026-12-21 fix(agent-clis): treat an already-registered Composio marketplace as a to-do, not a failed step
