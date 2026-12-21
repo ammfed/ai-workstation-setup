@@ -5,11 +5,6 @@
 // that clause), and `when` holds the answers that switch the rule on
 // when ALL_ON does not. test/preferences.test.mjs checks every row against the renderer.
 
-// The workflow playbook files that hold rules of their own. With the preference homes above, each
-// rule sentence lives in exactly one of them; every other file holds a one-line pointer to it
-// (workflow-playbook rule 9.4). test/preferences.test.mjs fails on a sentence written in two homes.
-export const PLAYBOOK_HOMES = ['SKILL.md', 'building.md', 'checkpoints.md', 'stakeholder-docs.md', 'phase-checks.md'];
-
 // Every preference answered so that the most rules are written: each yes-or-no question yes
 // (the taste preset aside), the Simplified Technical English style, and a helper CLI.
 export const ALL_ON = { PREFS_WRITING_STYLE: 'ste', PREFS_DELEGATE_RETRIEVAL: 'agy', PREFS_TASTE_PRESET: 'no', PREFS_IMAGE_MODEL: 'example-image-model' };

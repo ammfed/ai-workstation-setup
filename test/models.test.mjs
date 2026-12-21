@@ -380,17 +380,7 @@ test('the model map lists the installer defaults and sends small tasks to Sonnet
   assert.doesNotMatch(map, /Fable 5\.2 at low|Fable 5\.2 \| low/);
 });
 
-test('the workflow-playbook skill points to the model rules and waits at a review page the way the shipped preferences do', () => {
-  const skill = fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', 'SKILL.md'), 'utf8');
-  const routing = skill.slice(skill.indexOf('**Match the model to the job.**'), skill.indexOf('2. **One complete brief.**'));
-  assert.match(routing, /Follow the models-and-research skill for the model and effort of each job\./);
-  assert.doesNotMatch(routing, /Never pin one model/, 'the pick-per-job rule lives in the models-and-research skill only');
-  assert.match(routing, /Without it: the default strong model at high effort for slides, games, any look or front-end design work, plans, specs, architecture, judging the quality of other work and a code bug hunt whose cause is unknown; the same model at medium effort for routine work/);
-  assert.doesNotMatch(routing, /strongest model at low effort/);
-  assert.doesNotMatch(routing, /\| Job \|/, 'the model table lives in the models-and-research skill only');
-  assert.doesNotMatch(skill, /highest effort/);
-  assert.match(routing, /above these only when the owner names it/);
-
+test('the model rules render with the pick-per-job routing, and the setup waits at a review page by default', () => {
   const rules = renderPreferenceSkills((k) => ({ PREFS_MODEL_ROUTING: 'capable' })[k])['models-and-research'];
   assert.match(rules, /Opus 5\.5 at medium effort for routine work[^\n]*polish of a look that is already settled/);
   assert.match(rules, /small, clear tasks[^\n]*Sonnet 5\.5 at medium effort, and re-run it on Opus 5\.5 at medium effort after a failed check/);
@@ -398,24 +388,6 @@ test('the workflow-playbook skill points to the model rules and waits at a revie
   assert.match(rules, /Opus 5\.5 at high effort[^\n]*code bug hunt whose cause is unknown/);
   assert.match(rules, /Never use extra-high or max effort unless the user names it/);
   assert.doesNotMatch(rules, /Give the hard work to Fable|Fable 5\.2 at low/);
-  assert.match(skill, /Change the rule in its one home\.\*\*\n   - Each rule lives in one file\. Every other file holds a one-line pointer to it, by skill and rule number or section\.\n   - When a rule changes, change it in its one home\./);
-  assert.doesNotMatch(skill, /every copy/);
-  assert.match(skill, /Confirmed facts get no placeholders\.\*\*\n   - Follow the writing-for-others skill's rule on confirmed facts/);
-
-  const wait = skill.slice(skill.indexOf('2. **Never leave the next step empty'), skill.indexOf('3. **End every reply'));
-  assert.match(wait, /stands by quietly for that answer: it does not prepare the next stage/);
-  assert.match(wait, /owner's preference[^.]*, and the recommended answer is no/);
   const prepare = preferences.questions.find((q) => q.key === 'PREFS_PAGE_PREPARE_NEXT');
   assert.equal(prepare.default, false, 'the setup also waits by default');
-});
-
-test('the workflow-playbook skill points to the rule skills for merges, status and the words check', () => {
-  const skill = fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', 'SKILL.md'), 'utf8');
-  assert.match(skill, /Merge follows the merge rule in working-preferences\.md\./);
-  assert.doesNotMatch(skill, /if the owner has granted that/);
-  const status = skill.slice(skill.indexOf('2. **Status the owner can act on.**'), skill.indexOf('## 9.'));
-  assert.match(status, /Follow the status-and-away skill for status replies\./);
-  assert.match(skill, /either ChatGPT in the browser or a strong model from another family through an agent CLI this setup installed/);
-  assert.match(skill, /`docs\/route\.md` in the setup repository/);
-  assert.match(skill, /Inside a stage, when a choice can be undone, go ahead/);
 });

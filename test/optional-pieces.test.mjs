@@ -547,121 +547,38 @@ test('the skill update question is asked only when a chosen skill is installed, 
   }
 });
 
-test('the workflow-playbook skill is written to ~/.claude/skills with valid SKILL.md frontmatter, and a local edit is kept', async () => {
+test('workflow-playbook is downloaded from the workflow repository with the skills CLI, not copied from this repo', () => {
+  const choice = skills.questions.find((q) => q.key === 'SKILLS').choices.find((c) => c.value === 'workflow-playbook');
+  assert.equal(choice.repo, 'ammfed/infinitary-workflow');
+  assert.equal(fs.existsSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook')), false, 'the playbook has one home, the workflow repository');
+  const { code, out } = skillsDryRun('SKILLS=workflow-playbook\n');
+  assert.equal(code, 0, out);
+  assert.match(out, /would run: npx -y skills add ammfed\/infinitary-workflow --skill workflow-playbook -g -a claude-code -y/);
+});
+
+test('after the playbook is downloaded the installer adds the principle checker, the opt-in styles and keeps a local edit', async () => {
   const home = tempHome();
   process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
   try {
     const choice = skills.questions.find((q) => q.key === 'SKILLS').choices.find((c) => c.value === 'workflow-playbook');
-    assert.ok(choice?.install, 'workflow-playbook is a skills choice installed from this repo');
-    await capture(() => choice.install(context(home)));
-    const file = path.join(home, '.claude', 'skills', 'workflow-playbook', 'SKILL.md');
-    const text = fs.readFileSync(file, 'utf8');
-    assert.equal(text, fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', 'SKILL.md'), 'utf8'));
-    const front = text.match(/^---\n([\s\S]*?)\n---\n/);
-    assert.ok(front, 'SKILL.md opens with a frontmatter block');
-    const fields = Object.fromEntries(front[1].split('\n').map((l) => l.match(/^([a-z-]+):\s*(.*)$/)).filter(Boolean).map((m) => [m[1], m[2]]));
-    assert.equal(fields.name, 'workflow-playbook');
-    assert.ok(fields.description?.length > 20, 'it has a description');
-    assert.ok(!/\{\{[A-Z_]+\}\}/.test(text), 'no placeholder is left unfilled');
-    for (const companion of ['checkpoints.md', 'video.md']) {
-      assert.equal(fs.readFileSync(path.join(home, '.claude', 'skills', 'workflow-playbook', companion), 'utf8'), fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', companion), 'utf8'), `${companion} sits beside SKILL.md`);
-      assert.match(text, new RegExp(`\\x60${companion.replace('.', '\\.')}\\x60`), `SKILL.md points to ${companion}`);
+    await capture(() => choice.after(context(home)));
+    const dir = path.join(home, '.claude', 'skills');
+    const checker = path.join(dir, 'workflow-playbook', 'principles', 'bin', 'principle-check.mjs');
+    assert.equal(fs.readFileSync(checker, 'utf8'), fs.readFileSync(path.join(repoRoot, 'templates', 'principles', 'bin', 'principle-check.mjs'), 'utf8'));
+    for (const name of ['government-build-style', 'shot-prompts']) {
+      assert.equal(fs.readFileSync(path.join(dir, name, 'SKILL.md'), 'utf8'), fs.readFileSync(path.join(repoRoot, 'templates', 'skills', name, 'SKILL.md'), 'utf8'), `${name} is written`);
     }
-    const style = path.join(home, '.claude', 'skills', 'government-build-style', 'SKILL.md');
-    assert.equal(fs.readFileSync(style, 'utf8'), fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'government-build-style', 'SKILL.md'), 'utf8'), 'the opt-in government style is written beside the playbook');
-    const checks = path.join(home, '.claude', 'skills', 'workflow-playbook', 'principles', 'checks.md');
-    assert.equal(fs.readFileSync(checks, 'utf8'), fs.readFileSync(path.join(repoRoot, 'templates', 'principles', 'checks.md'), 'utf8'), 'the principle check list sits in the playbook folder');
-    const checker = path.join(home, '.claude', 'skills', 'workflow-playbook', 'principles', 'bin', 'principle-check.mjs');
-    assert.equal(fs.readFileSync(checker, 'utf8'), fs.readFileSync(path.join(repoRoot, 'templates', 'principles', 'bin', 'principle-check.mjs'), 'utf8'), 'the checker sits beside the list');
     fs.writeFileSync(path.join(home, 'good.html'), '<!doctype html><style>body{line-height:1.6}</style><button>Send report</button>');
     fs.writeFileSync(path.join(home, 'bad.html'), '<!doctype html><style>body{line-height:1.6}</style><button><svg></svg></button>');
     assert.equal(spawnSync(process.execPath, [checker, path.join(home, 'good.html')]).status, 0, 'the installed checker passes a good page');
     assert.equal(spawnSync(process.execPath, [checker, path.join(home, 'bad.html')]).status, 1, 'and fails a page with an icon-only button');
-    const second = await capture(() => choice.install(context(home)));
-    assert.match(second, /checks\.md is already up to date/);
-    assert.match(second, /principle-check\.mjs is already up to date/);
-    fs.writeFileSync(file, `${text}\nA local rule.\n`);
-    assert.match(await capture(() => writeBundledSkill(context(home), 'workflow-playbook')), /local edit/);
-    assert.match(fs.readFileSync(file, 'utf8'), /A local rule\./);
+    assert.match(await capture(() => choice.after(context(home))), /principle-check\.mjs is already up to date/);
+    fs.appendFileSync(path.join(dir, 'shot-prompts', 'SKILL.md'), '\nA local rule.\n');
+    assert.match(await capture(() => writeBundledSkill(context(home), 'shot-prompts')), /local edit/);
+    assert.match(fs.readFileSync(path.join(dir, 'shot-prompts', 'SKILL.md'), 'utf8'), /A local rule\./);
   } finally {
     delete process.env.CLAUDE_CONFIG_DIR;
   }
-});
-
-test('the playbook sets the review stakes once per project at capture: full run for public or stakeholder work, self-review for private and throwaway work', () => {
-  const text = fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', 'SKILL.md'), 'utf8');
-  const capture = text.split('\n').find((l) => l.startsWith('| 1. Capture |'));
-  assert.match(capture, /review stakes once \(rule 2\.8\)/, 'the capture phase points at the stakes rule');
-  const rule = text.slice(text.indexOf('8. **Set the review stakes once per project, at capture.**'), text.indexOf('## 3. Evidence and research'));
-  assert.ok(rule.length > 100, 'rule 2.8 is in section 2');
-  assert.match(rule, /\*\*Full review run:\*\* a public repository, or anything stakeholders/);
-  assert.match(rule, /\*\*Self-review:\*\* private notes and throwaway prototypes/);
-  assert.match(rule, /When unsure, pick the full run/);
-  assert.match(rule, /an agent never lowers them on its own/);
-});
-
-test('the capture line sets once per project whether paperwork merges on green checks, and only the owner picks it', () => {
-  const text = fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', 'SKILL.md'), 'utf8');
-  const rule = text.slice(text.indexOf('8. **Set the review stakes once per project, at capture.**'), text.indexOf('## 3. Evidence and research'));
-  assert.match(rule, /\*\*Merges:\*\* .*Paperwork merges when its checks pass \(notes, research, decision records, documents, prototypes\), or every merge waits for the owner's word/);
-  // What always waits, and the one-line notice, live in the merge rule of working-preferences.md.
-  assert.match(rule, /What always waits for the owner's word, and the one-line notice for each automatic merge, follow the merge rule in working-preferences\.md \(Safety\)\./);
-  assert.doesNotMatch(rule, /Product code, sign-in, real data/);
-  assert.match(rule, /This choice is the owner's alone.*Until the owner picks, every merge waits/s);
-});
-
-test('the playbook names every skill the installer offers, once: as a stage owner, as the supervisor or in its table of skills that own no stage', () => {
-  const text = fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', 'SKILL.md'), 'utf8');
-  const section = text.slice(text.indexOf('## Stages'), text.indexOf('## 1. Stage gates'));
-  const cells = (l) => l.split('|').slice(1, -1).map((c) => c.trim());
-  const owners = section.split('\n').filter((l) => /^\| \d+\. /.test(l) && cells(l).length === 7).map((l) => cells(l)[4]).join(' ');
-  // The supervisor's check table and the table of skills that own no stage live in the companion phase-checks.md.
-  const companion = fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', 'phase-checks.md'), 'utf8');
-  const supervisor = companion.match(/^\| Stage \| The \/([\w-]+) check \|$/m)?.[1];
-  assert.equal(supervisor, 'kun', 'phase-checks.md has a per-stage check table for its supervisor skill');
-  assert.ok(section.includes('**Skills that own no stage.**') && section.includes('`phase-checks.md` lists each one'), 'the stages section points to the table of skills that own no stage');
-  const start = companion.indexOf('\n| Skill |');
-  assert.ok(start > 0, 'phase-checks.md has a table of skills that own no stage');
-  const end = companion.indexOf('\n\n', start);
-  const table = companion.slice(start, end < 0 ? undefined : end);
-  const noPhase = table.split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| Skill |') && !l.startsWith('| ---')).map((l) => cells(l)[0].replace(/ \((owner starts it|when installed)\)$/, ''));
-  const named = (name, where) => new RegExp(`(^|[^\\w-])${name}([^\\w-]|$)`).test(where);
-  const offered = skills.questions.find((q) => q.key === 'SKILLS').choices.flatMap((c) => [c.value, ...(c.helpers ?? [])]).filter((n) => n !== 'workflow-playbook');
-  for (const name of offered) {
-    const places = [named(name, owners), noPhase.includes(name), name === supervisor].filter(Boolean).length;
-    assert.equal(places, 1, `${name} is named exactly once: as a stage owner, as the supervisor or as a skill that owns no stage`);
-  }
-  // shot-prompts ships with the playbook, so it is installed with it and never offered on its own.
-  const bundled = ['shot-prompts'];
-  // A skill this setup does not install is named only with "(when installed)", so the playbook works without it.
-  const optional = table.split('\n').filter((l) => / \(when installed\) \|/.test(l)).map((l) => cells(l)[0].replace(/ \(when installed\)$/, ''));
-  assert.deepEqual(optional, ['create-system-design']);
-  for (const name of optional) assert.ok(!offered.includes(name), `${name} is offered, so it needs no "(when installed)"`);
-  for (const name of noPhase) assert.ok(offered.includes(name) || bundled.includes(name) || optional.includes(name), `${name} in the playbook is a skill the installer offers`);
-});
-
-test('the playbook loads Kun lightly: the route file at session start, the other files only when a check names them', () => {
-  const text = fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', 'SKILL.md'), 'utf8');
-  const line = text.split('\n').find((l) => l.startsWith('- Load Kun lightly.'));
-  assert.ok(line, 'the Kun paragraph has the light-load line');
-  // The ENTRY.md-only start itself lives in the Kun rule of working-preferences.md.
-  assert.match(line, /The `ENTRY\.md`-only start in working-preferences\.md holds even where the kun skill says to read all of its files\./);
-  assert.match(line, /Open the tools list \(`TOOLS\.md`\) at capture and at learn/);
-  assert.match(line, /Open the opinions file \(`OPINIONS\.md`\) only when a check needs Kun's view on a named question/);
-  assert.match(line, /Never load the voice file \(`VOICE\.md`\) for this work/);
-});
-
-test('the playbook gives every stage one /kun check row, in stage order', () => {
-  const text = fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', 'SKILL.md'), 'utf8');
-  const section = text.slice(text.indexOf('## Stages'), text.indexOf('## 1. Stage gates'));
-  const cells = (l) => l.split('|').slice(1, -1).map((c) => c.trim());
-  const rows = section.split('\n').filter((l) => /^\| \d+\. /.test(l));
-  const phases = rows.filter((l) => cells(l).length === 7).map((l) => cells(l)[0]);
-  const companion = fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', 'phase-checks.md'), 'utf8');
-  const checks = companion.split('\n').filter((l) => /^\| \d+\. /.test(l) && cells(l).length === 2).map((l) => cells(l)[0]);
-  assert.match(section, /run the stage's \/kun check: its row in `phase-checks\.md`/);
-  assert.equal(phases.length, 9);
-  assert.deepEqual(checks, phases, 'one /kun check row per stage, in stage order');
 });
 
 test('picking workflow-playbook installs kun with it, once, even when kun is unticked', () => {
@@ -900,7 +817,6 @@ test('motion-designer is installed from its upstream, not copied into this repo'
   const { code, out } = skillsDryRun();
   assert.equal(code, 0, out);
   assert.match(out, /would run: npx -y skills add dylantarre\/animation-principles --skill motion-designer -g -a claude-code -y/);
-  assert.match(fs.readFileSync(path.join(repoRoot, 'templates/skills/workflow-playbook/video.md'), 'utf8'), /motion-designer[^\n]*dylantarre\/animation-principles[^\n]*MIT/);
 });
 
 test('the end of the install lists the skills installed and skipped, then says to restart Claude Code', () => {

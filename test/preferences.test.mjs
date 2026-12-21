@@ -20,7 +20,7 @@ import preferences from '../modules/preferences/module.mjs';
 import { parsePrivateRules } from '../modules/preferences/private-rules.mjs';
 import { LABELS, githubRepo } from '../modules/preferences/home-repo.mjs';
 import { BRIEF_BLOCK_END, BRIEF_BLOCK_START, OWNERSHIP_SENTENCE, PREFERENCE_SKILLS, briefCopies, mergeBriefBlock, renderBriefInclude, renderCaptain, renderCaptainShared, renderPreferenceSkills, renderPreferences } from '../modules/preferences/render.mjs';
-import { ALL_ON, PLAYBOOK_HOMES, RULE_HOMES } from './rule-homes.mjs';
+import { ALL_ON, RULE_HOMES } from './rule-homes.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CARDS = path.join(os.tmpdir(), 'decision-cards.html');
@@ -195,10 +195,10 @@ test('ownership: the vendor sentence goes into worker briefs for code agents kee
   assert.doesNotMatch(renderBriefInclude((key) => (key === 'PREFS_OWNERSHIP' ? false : ctx.get(key))), /Room to work/);
 });
 
-test('the explicit merge rule lets only paperwork merge on green checks, and only in a project where the user chose it at capture', async () => {
+test('the explicit merge rule lets only paperwork merge on green checks, and only in a project where the user chose it in the setup line', async () => {
   const safety = sectionOf((await renderHomes()).core, 'Safety');
   assert.match(safety, /Merge a pull request only when the user explicitly says to merge that pull request\./);
-  assert.match(safety, /The one exception: paperwork \(notes, research, decision records, documents, prototypes\) in a project where the user chose at capture that it merges on green checks \(workflow-playbook rule 2\.8\)\./);
+  assert.match(safety, /The one exception: paperwork \(notes, research, decision records, documents, prototypes\) in a project where the user chose in the setup line that it merges on green checks \(workflow-playbook rule G1\)\./);
   assert.match(safety, /Product code, sign-in, real data, a public repository and anything hard to undo still wait,/);
   assert.doesNotMatch(sectionOf((await renderHomes({ PREFS_MERGE: 'green' })).core, 'Safety'), /The one exception: paperwork/);
 });
@@ -434,7 +434,7 @@ test('the capable model rules: effort picked per task, Opus 5.5 high for design,
 
 test('a rule changes in its one home, and a confirmed fact is never a placeholder', async () => {
   const homes = await renderHomes();
-  assert.match(homes['models-and-research'], /When a rule changes, change it in its one home; every other file holds only a pointer to it \(workflow-playbook rule 9\.4\)\./);
+  assert.match(homes['models-and-research'], /When a rule changes, change it in its one home; every other file holds only a pointer to it \(workflow-playbook rule N4\)\./);
   assert.match(homes['writing-for-others'], /When a fact is confirmed \(a name, a date, a figure, a link\), write the fact itself, never a placeholder for it\. Keep a placeholder only for a fact that is still open, and list it as open\./);
 });
 
@@ -471,8 +471,6 @@ test('the build cap is 3 by default, can be switched off, and one rule says a ne
   for (const off of ['', '0']) assert.doesNotMatch(await render({ PREFS_BUILD_CAP: off }), /capped at/, `"${off}"`);
   for (const bad of ['-2', 'many', '2.5']) assert.doesNotMatch(await render({ PREFS_BUILD_CAP: bad }), /capped at/, bad);
   assert.match((await renderHomes({ PREFS_BUILD_CAP: '5' })).core, /capped at 5\. A new build above that/);
-  const skill = fs.readFileSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook', 'SKILL.md'), 'utf8');
-  assert.match(skill, /Check the build cap at capture[\s\S]*queue the new build[\s\S]*no limit/);
   assert.match(fs.readFileSync(path.join(repoRoot, 'docs', 'working-preferences.md'), 'utf8'), /`PREFS_BUILD_CAP` \| 3 \|/);
   assert.match(fs.readFileSync(path.join(repoRoot, 'answers.example.env'), 'utf8'), /^PREFS_BUILD_CAP=3$/m);
 });
@@ -543,7 +541,7 @@ test('every rule lives in exactly one home, as test/rule-homes.mjs lists, so the
 // working-preferences.md, the playbook or one of its files, or a playbook rule or section number
 // outside SKILL.md. A "Without it:" bullet is the playbook's stand-in for a missing preference skill.
 function ruleSentences(home, text) {
-  const others = [...Object.keys(PREFERENCE_SKILLS), 'working-preferences.md', 'workflow-playbook', 'playbook', ...PLAYBOOK_HOMES].filter((n) => n !== home);
+  const others = [...Object.keys(PREFERENCE_SKILLS), 'working-preferences.md', 'workflow-playbook', 'playbook'].filter((n) => n !== home);
   const pointer = (s) => others.some((n) => s.includes(n)) || (home !== 'SKILL.md' && /\b(rule|section) \d/.test(s));
   const body = text.replace(/^---\n[\s\S]*?\n---\n/, '');
   const start = body.indexOf('\n## ');
@@ -581,18 +579,16 @@ function repeatedSentences(homes) {
   return [...found];
 }
 
-test('each rule sentence lives in one home: no preference file and no playbook file repeats another', async () => {
+test('each rule sentence lives in one home: no preference file repeats another', async () => {
   const yes = Object.fromEntries(preferences.questions.filter((q) => q.type === 'confirm').map((q) => [q.key, 'yes']));
-  const playbook = path.join(repoRoot, 'templates', 'skills', 'workflow-playbook');
-  const pb = Object.fromEntries(PLAYBOOK_HOMES.map((f) => [f, fs.readFileSync(path.join(playbook, f), 'utf8')]));
   const answers = [{}, ...new Map(RULE_HOMES.filter((r) => r.when).map((r) => [JSON.stringify(r.when), r.when])).values()];
   for (const given of answers) {
     const { core, ...skills } = await renderHomes({ ...yes, ...ALL_ON, ...given });
-    const repeats = repeatedSentences({ 'working-preferences.md': core, ...skills, ...pb });
+    const repeats = repeatedSentences({ 'working-preferences.md': core, ...skills });
     assert.deepEqual(repeats, [], `under ${JSON.stringify(given)}:\n${repeats.join('\n')}`);
   }
-  // The check fails on a copy: a playbook rule written again in a preference skill is caught.
-  const copied = { ...pb, 'review-pages': '## Copy\n\n- Add the next checkpoint only when the user says the next stage is good.\n' };
+  // The check fails on a copy: a rule written again in a second home is caught.
+  const copied = { 'rules.md': '## Rule\n\n- Add the next checkpoint only when the user says the next stage is good.\n', 'review-pages': '## Copy\n\n- Add the next checkpoint only when the user says the next stage is good.\n' };
   assert.equal(repeatedSentences(copied).length, 1);
 });
 
@@ -625,16 +621,16 @@ test('the skills are written only with the claude target', { skip: process.platf
 
 test('the route starts a map at once for an effort over several sessions, and wayfinder tracks it on request', async () => {
   const building = sectionOf((await renderHomes({ PREFS_ROUTE: 'yes' }))['running-workers'], 'Building something new');
-  assert.match(building, /If the effort takes more than one session, start the map that workflow-playbook rule 2\.1 describes, without being asked, and show it\./);
-  assert.match(building, /When the user types \/wayfinder, wayfinder tracks the map as tickets\./);
+  assert.match(building, /If the effort takes more than one session, start the map that workflow-playbook rule L1 describes, without being asked, and show it\./);
+  assert.match(building, /wayfinder tracks the map as tickets when the user types \/wayfinder or approves a Setup map that lists it\./);
 });
 
 test('the route names each skill only the user can start only with the note that the user starts it', async () => {
   const building = sectionOf((await renderHomes({ PREFS_ROUTE: 'yes' }))['running-workers'], 'Building something new');
   const notes = {
-    wayfinder: 'When the user types /wayfinder, wayfinder tracks',
-    'to-spec': 'Only the user starts to-spec, by typing /to-spec; until then open its skill file and follow it as the procedure.',
-    'to-tickets': "Only the user starts to-tickets, by typing /to-tickets; until then open its skill file and follow it as the procedure, with the fleet's work queue as the tracker.",
+    wayfinder: 'wayfinder tracks the map as tickets when the user types /wayfinder or approves a Setup map that lists it.',
+    'to-spec': 'Only the user starts to-spec, by typing /to-spec or approving a Setup map that lists it; until then open its skill file and follow it as the procedure.',
+    'to-tickets': "Only the user starts to-tickets, by typing /to-tickets or approving a Setup map that lists it; until then open its skill file and follow it as the procedure, with the fleet's work queue as the tracker.",
   };
   for (const [name, note] of Object.entries(notes)) {
     const count = (text) => (text.match(new RegExp(`(?<![\\w-])/?${name}(?![\\w-])`, 'g')) ?? []).length;
@@ -1616,7 +1612,7 @@ test('tracking work is off by default; on, the core file says where issues go an
   const section = sectionOf(core, 'Tracking work');
   assert.ok(section.includes(`Home Repo (\`${path.join(os.tmpdir(), 'home-repo')}\`) with a \`project:<name>\` label`));
   assert.match(section, /backlog keeps only running jobs, each linked to its issue/);
-  assert.match(section, /ready-for-agent or approved through to-tickets\. Pull requests wait for the user \(paperwork under rule 2\.8 aside\)\./);
+  assert.match(section, /ready-for-agent or approved through to-tickets\. Pull requests wait for the user \(paperwork under rule G1 aside\)\./);
   assert.doesNotMatch((await renderHomes({ PREFS_ISSUES: 'yes' })).core, /Home Repo \(/, 'no path without a Home Repo answer');
 });
 
@@ -1735,7 +1731,7 @@ test('no tool updates without asking until the person names it: the list is empt
 });
 
 // The rules check (templates/preferences/bin/rules-check.mjs), which starts each improvement run
-// and every setup update (workflow-playbook rule 9.2).
+// and every setup update (workflow-playbook rule N2).
 const RULES_CHECK = path.join(repoRoot, 'templates/preferences/bin/rules-check.mjs');
 
 test('the rules check lists correction notes no rule file holds, long rule files, and a pinned Kun behind upstream', async () => {

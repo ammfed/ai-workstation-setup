@@ -2,33 +2,24 @@ import path from 'node:path';
 import { Skip } from '../../lib/context.mjs';
 import { claudeDir, installSkill, skillInstalled } from '../../lib/claude.mjs';
 
-// Files a bundled skill gets beside its SKILL.md: [template under templates/, path inside the skill folder].
-// The playbook's principles/ folder holds the principle check list its review steps run (rule 4.7)
-// and the checker for its script rows.
-const BUNDLED_EXTRAS = {
-  'workflow-playbook': [
-    ['principles/checks.md', 'principles/checks.md'],
-    ['principles/bin/principle-check.mjs', 'principles/bin/principle-check.mjs'],
-    ['skills/workflow-playbook/checkpoints.md', 'checkpoints.md'],
-    ['skills/workflow-playbook/video.md', 'video.md'],
-    ['skills/workflow-playbook/slides.md', 'slides.md'],
-    ['skills/workflow-playbook/motion-look.md', 'motion-look.md'],
-    ['skills/workflow-playbook/building.md', 'building.md'],
-    ['skills/workflow-playbook/film.md', 'film.md'],
-    ['skills/workflow-playbook/stakeholder-docs.md', 'stakeholder-docs.md'],
-    ['skills/workflow-playbook/phase-checks.md', 'phase-checks.md'],
-  ],
-};
+// The workflow playbook and its companions live in the public workflow repository, and the skills
+// CLI installs them from its skills/workflow-playbook folder, like every other skill here. Only the
+// principle checker stays in this repo: the runbook repository holds no scripts.
+export const WORKFLOW_REPO = 'ammfed/infinitary-workflow';
 
 /**
- * Write a skill this repo ships in templates/skills/<name> to ~/.claude/skills/<name>, with its extra files.
+ * Write a skill this repo ships in templates/skills/<name> to ~/.claude/skills/<name>.
  * A copy this setup shipped earlier is refreshed; a local edit is left alone.
  */
 export async function writeBundledSkill(ctx, name) {
   const dir = path.join(claudeDir(ctx), 'skills', name);
-  const wrote = await ctx.writeFile(path.join(dir, 'SKILL.md'), ctx.template(`skills/${name}/SKILL.md`), { onConflict: 'ask' });
-  for (const [from, to] of BUNDLED_EXTRAS[name] ?? []) await ctx.writeFile(path.join(dir, to), ctx.template(from), { onConflict: 'ask' });
-  return wrote;
+  return ctx.writeFile(path.join(dir, 'SKILL.md'), ctx.template(`skills/${name}/SKILL.md`), { onConflict: 'ask' });
+}
+
+/** The principle checker the playbook's rules run, written into the folder the skills CLI installed. */
+export async function writePrincipleChecker(ctx) {
+  const file = path.join(claudeDir(ctx), 'skills', 'workflow-playbook', 'principles', 'bin', 'principle-check.mjs');
+  return ctx.writeFile(file, ctx.template('principles/bin/principle-check.mjs'), { onConflict: 'ask' });
 }
 
 // Kun is pinned to a reviewed commit, the way no-mistakes is pinned to its tool's tag. The kun
@@ -112,11 +103,12 @@ const SKILLS = [
       'a map that always shows the next step, evidence and research at every stage, four review points with checks before every page, when to ask or act, wording, briefs, ' +
       'memory and status, a standing improve step, and the steps from a weak prototype to a liked direction, an approved journey map and an aligned rules list, and a design and interface method for anything with a screen. ' +
       'Also adds government-build-style, an opt-in style that loads only when you ask for it by name, and shot-prompts, for writing prompts for AI video models. ' +
-      'Kun supervises every stage except Feel and See, so this also installs kun when it is not picked. Included with this setup.',
+      'Kun supervises every stage except Feel and See, so this also installs kun when it is not picked. Downloaded from the public Infinitary workflow repository, github.com/ammfed/infinitary-workflow.',
+    repo: WORKFLOW_REPO,
     // government-build-style is an opt-in sector style the playbook points to. It ships with the
     // playbook but loads only when the person asks for it by name, so it needs no question of its own.
-    install: async (ctx) => {
-      await writeBundledSkill(ctx, 'workflow-playbook');
+    after: async (ctx) => {
+      await writePrincipleChecker(ctx);
       await writeBundledSkill(ctx, 'government-build-style');
       await writeBundledSkill(ctx, 'shot-prompts');
     },

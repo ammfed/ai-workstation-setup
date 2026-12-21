@@ -80,7 +80,7 @@ Your own rules that are not generic go in a private rules file outside the clone
 | `PREFS_WRITING_STYLE` | `plain` | `ste` adds a plain-English house style for everything written to you, based on Simplified Technical English (ASD-STE100): one instruction per sentence with the condition first, active voice, short sentences and paragraphs, simple tenses, one word for one thing, verbs instead of noun phrases, no semicolons or em dashes, and warnings that state the risk first. Greetings, the reason behind a recommendation and short acknowledgements may relax it. Writing done as you for other people follows the outward rules instead. `plain` writes no extra rule. |
 | `PREFS_ONE_DESIGN_SYSTEM` | no | With several design systems, the one matching the artifact type is used, never two mixed. |
 | `PREFS_COPY_SECOND_OPINION` | no | Copywriting and translations get a refinement pass from a second AI model; only the text being refined is sent. |
-| `PREFS_HABITS` | yes | Twelve everyday habits: replies end with the next actions, yours first; "I'm lost" or "too long" gets the shortest plain answer; an opinion is a real one with its reason; status and questions stay on your current topic; "check X" is a question, not a go-ahead to widen the work; no menu of what to run next; a claim is unproven until something shows it, including the case that can fail; a record you call outdated is checked against reality before it is defended; a deadline never skips a check, a review or an approval, and work runs in dependency order; no time estimate is given for when work lands, only what it waits on, unless you ask for one, and then it is a range; a confirmed fact is written as the fact, never as a placeholder, and a placeholder stays only for a fact still open; a rule that changes is changed in its one home, and every other file holds only a pointer to it (workflow-playbook rule 9.4). The lines land in Language and tone, Ideas and priorities, and Safety, apart from the last three. |
+| `PREFS_HABITS` | yes | Twelve everyday habits: replies end with the next actions, yours first; "I'm lost" or "too long" gets the shortest plain answer; an opinion is a real one with its reason; status and questions stay on your current topic; "check X" is a question, not a go-ahead to widen the work; no menu of what to run next; a claim is unproven until something shows it, including the case that can fail; a record you call outdated is checked against reality before it is defended; a deadline never skips a check, a review or an approval, and work runs in dependency order; no time estimate is given for when work lands, only what it waits on, unless you ask for one, and then it is a range; a confirmed fact is written as the fact, never as a placeholder, and a placeholder stays only for a fact still open; a rule that changes is changed in its one home, and every other file holds only a pointer to it (workflow-playbook rule N4). The lines land in Language and tone, Ideas and priorities, and Safety, apart from the last three. |
 | `PREFS_CALM_WORD` | `calm` | Saying this word switches the agent to a calm mode: batched tool calls, no in-between updates, only the answer. Empty for none. |
 
 ### Reporting and status
@@ -159,7 +159,7 @@ step at a time, checking each reply they paste back.
 | `PREFS_RESEQUENCE` | yes | The agent reorders queued work by what blocks what without asking, then tells you the new order and why. |
 | `PREFS_ORIENT` | yes | Every project reply ends with one line that says where the work is on the map, the next step, who takes it and when. When the next step is yours, the line says exactly what you need to do and links to it. No step counters. |
 | `PREFS_FINISH_FIRST` | yes | Once something works, the agent stops instead of proposing the next improvement, suggests cutting scope at most once, and raises a risk once. |
-| `PREFS_BUILD_CAP` | 3 | The most builds in progress at once. When that many are already in progress, a new build waits in the queue and starts when one finishes. The playbook's capture stage points to this setting. `0` or empty means no limit. |
+| `PREFS_BUILD_CAP` | 3 | The most builds in progress at once. When that many are already in progress, a new build waits in the queue and starts when one finishes. The playbook's Setup stage points to this setting. `0` or empty means no limit. |
 
 ### AI and model use
 
@@ -196,7 +196,7 @@ with a second source of a different kind.
 
 | Key | Default | Rule |
 | --- | --- | --- |
-| `PREFS_MERGE` | `explicit` | Pull requests merge only on your explicit word, apart from paperwork in a project where you chose at capture that paperwork merges once its checks pass (workflow-playbook rule 2.8). `green` lets the agent merge its own green pull requests. |
+| `PREFS_MERGE` | `explicit` | Pull requests merge only on your explicit word, apart from paperwork in a project where you chose in the setup line that paperwork merges once its checks pass (workflow-playbook rule G1). `green` lets the agent merge its own green pull requests. |
 | `PREFS_VERIFY_CAUSE` | yes | No guessed causes: a failure's cause is named only when checked, otherwise "cause unknown". |
 | `PREFS_PAUSE_WORD` | `pause` | Saying this word stops every running agent until you say resume. Empty for none. |
 | `PREFS_STOP_DIGGING` | yes | A problem is confirmed from evidence before its cause is hunted; after about two checks that find nothing, the agent reports what is known. Before an approach starts, the agent writes down what would make it a dead end, and a disproven approach is changed as a whole, not reworded. A command, check or approach that fails the same way twice is not run a third time unchanged: the agent tries one other way (waiting on a busy tool, fixing the request, another source), then reports the failure and carries on with the work that does not depend on it. |
@@ -352,7 +352,7 @@ section at the end of each file (never in a skill), so edit them in your private
   marked `type: feedback`) newer than the last setup update that no rule file quotes yet, the
   size of each rule file (a file every session loads over 200 lines, a `SKILL.md` over 500), and
   whether the pinned Kun copy is behind upstream, with the compare link. The workflow playbook
-  runs it at the start of each improvement run and every setup update (rule 9.2).
+  runs it at the start of each improvement run and every setup update (rule N2).
 - **GitHub check** (`PREFS_ISSUES`): the module writes
   `~/.config/ai-workstation-setup/github-current/github-current.mjs` and its `config.json`. It
   compares the newest deliverable of each second mate (and of each `folder` you list) with the

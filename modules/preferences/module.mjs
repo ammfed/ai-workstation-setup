@@ -109,7 +109,7 @@ function pagePickupPath(ctx) {
   return path.join(ctx.home, '.config', 'ai-workstation-setup', 'page-pickup.mjs');
 }
 
-// The rules check (workflow-playbook rule 9.2), next to the card template: correction notes no
+// The rules check (workflow-playbook rule N2), next to the card template: correction notes no
 // rule file holds yet, the size of each rule file, and whether the pinned Kun copy is behind.
 function rulesCheckPath(ctx) {
   return path.join(ctx.home, '.config', 'ai-workstation-setup', 'rules-check.mjs');
