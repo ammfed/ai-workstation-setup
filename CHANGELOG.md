@@ -2,6 +2,8 @@
 
 One line per merge to main, newest first. The release workflow writes it; do not edit it by hand.
 
+- **2026.12.21.7** 2026-12-21 fix(backup): put local tools and the nvm node first on PATH during restore
+- **2026.12.21.6** 2026-12-21 fix(installer): pass CODEX_NON_INTERACTIVE=1 to install commands when unattended
 - **2026.12.21.5** 2026-12-21 docs(preferences): name no playbook rule number in the merge-mode pointers
 - **2026.12.21.4** 2026-12-21 feat(skills): install workflow-playbook from the infinitary-workflow repository
 - **2026.12.21.3** 2026-12-21 feat(extras)!: remove the Lavish Library extra
