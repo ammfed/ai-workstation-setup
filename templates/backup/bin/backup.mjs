@@ -640,8 +640,49 @@ export const DEFAULT_VERSION_COMMANDS = {
 
 const sha256File = (abs) => crypto.createHash('sha256').update(fs.readFileSync(abs)).digest('hex');
 
+/**
+ * PATH for every tool this engine installs or probes: ~/.local/bin (uv tools, the Claude
+ * installer, hand-placed programs), then the bin folder of the node nvm's default alias selects,
+ * then the PATH the process was started with. A restore starts on a fresh machine whose shell
+ * profile has not run, so the inherited PATH has neither and a probe sees the bootstrap node.
+ */
+export function toolPath(basePath = process.env.PATH || '') {
+  const nvmDir = process.env.NVM_DIR || path.join(HOME, '.nvm');
+  const versions = path.join(nvmDir, 'versions', 'node');
+  const dirs = [path.join(HOME, '.local', 'bin')];
+  let installed = [];
+  try {
+    installed = fs.readdirSync(versions);
+  } catch {
+    // nvm is not installed yet
+  }
+  const newest = () => installed.sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1);
+  let want = 'default';
+  for (let hop = 0; hop < 5; hop++) {
+    let next;
+    try {
+      next = fs.readFileSync(path.join(nvmDir, 'alias', ...want.split('/')), 'utf8').trim();
+    } catch {
+      break;
+    }
+    want = next;
+  }
+  const bare = want.replace(/^v/, '');
+  const pick = installed.filter((v) => v.replace(/^v/, '') === bare || v.replace(/^v/, '').startsWith(`${bare}.`)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1);
+  const version = pick || (['node', 'stable', 'default', 'lts/*'].includes(want) || want.startsWith('lts/') ? newest() : undefined);
+  if (version) dirs.push(path.join(versions, version, 'bin'));
+  const seen = new Set(dirs);
+  return [...dirs, ...basePath.split(path.delimiter).filter((d) => d && !seen.has(d))].join(path.delimiter);
+}
+
+/** Make every later child process see toolPath(); called before each step that reads tools. */
+function useToolPath() {
+  process.env.PATH = toolPath();
+}
+
 /** Every tool and version this machine has, as a restore can pin it. */
 export function manifest(config) {
+  useToolPath();
   const m = { at: new Date().toISOString(), platform: process.platform, arch: process.arch, release: os.release() };
   try {
     m.os = /PRETTY_NAME="?([^"\n]+)/.exec(fs.readFileSync('/etc/os-release', 'utf8'))?.[1];
@@ -1241,6 +1282,7 @@ async function tools() {
       continue;
     }
     console.log(`run: ${s}`);
+    useToolPath();
     const r = spawnSync('bash', ['-c', s], { stdio: 'inherit' });
     if (r.status !== 0) (failed += 1), console.log(`  FAILED (exit ${r.status})`);
   }
