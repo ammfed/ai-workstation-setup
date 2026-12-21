@@ -383,7 +383,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     "Never put secrets, tokens, passwords or personal data in files, commits, pull requests, pages or logs. Secrets come from environment variables or the tool's own sign-in.",
     merge === 'explicit' &&
       'Merge a pull request only when the user explicitly says to merge that pull request. Approving the work is not a merge instruction. ' +
-        'The one exception: paperwork (notes, research, decision records, documents, prototypes) in a project where the user chose in the setup line that it merges on green checks (workflow-playbook rule G1). Product code, sign-in, real data, a public repository and anything hard to undo still wait, and each such merge is told in one line.',
+        'The one exception: paperwork (notes, research, decision records, documents, prototypes) in a project where the user chose in the setup line that it merges on green checks. Product code, sign-in, real data, a public repository and anything hard to undo still wait, and each such merge is told in one line.',
     merge === 'green' &&
       'You may merge your own pull requests once every check passes. Still ask before anything destructive, irreversible or security-sensitive.',
     get('PREFS_VERIFY_CAUSE') &&
@@ -422,7 +422,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     issues && "The agent supervisor's backlog keeps only running jobs, each linked to its issue.",
     issues && 'A team tracker (such as ClickUp) is a reporting view, updated from the issues. A personal planner holds personal plans and day reminders only.',
     issues &&
-      'While the user is away, agents take only issues the user labelled ready-for-agent or approved through to-tickets. Pull requests wait for the user (paperwork under rule G1 aside).',
+      'While the user is away, agents take only issues the user labelled ready-for-agent or approved through to-tickets. Pull requests wait for the user (paperwork aside, where the merge mode chosen at the start of the project allows it).',
   ]);
 
   add('core', 'Before you start', [
