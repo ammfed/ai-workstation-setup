@@ -2,6 +2,7 @@
 
 One line per merge to main, newest first. The release workflow writes it; do not edit it by hand.
 
+- **2026.12.21.5** 2026-12-21 docs(preferences): name no playbook rule number in the merge-mode pointers
 - **2026.12.21.4** 2026-12-21 feat(skills): install workflow-playbook from the infinitary-workflow repository
 - **2026.12.21.3** 2026-12-21 feat(extras)!: remove the Lavish Library extra
 - **2026.12.21.2** 2026-12-21 docs: lead with Infinitary in the README and Firstmate notes
