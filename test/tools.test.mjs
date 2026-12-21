@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -203,10 +204,10 @@ test('the tasks-axi check fails when the add echoes the id but the queued list i
   assert.match(rec.failures[0], /tasks-axi: installed, but its check failed \(adds and lists a task in a scratch backlog\)/);
 });
 
-// DOTF-49: the Codex install script prompts at the end and stalled a --yes restore. The
+// The Codex install script prompts at the end and stalled a --yes restore. The
 // script reads CODEX_NON_INTERACTIVE, so every command ctx.run starts gets it when unattended.
 const runAndRead = (ctx, opts) => {
-  const out = path.join(fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'cni-')), 'v');
+  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cni-')), 'v');
   ctx.run(`node -e "require('fs').writeFileSync(process.argv[1], process.env.CODEX_NON_INTERACTIVE || 'unset')" "${out}"`, opts);
   return fs.readFileSync(out, 'utf8');
 };
