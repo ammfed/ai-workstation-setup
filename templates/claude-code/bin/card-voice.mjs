@@ -72,15 +72,18 @@ export function readBody(html) {
     }
     if (BLOCK_TAG.test(`<${m[1]}${name}`) || name === 'br') emit('\n');
     if (!m[1] && ['input', 'select', 'textarea'].includes(name)) {
-      const attrs = m[3];
-      const get = (a) => new RegExp(`\\s${a}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(attrs);
-      const type = get('type');
-      const hidden = type && (type[1] ?? type[2] ?? type[3]).toLowerCase() === 'hidden';
-      const writeIn = /\sdata-inf-write-in\b/i.test(attrs);
-      const n = get('name');
-      const kind = type ? (type[1] ?? type[2] ?? type[3]).toLowerCase() : '';
-      if (name === 'input' && kind === 'checkbox' && /\sdata-inf-recommended\b/i.test(attrs) && !/\schecked\b/i.test(attrs)) unticked += 1;
-      if (n && !hidden && !writeIn) names.add(decode(n[1] ?? n[2] ?? n[3]));
+      // Tokenized once so a quoted value such as title="not checked" is never read as an attribute.
+      const attrs = new Map();
+      for (const t of m[3].matchAll(/([^\s"'=>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) {
+        const key = t[1].toLowerCase();
+        if (!attrs.has(key)) attrs.set(key, t[2] ?? t[3] ?? t[4] ?? '');
+      }
+      const kind = (attrs.get('type') ?? '').toLowerCase();
+      const hidden = kind === 'hidden';
+      const writeIn = attrs.has('data-inf-write-in');
+      const n = attrs.get('name');
+      if (name === 'input' && kind === 'checkbox' && attrs.has('data-inf-recommended') && !attrs.has('checked')) unticked += 1;
+      if (n && !hidden && !writeIn) names.add(decode(n));
     }
   }
   emit(src.slice(last));

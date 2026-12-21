@@ -82,6 +82,8 @@ test('unchecked recommended checkboxes are refused and the fix names the radio c
   assert.match(why, /Use the recommended set/);
   assert.match(why, /Choose items myself/);
   assert.match(reply({ title: 't', body: BOX('Writing', ' DATA-INF-RECOMMENDED') }), /1 checkbox is marked/);
+  assert.match(reply({ title: 't', body: BOX('Writing', ' title="not checked" data-inf-recommended') }), /1 checkbox is marked/, 'quoted text is not a checked marker');
+  assert.equal(reply({ title: 't', body: BOX('Writing', ' title="data-inf-recommended"') }), '', 'quoted text is not a recommended marker');
 });
 
 test('the explicit radio pattern, plain checkboxes and checked recommended checkboxes pass', () => {
