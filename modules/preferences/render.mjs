@@ -155,7 +155,7 @@ export function renderBriefInclude(get, { checkerPath, privateRules, tastePreset
   parts.push(bullets('Helper models', [namedHelperRule(get), delegateRule(get), imageModelRule(get)]));
   parts.push(bullets('Building', [get('PREFS_KUN') && kunRule(kunPath), get('PREFS_TEST_FIRST') && TEST_FIRST_RULE, get('PREFS_GLOSSARY_ADR') && GLOSSARY_RULE]));
   const checker = checkerPath && (/\s/.test(checkerPath) ? JSON.stringify(checkerPath) : checkerPath);
-  // Workers run the checks their brief names, so the playbook's fresh reviewer (rule 4.7) is named here too.
+  // Workers run the checks their brief names, so the playbook's fresh reviewer (rule R3) is named here too.
   const checks = get('PREFS_PRINCIPLE_CHECKS') && checker;
   parts.push(
     bullets('Principle checks', [
@@ -383,7 +383,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     "Never put secrets, tokens, passwords or personal data in files, commits, pull requests, pages or logs. Secrets come from environment variables or the tool's own sign-in.",
     merge === 'explicit' &&
       'Merge a pull request only when the user explicitly says to merge that pull request. Approving the work is not a merge instruction. ' +
-        'The one exception: paperwork (notes, research, decision records, documents, prototypes) in a project where the user chose at capture that it merges on green checks (workflow-playbook rule 2.8). Product code, sign-in, real data, a public repository and anything hard to undo still wait, and each such merge is told in one line.',
+        'The one exception: paperwork (notes, research, decision records, documents, prototypes) in a project where the user chose in the setup line that it merges on green checks (workflow-playbook rule G1). Product code, sign-in, real data, a public repository and anything hard to undo still wait, and each such merge is told in one line.',
     merge === 'green' &&
       'You may merge your own pull requests once every check passes. Still ask before anything destructive, irreversible or security-sensitive.',
     get('PREFS_VERIFY_CAUSE') &&
@@ -422,7 +422,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     issues && "The agent supervisor's backlog keeps only running jobs, each linked to its issue.",
     issues && 'A team tracker (such as ClickUp) is a reporting view, updated from the issues. A personal planner holds personal plans and day reminders only.',
     issues &&
-      'While the user is away, agents take only issues the user labelled ready-for-agent or approved through to-tickets. Pull requests wait for the user (paperwork under rule 2.8 aside).',
+      'While the user is away, agents take only issues the user labelled ready-for-agent or approved through to-tickets. Pull requests wait for the user (paperwork under rule G1 aside).',
   ]);
 
   add('core', 'Before you start', [
@@ -628,10 +628,10 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     get('PREFS_BUILD_WHOLE_GOAL') && 'Run the full validation pipeline once the first complete pass exists, not on every step.',
     get('PREFS_ROUTE') &&
       'Take a software project (building or changing an app, a tool or a codebase) through six steps, each with its skill when installed: ' +
-        '1 Plan: write the idea down, judge fit and timing, and say so in one line. If the effort takes more than one session, start the map that workflow-playbook rule 2.1 describes, without being asked, and show it. When the user types /wayfinder, wayfinder tracks the map as tickets. ' +
+        '1 Plan: write the idea down, judge fit and timing, and say so in one line. If the effort takes more than one session, start the map that workflow-playbook rule L1 describes, without being asked, and show it. wayfinder tracks the map as tickets when the user types /wayfinder or approves a Setup map that lists it. ' +
         '2 Decide: settle the open decisions in rounds of questions and record the answers (grilling, with domain-modeling for the glossary and decision records). ' +
-        '3 Prototype: write a spec that names the test seams, with a throwaway prototype when the look or flow needs judging, and get it approved before building (prototype). Only the user starts to-spec, by typing /to-spec; until then open its skill file and follow it as the procedure. ' +
-        `4 Breakdown: cut a spec too big for one change into tickets with their blocking edges. Only the user starts to-tickets, by typing /to-tickets; until then open its skill file and follow it as the procedure, with ${issues ? 'the issues (Tracking work)' : "the fleet's work queue"} as the tracker. ` +
+        '3 Prototype: write a spec that names the test seams, with a throwaway prototype when the look or flow needs judging, and get it approved before building (prototype). Only the user starts to-spec, by typing /to-spec or approving a Setup map that lists it; until then open its skill file and follow it as the procedure. ' +
+        `4 Breakdown: cut a spec too big for one change into tickets with their blocking edges. Only the user starts to-tickets, by typing /to-tickets or approving a Setup map that lists it; until then open its skill file and follow it as the procedure, with ${issues ? 'the issues (Tracking work)' : "the fleet's work queue"} as the tracker. ` +
         '5 Build: one builder builds the whole spec test-first (tdd, codebase-design). ' +
         '6 Ship: validate, open a pull request, and merge once approved (no-mistakes).',
     get('PREFS_ROUTE') &&
@@ -704,7 +704,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     get('PREFS_QUOTA') &&
       'When work pauses on a limit or cooldown (a usage window, a provider balance, a rate limit), schedule its resume in the same turn, so it restarts by itself when the limit lifts, and say when.',
     habits &&
-      'When a rule changes, change it in its one home; every other file holds only a pointer to it (workflow-playbook rule 9.4).',
+      'When a rule changes, change it in its one home; every other file holds only a pointer to it (workflow-playbook rule N4).',
     namedHelperRule(get),
     delegateRule(get),
     imageModelRule(get),

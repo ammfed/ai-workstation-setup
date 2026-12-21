@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // rules-check: the check that starts each improvement run and every setup update
-// (workflow-playbook rule 9.2). It only reads files and, unless --offline, asks GitHub one question.
+// (workflow-playbook rule N2). It only reads files and, unless --offline, asks GitHub one question.
 //
 // It prints three things:
 //   1. Correction notes newer than the last setup update that no rule file holds yet. A correction

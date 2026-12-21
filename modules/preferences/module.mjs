@@ -76,10 +76,10 @@ function vaultSetup(ctx) {
   return { path: dir, scripts, search: tools.includes('search') };
 }
 
-// Kun's pinned copy, which the skills module keeps when kun is chosen now (or the playbook brings it), or is already there.
+// Kun's pinned copy, which the skills module keeps when kun is chosen now, or is already there.
 function kunPath(ctx) {
   const dir = kunDir(ctx);
-  const chosen = (ctx.values.SKILLS || []).some((s) => s === 'kun' || s === 'workflow-playbook');
+  const chosen = (ctx.values.SKILLS || []).includes('kun');
   return chosen || fs.existsSync(path.join(dir, 'ENTRY.md')) ? dir : null;
 }
 
@@ -109,7 +109,7 @@ function pagePickupPath(ctx) {
   return path.join(ctx.home, '.config', 'ai-workstation-setup', 'page-pickup.mjs');
 }
 
-// The rules check (workflow-playbook rule 9.2), next to the card template: correction notes no
+// The rules check (workflow-playbook rule N2), next to the card template: correction notes no
 // rule file holds yet, the size of each rule file, and whether the pinned Kun copy is behind.
 function rulesCheckPath(ctx) {
   return path.join(ctx.home, '.config', 'ai-workstation-setup', 'rules-check.mjs');
