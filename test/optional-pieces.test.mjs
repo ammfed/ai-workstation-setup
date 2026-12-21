@@ -22,7 +22,7 @@ import { PATCH_MARKER, PRISTINE_SHA256, earlierOfficeNamesHelper, mergePixelSett
 import { GIT_HOOK_NAMES, GITLEAKS, PR_MERGE_RULES, registerContextReminder, reminderTokens } from '../modules/claude-code/module.mjs';
 import backpass, { scheduledCrontab } from '../modules/backpass/module.mjs';
 import { cloneRootDirs, listCloneRoots } from '../templates/backpass/bin/backpass-gate.mjs';
-import { MARKITDOWN_SPEC, findOpenWhisprAppImage, installMarkitdown, lavishUnits, openGuardSeconds } from '../modules/extras/module.mjs';
+import { MARKITDOWN_SPEC, findOpenWhisprAppImage, installMarkitdown, openGuardSeconds } from '../modules/extras/module.mjs';
 import firstmate, { WEEKLY_ITEM, hasWeeklyItem, isLinkedWorktree, nextMonday, stowTokens } from '../modules/firstmate/module.mjs';
 import openrouter, { MODEL_CHOICES, withEnv } from '../modules/openrouter/module.mjs';
 import dotfiles, { parseLinks } from '../modules/dotfiles/module.mjs';
@@ -1337,26 +1337,6 @@ test('a typed custom id reaches the Firstmate dispatch line, and a bad id in an 
   await runOpenrouter(home, fmHome, { OPENROUTER_MODEL: 'acme/some-model-2.1', OPENROUTER_FIRSTMATE: 'yes' });
   assert.match(fs.readFileSync(path.join(fmHome, '.env'), 'utf8'), /^FM_DISPATCH_MODEL=acme\/some-model-2\.1$/m);
   await assert.rejects(runOpenrouter(home, fmHome, { OPENROUTER_MODEL: 'acme/some-model-latest' }), /not one of/);
-});
-
-const hasAnalyze = spawnSync('systemd-analyze', ['--version'], { stdio: 'ignore' }).status === 0;
-
-test('the Lavish Library units write WorkingDirectory as a bare path that systemd accepts', { skip: !hasAnalyze && 'systemd-analyze is not available here' }, () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unit-'));
-  const app = path.join(dir, 'my apps', 'lavish-library');
-  fs.mkdirSync(path.join(app, 'scripts'), { recursive: true });
-  fs.mkdirSync(path.join(app, 'node_modules', '.bin'), { recursive: true });
-  fs.writeFileSync(path.join(app, 'scripts', 'local-api.mjs'), '');
-  fs.writeFileSync(path.join(app, 'node_modules', '.bin', 'vinext'), '');
-  const { api, ui } = lavishUnits(app, null);
-  for (const unit of [api, ui]) assert.match(unit, new RegExp(`^WorkingDirectory=${app}$`, 'm'));
-  const files = [path.join(dir, 'lavish-library-api.service'), path.join(dir, 'lavish-library.service')];
-  fs.writeFileSync(files[0], api);
-  fs.writeFileSync(files[1], ui);
-  const r = spawnSync('systemd-analyze', ['--user', 'verify', ...files], { encoding: 'utf8' });
-  fs.rmSync(dir, { recursive: true, force: true });
-  assert.doesNotMatch(r.stdout + r.stderr, /WorkingDirectory|not absolute|fatal/i, r.stdout + r.stderr);
-  assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
 test('the backpass gate lists the clone folders its config names in the backpass user config, and keeps what is there', () => {
