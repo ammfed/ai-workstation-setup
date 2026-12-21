@@ -76,10 +76,10 @@ function vaultSetup(ctx) {
   return { path: dir, scripts, search: tools.includes('search') };
 }
 
-// Kun's pinned copy, which the skills module keeps when kun is chosen now (or the playbook brings it), or is already there.
+// Kun's pinned copy, which the skills module keeps when kun is chosen now, or is already there.
 function kunPath(ctx) {
   const dir = kunDir(ctx);
-  const chosen = (ctx.values.SKILLS || []).some((s) => s === 'kun' || s === 'workflow-playbook');
+  const chosen = (ctx.values.SKILLS || []).includes('kun');
   return chosen || fs.existsSync(path.join(dir, 'ENTRY.md')) ? dir : null;
 }
 

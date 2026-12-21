@@ -13,8 +13,9 @@ downloads it from the public [infinitary-workflow](https://github.com/ammfed/inf
 repository, where its rules and companion files live and change. It covers nine stages
 from an idea to shipped and improved, owner gates, a map that always shows the next step,
 evidence and research at every stage, review points with checks that run before any page
-reaches you, and a standing improve step after every merge. The kun skill supervises
-the stages, and the skills module installs kun whenever it installs the playbook. While a
+reaches you, and a standing improve step after every merge. The skills module follows the
+repository's 3.x releases and stops with a note if a later major version appears. A
+playbook from before 3.0 is replaced once, after a backup, when you agree (`PLAYBOOK_MIGRATE`). While a
 review page waits for your answer, the agent stands by quietly and does not prepare the next
 stage, unless you chose that with `PREFS_PAGE_PREPARE_NEXT`. The playbook's `principles/checks.md`
 lists the design and writing checks every screen and page meets. This setup adds the checker

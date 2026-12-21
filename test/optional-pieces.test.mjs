@@ -561,8 +561,10 @@ test('after the playbook is downloaded the installer adds the principle checker,
   process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
   try {
     const choice = skills.questions.find((q) => q.key === 'SKILLS').choices.find((c) => c.value === 'workflow-playbook');
-    await capture(() => choice.after(context(home)));
     const dir = path.join(home, '.claude', 'skills');
+    fs.mkdirSync(path.join(dir, 'workflow-playbook'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'workflow-playbook', 'SKILL.md'), '# Workflow playbook 3.1\n');
+    await capture(() => choice.after(context(home)));
     const checker = path.join(dir, 'workflow-playbook', 'principles', 'bin', 'principle-check.mjs');
     assert.equal(fs.readFileSync(checker, 'utf8'), fs.readFileSync(path.join(repoRoot, 'templates', 'principles', 'bin', 'principle-check.mjs'), 'utf8'));
     for (const name of ['government-build-style', 'shot-prompts']) {
@@ -581,18 +583,78 @@ test('after the playbook is downloaded the installer adds the principle checker,
   }
 });
 
-test('picking workflow-playbook installs kun with it, once, even when kun is unticked', () => {
+// Source: the captain's choice to remove the forced Kun install and its supervisor claims.
+test('picking workflow-playbook does not install kun when kun is unticked', () => {
   const offered = skills.questions.find((x) => x.key === 'SKILLS').choices.map((c) => c.value).join(',');
   const without = skillsDryRun(`SKILLS=tdd,workflow-playbook\nSKILLS_OFFERED=${offered}\n`);
   assert.equal(without.code, 0, without.out);
-  assert.match(without.out, /would install: tdd, workflow-playbook, kun \(for workflow-playbook\)\n/);
-  assert.equal(without.out.match(/skills add kunchenguid\/kun#6c43e629927e2d2387ece67af6b200dc481db600 --skill kun /g)?.length, 1, without.out);
-  assert.match(without.out, /would download Kun's ENTRY\.md, TOOLS\.md, OPINIONS\.md, VOICE\.md at 6c43e62 to /, 'a pinned kun brought by the playbook gets its pinned copy too');
+  assert.match(without.out, /would install: tdd, workflow-playbook\n/);
+  assert.doesNotMatch(without.out, /kunchenguid\/kun /);
   const withKun = skillsDryRun(`SKILLS=kun,workflow-playbook\nSKILLS_OFFERED=${offered}\n`);
   assert.match(withKun.out, /would install: kun, workflow-playbook\n/);
   assert.equal(withKun.out.match(/skills add kunchenguid\/kun#6c43e629927e2d2387ece67af6b200dc481db600 --skill kun /g)?.length, 1, withKun.out);
-  const alone = skillsDryRun(`SKILLS=tdd\nSKILLS_OFFERED=${offered}\n`);
-  assert.doesNotMatch(alone.out, /kunchenguid\/kun /);
+});
+
+// Source: the captain's choice to migrate a pre-3.0 playbook once, with a backup, after a prompt.
+function legacyHome(answers) {
+  const home = tempHome();
+  const dir = path.join(home, '.claude', 'skills', 'workflow-playbook');
+  fs.mkdirSync(path.join(dir, 'principles'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'SKILL.md'), '---\nname: workflow-playbook\n---\n\n# Workflow playbook\n\nA local rule of mine.\n');
+  fs.writeFileSync(path.join(dir, 'principles', 'checks.md'), 'old checks\n');
+  const file = path.join(home, 'answers.env');
+  fs.writeFileSync(file, answers);
+  const r = spawnSync(process.execPath, [path.join(repoRoot, 'lib/installer.mjs'), '--dry-run', '--yes', '--platform', simulatedOs, '--answers', file, '--modules', 'skills'], {
+    encoding: 'utf8',
+    env: { ...process.env, NO_COLOR: '1', HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude') },
+    stdin: 'ignore',
+  });
+  return { out: r.stdout + r.stderr, code: r.status };
+}
+
+// Source: the captain's choice to track the default branch and require 3.x.
+test('a downloaded playbook of another major version stops the step before the checker is written', async () => {
+  const home = tempHome();
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const choice = skills.questions.find((q) => q.key === 'SKILLS').choices.find((c) => c.value === 'workflow-playbook');
+    const dir = path.join(home, '.claude', 'skills', 'workflow-playbook');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 4.0\n');
+    await assert.rejects(() => choice.after(context(home)), /now serves playbook 4, and this setup is written for 3\.x/);
+    assert.equal(fs.existsSync(path.join(dir, 'principles')), false);
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  }
+});
+
+test('a playbook from before 3.0 is skipped with a note when the person declines the migration, and replaced when they agree', () => {
+  const declined = legacyHome('SKILLS=workflow-playbook\nSKILLS_UPDATE=no\nPLAYBOOK_MIGRATE=no\n');
+  assert.equal(declined.code, 0, declined.out);
+  assert.match(declined.out, /skipped: workflow-playbook: your workflow-playbook from before 3\.0 is kept; set PLAYBOOK_MIGRATE=yes/);
+  assert.doesNotMatch(declined.out, /infinitary-workflow/);
+  const agreed = legacyHome('SKILLS=workflow-playbook\nSKILLS_UPDATE=no\nPLAYBOOK_MIGRATE=yes\n');
+  assert.equal(agreed.code, 0, agreed.out);
+  assert.match(agreed.out, /would run: npx -y skills add ammfed\/infinitary-workflow --skill workflow-playbook/);
+});
+
+test('the migration question is asked only for a playbook from before 3.0 and only when skills are not being updated', () => {
+  const q = skills.questions.find((x) => x.key === 'PLAYBOOK_MIGRATE');
+  const home = tempHome();
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const ctx = (values) => ({ ...context(home), get: (k) => values[k], values });
+    assert.equal(q.when(ctx({ SKILLS: ['workflow-playbook'] })), false, 'nothing installed yet');
+    const dir = path.join(home, '.claude', 'skills', 'workflow-playbook');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook\n');
+    assert.equal(q.when(ctx({ SKILLS: ['workflow-playbook'] })), true);
+    assert.equal(q.when(ctx({ SKILLS: ['workflow-playbook'], SKILLS_UPDATE: true })), false, 'updating already replaces it');
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 3.1\n');
+    assert.equal(q.when(ctx({ SKILLS: ['workflow-playbook'] })), false, 'a 3.x copy needs no migration');
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  }
 });
 
 test('an OpenWhispr AppImage in ~/.local/opt or ~/Applications is found', () => {

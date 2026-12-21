@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { Skip } from '../../lib/context.mjs';
 import { claudeDir, installSkill, skillInstalled } from '../../lib/claude.mjs';
@@ -6,6 +7,43 @@ import { claudeDir, installSkill, skillInstalled } from '../../lib/claude.mjs';
 // CLI installs them from its skills/workflow-playbook folder, like every other skill here. Only the
 // principle checker stays in this repo: the runbook repository holds no scripts.
 export const WORKFLOW_REPO = 'ammfed/infinitary-workflow';
+
+// The pointers this setup writes (rule ids in the preferences, the checker) are for playbook 3.x.
+// The skills CLI installs the repository's default branch, so a later major version must stop here
+// instead of installing rules these pointers no longer match.
+const PLAYBOOK_MAJOR = 3;
+const playbookMajor = (ctx) => {
+  try {
+    const text = fs.readFileSync(path.join(claudeDir(ctx), 'skills', 'workflow-playbook', 'SKILL.md'), 'utf8');
+    return Number(text.match(/^# Workflow playbook (\d+)\./m)?.[1]) || null;
+  } catch {
+    return null;
+  }
+};
+
+function checkPlaybookMajor(ctx) {
+  if (ctx.dryRun) return;
+  const major = playbookMajor(ctx);
+  if (major !== PLAYBOOK_MAJOR) throw new Error(`the workflow repository now serves playbook ${major ?? 'of an unknown version'}, and this setup is written for ${PLAYBOOK_MAJOR}.x; update this setup first`);
+}
+
+// A playbook from before 3.0 (the copy this setup used to ship, or any without the 3.x title).
+const legacyPlaybook = (ctx) => skillInstalled(ctx, 'workflow-playbook') && playbookMajor(ctx) !== PLAYBOOK_MAJOR;
+
+const filesIn = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesIn(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+
+/**
+ * Replace a pre-3.0 playbook once, with a backup of every file, when the person says yes to
+ * PLAYBOOK_MIGRATE or already chose to update skills. Otherwise it is skipped and their copy stays as it is.
+ */
+function preparePlaybook(ctx) {
+  if (!legacyPlaybook(ctx)) return {};
+  if (!ctx.get('SKILLS_UPDATE') && !ctx.get('PLAYBOOK_MIGRATE')) {
+    throw new Skip('your workflow-playbook from before 3.0 is kept; set PLAYBOOK_MIGRATE=yes and rerun to replace it, with a backup');
+  }
+  if (!ctx.dryRun) for (const file of filesIn(path.join(claudeDir(ctx), 'skills', 'workflow-playbook'))) ctx.backup(file);
+  return { update: true };
+}
 
 /**
  * Write a skill this repo ships in templates/skills/<name> to ~/.claude/skills/<name>.
@@ -103,16 +141,17 @@ const SKILLS = [
       'a map that always shows the next step, evidence and research at every stage, four review points with checks before every page, when to ask or act, wording, briefs, ' +
       'memory and status, a standing improve step, and the steps from a weak prototype to a liked direction, an approved journey map and an aligned rules list, and a design and interface method for anything with a screen. ' +
       'Also adds government-build-style, an opt-in style that loads only when you ask for it by name, and shot-prompts, for writing prompts for AI video models. ' +
-      'Kun supervises every stage except Feel and See, so this also installs kun when it is not picked. Downloaded from the public Infinitary workflow repository, github.com/ammfed/infinitary-workflow.',
+      'Tracks the newest 3.x release in the public Infinitary workflow repository, github.com/ammfed/infinitary-workflow.',
     repo: WORKFLOW_REPO,
     // government-build-style is an opt-in sector style the playbook points to. It ships with the
     // playbook but loads only when the person asks for it by name, so it needs no question of its own.
     after: async (ctx) => {
+      checkPlaybookMajor(ctx);
       await writePrincipleChecker(ctx);
       await writeBundledSkill(ctx, 'government-build-style');
       await writeBundledSkill(ctx, 'shot-prompts');
     },
-    brings: ['kun'],
+    prepare: preparePlaybook,
   },
   { value: 'motion-designer', repo: 'dylantarre/animation-principles', label: 'motion-designer - plan and review the motion in any video: timing, easing, staging and follow-through' },
   {
@@ -159,8 +198,9 @@ function missingTool(ctx, s) {
 
 /** Install one skill choice: its own installer, or the skills CLI (pinned when it has a ref), then its extra step. */
 async function installChoice(ctx, s, opts) {
+  const more = s.prepare?.(ctx) ?? {};
   if (s.install) await s.install(ctx);
-  else await installSkill(ctx, s.repo, s.value, { ...opts, ref: s.ref?.(ctx) });
+  else await installSkill(ctx, s.repo, s.value, { ...opts, ...more, ref: s.ref?.(ctx) });
   if (s.after) await s.after(ctx);
 }
 
@@ -209,6 +249,13 @@ export default {
       default: true,
       when: (ctx) => chosenSkills(ctx).some((s) => skillNames(s).some((n) => skillInstalled(ctx, n))),
     },
+    {
+      key: 'PLAYBOOK_MIGRATE',
+      type: 'confirm',
+      message: 'Replace your workflow-playbook from before 3.0 with the current 3.x one from the workflow repository (every file of yours is backed up first)?',
+      default: true,
+      when: (ctx) => chosenSkills(ctx).some((s) => s.value === 'workflow-playbook') && legacyPlaybook(ctx) && !ctx.get('SKILLS_UPDATE'),
+    },
   ],
 
   async install(ctx) {
@@ -224,11 +271,6 @@ export default {
       });
       if (missing) continue;
       for (const h of s.helpers ?? []) await tallied(ctx, tally, `${h} (for ${s.value})`, () => installSkill(ctx, s.repo, h, opts));
-      // A skill this one depends on is installed even when it was not picked.
-      for (const b of (s.brings ?? []).filter((v) => !chosen.some((c) => c.value === v))) {
-        const dep = SKILLS.find((x) => x.value === b);
-        await tallied(ctx, tally, `${b} (for ${s.value})`, () => installChoice(ctx, dep, opts));
-      }
     }
     ctx.info('the clickup module installs its own skill');
     if (!chosen.length) return;
