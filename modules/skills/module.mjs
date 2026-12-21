@@ -5,13 +5,14 @@ import { claudeDir, installSkill, skillInstalled } from '../../lib/claude.mjs';
 
 // The workflow playbook and its companions live in the public workflow repository, and the skills
 // CLI installs them from its skills/workflow-playbook folder, like every other skill here. Only the
-// principle checker stays in this repo: the runbook repository holds no scripts.
+// principle checker and the stage board script stay in this repo: the workflow repository holds no
+// script for the playbook, and its stage-board.md says to install the script beside it.
 export const WORKFLOW_REPO = 'ammfed/infinitary-workflow';
 
-// The pointers this setup writes (rule ids in the preferences, the checker) are for playbook 3.x and 4.x.
+// The pointers this setup writes (rule ids in the preferences, the checker) are for playbook 3.x, 4.x and 5.x.
 // The skills CLI installs the repository's default branch, so a later major version must stop here
 // instead of installing rules these pointers no longer match.
-const PLAYBOOK_MAJORS = [3, 4];
+const PLAYBOOK_MAJORS = [3, 4, 5];
 const playbookMajor = (ctx) => {
   try {
     const text = fs.readFileSync(path.join(claudeDir(ctx), 'skills', 'workflow-playbook', 'SKILL.md'), 'utf8');
@@ -27,7 +28,7 @@ function checkPlaybookMajor(ctx) {
   if (!PLAYBOOK_MAJORS.includes(major)) throw new Error(`the workflow repository now serves playbook ${major ?? 'of an unknown version'}, and this setup is written for ${PLAYBOOK_MAJORS.join('.x and ')}.x; update this setup first`);
 }
 
-// A playbook from before 3.0 (the copy this setup used to ship, or any without a 3.x or 4.x title).
+// A playbook from before 3.0 (the copy this setup used to ship, or any without a 3.x, 4.x or 5.x title).
 const legacyPlaybook = (ctx) => skillInstalled(ctx, 'workflow-playbook') && !PLAYBOOK_MAJORS.includes(playbookMajor(ctx));
 
 const filesIn = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesIn(path.join(dir, e.name)) : [path.join(dir, e.name)]));
@@ -58,6 +59,17 @@ export async function writeBundledSkill(ctx, name) {
 export async function writePrincipleChecker(ctx) {
   const file = path.join(claudeDir(ctx), 'skills', 'workflow-playbook', 'principles', 'bin', 'principle-check.mjs');
   return ctx.writeFile(file, ctx.template('principles/bin/principle-check.mjs'), { onConflict: 'ask' });
+}
+
+/**
+ * The stage board script, written beside the playbook's stage-board.md. Only playbook 5.x names the
+ * script, so an older copy gets none. It is the reviewed copy in templates/stage-board, and it is
+ * executable on the person's machine, the mode applying when the file is first written.
+ */
+export async function writeStageBoard(ctx) {
+  if (!ctx.dryRun && playbookMajor(ctx) < 5) return false;
+  const file = path.join(claudeDir(ctx), 'skills', 'workflow-playbook', 'stage-board.sh');
+  return ctx.writeFile(file, ctx.template('stage-board/stage-board.sh'), { onConflict: 'ask', mode: 0o755 });
 }
 
 // Kun is pinned to a reviewed commit, the way no-mistakes is pinned to its tool's tag. The kun
@@ -141,13 +153,14 @@ const SKILLS = [
       'a map that always shows the next step, evidence and research at every stage, four review points with checks before every page, when to ask or act, wording, briefs, ' +
       'memory and status, a standing improve step, and the steps from a weak prototype to a liked direction, an approved journey map and an aligned rules list, and a design and interface method for anything with a screen. ' +
       'Also adds government-build-style, an opt-in style that loads only when you ask for it by name, and shot-prompts, for writing prompts for AI video models. ' +
-      'Tracks the newest 3.x or 4.x release in the public Infinitary workflow repository, github.com/ammfed/infinitary-workflow.',
+      'Tracks the newest 3.x, 4.x or 5.x release in the public Infinitary workflow repository, github.com/ammfed/infinitary-workflow.',
     repo: WORKFLOW_REPO,
     // government-build-style is an opt-in sector style the playbook points to. It ships with the
     // playbook but loads only when the person asks for it by name, so it needs no question of its own.
     after: async (ctx) => {
       checkPlaybookMajor(ctx);
       await writePrincipleChecker(ctx);
+      await writeStageBoard(ctx);
       await writeBundledSkill(ctx, 'government-build-style');
       await writeBundledSkill(ctx, 'shot-prompts');
     },
@@ -252,7 +265,7 @@ export default {
     {
       key: 'PLAYBOOK_MIGRATE',
       type: 'confirm',
-      message: 'Replace your workflow-playbook from before 3.0 with the current 3.x or 4.x one from the workflow repository (every file of yours is backed up first)?',
+      message: 'Replace your workflow-playbook from before 3.0 with the current 3.x, 4.x or 5.x one from the workflow repository (every file of yours is backed up first)?',
       default: true,
       when: (ctx) => chosenSkills(ctx).some((s) => s.value === 'workflow-playbook') && legacyPlaybook(ctx) && !ctx.get('SKILLS_UPDATE'),
     },

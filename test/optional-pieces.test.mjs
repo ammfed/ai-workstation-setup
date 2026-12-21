@@ -570,6 +570,7 @@ test('after the playbook is downloaded the installer adds the principle checker,
     for (const name of ['government-build-style', 'shot-prompts']) {
       assert.equal(fs.readFileSync(path.join(dir, name, 'SKILL.md'), 'utf8'), fs.readFileSync(path.join(repoRoot, 'templates', 'skills', name, 'SKILL.md'), 'utf8'), `${name} is written`);
     }
+    assert.equal(fs.existsSync(path.join(dir, 'workflow-playbook', 'stage-board.sh')), false, 'a 3.x copy names no stage board script, so none is written');
     fs.writeFileSync(path.join(home, 'good.html'), '<!doctype html><style>body{line-height:1.6}</style><button>Send report</button>');
     fs.writeFileSync(path.join(home, 'bad.html'), '<!doctype html><style>body{line-height:1.6}</style><button><svg></svg></button>');
     assert.equal(spawnSync(process.execPath, [checker, path.join(home, 'good.html')]).status, 0, 'the installed checker passes a good page');
@@ -612,7 +613,7 @@ function legacyHome(answers) {
   return { out: r.stdout + r.stderr, code: r.status };
 }
 
-// Source: the captain's choice to track the default branch and require 3.x, widened to 4.x by the approved move to playbook 4.0.
+// Source: the captain's choice to track the default branch and require 3.x, widened to 4.x by the approved move to playbook 4.0 and to 5.x by the move to playbook 5.0.
 test('a downloaded playbook of an unsupported major version stops the step before the checker is written', async () => {
   const home = tempHome();
   process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
@@ -620,12 +621,41 @@ test('a downloaded playbook of an unsupported major version stops the step befor
     const choice = skills.questions.find((q) => q.key === 'SKILLS').choices.find((c) => c.value === 'workflow-playbook');
     const dir = path.join(home, '.claude', 'skills', 'workflow-playbook');
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 4.0\n');
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 5.0\n');
     await capture(() => choice.after(context(home)));
     fs.rmSync(path.join(dir, 'principles'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 5.0\n');
-    await assert.rejects(() => choice.after(context(home)), /now serves playbook 5, and this setup is written for 3\.x and 4\.x/);
+    fs.rmSync(path.join(dir, 'stage-board.sh'));
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 6.0\n');
+    await assert.rejects(() => choice.after(context(home)), /now serves playbook 6, and this setup is written for 3\.x and 4\.x and 5\.x/);
     assert.equal(fs.existsSync(path.join(dir, 'principles')), false);
+    assert.equal(fs.existsSync(path.join(dir, 'stage-board.sh')), false, 'the stage board script waits for a supported version too');
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  }
+});
+
+// Source: the captain's goal, that the installer accepts playbook 5.x and installs the reviewed stage-board.sh beside stage-board.md.
+test('a 5.x playbook passes the check, and its stage-board.sh is written beside stage-board.md', { skip: !unix }, async () => {
+  const home = tempHome();
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const choice = skills.questions.find((q) => q.key === 'SKILLS').choices.find((c) => c.value === 'workflow-playbook');
+    const dir = path.join(home, '.claude', 'skills', 'workflow-playbook');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 5.0\n');
+    fs.writeFileSync(path.join(dir, 'stage-board.md'), '# The stage board\n');
+    await capture(() => choice.after(context(home)));
+    const board = path.join(dir, 'stage-board.sh');
+    assert.equal(fs.readFileSync(board, 'utf8'), fs.readFileSync(path.join(repoRoot, 'templates', 'stage-board', 'stage-board.sh'), 'utf8'), 'the reviewed script is written');
+    assert.notEqual(fs.statSync(board).mode & 0o111, 0, 'and it is executable');
+    assert.equal(fs.readFileSync(path.join(dir, 'stage-board.md'), 'utf8'), '# The stage board\n', 'the markdown is left as the playbook shipped it');
+    const help = spawnSync(board, ['--help'], { encoding: 'utf8' });
+    assert.equal(help.status, 0, help.stderr);
+    assert.match(help.stdout, /Usage: stage-board\.sh/);
+    assert.match(await capture(() => choice.after(context(home))), /stage-board\.sh is already up to date/);
+    fs.appendFileSync(board, '# a local edit\n');
+    assert.match(await capture(() => choice.after(context(home))), /local edit/);
+    assert.match(fs.readFileSync(board, 'utf8'), /# a local edit\n$/);
   } finally {
     delete process.env.CLAUDE_CONFIG_DIR;
   }
