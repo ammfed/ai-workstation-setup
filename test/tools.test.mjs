@@ -242,9 +242,16 @@ test('an env passed to run() overrides the unattended default', () => {
 const CONFLICT = "Composio setup was unsuccessful. Adding the codex marketplace failed: Error: marketplace 'composio' is already added from a different source; remove it before adding this source.";
 const { runComposio } = await import('../modules/agent-clis/tools.mjs');
 
+// A node script prints and exits the same way under bash and PowerShell, which Windows runs commands in.
+const fake = (stderr, code) => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'composio-fake-')), 'installer.js');
+  fs.writeFileSync(file, `process.stderr.write(${JSON.stringify(stderr)}); process.exit(${code});`);
+  return `node "${file}"`;
+};
+
 test('composio: the already-registered marketplace conflict is a to-do, not a failed step', async () => {
   const { ctx, rec } = context();
-  await ctx.step('composio', () => runComposio(ctx, `echo "${CONFLICT}" >&2; exit 1`));
+  await ctx.step('composio', () => runComposio(ctx, fake(CONFLICT, 1)));
   assert.deepEqual(rec.failures, []);
   assert.equal(rec.todos.length, 1);
   assert.match(rec.todos[0], /marketplace from another source is already registered/);
@@ -252,13 +259,13 @@ test('composio: the already-registered marketplace conflict is a to-do, not a fa
 
 test('composio: any other installer failure still fails the step', async () => {
   const { ctx, rec } = context();
-  await ctx.step('composio', () => runComposio(ctx, 'echo "network unreachable" >&2; exit 1'));
+  await ctx.step('composio', () => runComposio(ctx, fake('network unreachable', 1)));
   assert.equal(rec.failures.length, 1);
   assert.deepEqual(rec.todos, []);
 });
 
 test('composio: a clean run adds no to-do', async () => {
   const { ctx, rec } = context();
-  await ctx.step('composio', () => runComposio(ctx, 'echo done'));
+  await ctx.step('composio', () => runComposio(ctx, fake('done', 0)));
   assert.deepEqual([rec.failures, rec.todos], [[], []]);
 });
