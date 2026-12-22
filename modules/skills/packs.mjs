@@ -59,11 +59,11 @@ export const PACKS = {
 /** The name a pack's skill has once installed. */
 export const installedName = (pack, name) => pack.rename[name] ?? name;
 
-/** Point a file's mentions of a renamed skill (/name, ../name/, skills/name/, `name`, **name**) at its new name. */
+/** Point a file's mentions of a renamed skill (/name, ../name/, `name`, **name**) at its new name. A web address that ends in the old name stays. */
 export function renameRefs(text, rename) {
   return Object.entries(rename).reduce(
     (out, [from, to]) => out
-      .replace(new RegExp(`(\\.\\./|skills/|(?<![\\w./>-])/(?:pstack:)?)${from}(?![\\w-]|/<)`, 'g'), `$1${to}`)
+      .replace(new RegExp(`(\\.\\./(?:skills/)?|\\./skills/|(?<![\\w./>-])/(?:pstack:)?)${from}(?![\\w-]|/<)`, 'g'), `$1${to}`)
       .replace(new RegExp(`(\`|\\*\\*)${from}\\1`, 'g'), `$1${to}$1`),
     text,
   );
@@ -82,6 +82,7 @@ function skillFile(pack, name, rel, text) {
 function docFile(pack, claude, rel, text) {
   // These files sit one folder deeper than upstream has them, so a link out of docs/ climbs once more.
   let out = renameRefs(text, pack.rename).replace(/\]\(((?:\.\.\/)+)(skills|agents)\//g, ']($1../$2/');
+  if (rel === 'README.md') out = out.replace(/\]\(\.\/(skills|agents)\//g, '](../$1/');
   if (rel === path.join('docs', 'harness', 'claude-code.md')) {
     out = out
       .replace(/`<pstack>` means the folder that holds `skills\/` and `docs\/`\./, `The skills are in \`${claude}/skills/\`; \`<pstack>\` is \`${claude}/pstack\`, which holds \`docs/\` and \`README.md\`.`)
