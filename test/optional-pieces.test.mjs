@@ -807,7 +807,7 @@ test('the vision skill comes from its own upstream repository', () => {
   assert.equal(vision?.repo, 'kunchenguid/vision');
 });
 
-// Source: the same answer: only the video and image picks are off until a person picks them.
+// Source: the video and image packs are off by default and offered as picks, and only they are.
 test('the default skill set is every skill on offer but the video and image picks, so a fresh clone gets the full set', () => {
   const q = skills.questions.find((x) => x.key === 'SKILLS');
   assert.deepEqual([...q.default].sort(), q.choices.map((c) => c.value).filter((v) => !['higgsfield-skills', 'hyperframes-skills'].includes(v)).sort());
@@ -871,7 +871,7 @@ function skillsDryRun(answers = '', modules = 'skills') {
   return { code: r.status, out: r.stdout + r.stderr };
 }
 
-// Source: the captain's answer "Yes, as picks a friend can turn on" for the video and image skills.
+// Source: the video and image packs are off by default and offered as picks.
 test('the video and image skills are installed only when a person picks them', () => {
   const plain = skillsDryRun();
   assert.equal(plain.code, 0, plain.out);
@@ -887,7 +887,7 @@ test('the video and image skills are installed only when a person picks them', (
   ]);
 });
 
-// Source: the goal, each skill installed from its own upstream: HyperFrames ships fonts and audio.
+// Source: each skill is installed as its upstream ships it, and HyperFrames ships fonts and audio.
 // The bytes are the start of a font file in that repository.
 test('a pack skill gets its binary files byte for byte, and writing them again changes nothing', async () => {
   const home = tempHome();

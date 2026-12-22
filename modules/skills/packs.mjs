@@ -1,7 +1,7 @@
 // The skills that come from a pack, each pack pinned to a reviewed commit.
 // The installer copies these itself instead of using the skills CLI: the CLI installs a skill under
 // its upstream name, so Emil's prototype would replace Matt Pocock's, and pstack's tdd and teach
-// would do the same to his. It also pins a pack to a commit, which the CLI does only for a tag.
+// would do the same to his.
 
 import { isUtf8 } from 'node:buffer';
 import { spawnSync } from 'node:child_process';
