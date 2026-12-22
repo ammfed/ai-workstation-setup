@@ -522,7 +522,7 @@ test('the Infinitary preset is the recommended set without Firstmate, with the r
   assert.doesNotMatch(r.stdout, /\[firstmate\]|FIRSTMATE_|ignoring/);
 });
 
-// Intent (the owner's pick): the installer spots a first run, so a friend who copied a preset
+// Intent: the installer spots a first run, so a friend who copied a preset
 // into answers.env sees the new-person screen with its list, and a real rerun is welcomed back.
 test('a preset copied to answers.env before any run shows the new-person screen; a run before it, welcome back', () => {
   const clone = fs.mkdtempSync(path.join(os.tmpdir(), 'first-run-clone-'));
