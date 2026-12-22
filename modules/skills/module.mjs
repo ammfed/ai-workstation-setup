@@ -153,6 +153,16 @@ const SKILLS = [
   packChoice('pstack-skills', PACKS.pstack, PACKS.pstack.skills,
     'pstack-skills - the pstack engineering skills and principles the workflow playbook uses, poteto-help first; its tdd and teach are installed as pstack-tdd and pstack-teach'),
   {
+    ...packChoice('higgsfield-skills', PACKS.higgsfield, PACKS.higgsfield.skills,
+      "higgsfield-skills - Higgsfield's 9 image and video skills; they need a Higgsfield account"),
+    optIn: true,
+  },
+  {
+    ...packChoice('hyperframes-skills', PACKS.hyperframes, PACKS.hyperframes.skills,
+      'hyperframes-skills - make videos from HTML with HyperFrames: hyperframes, hyperframes-cli, hyperframes-registry and media-use'),
+    optIn: true,
+  },
+  {
     value: PLAYBOOK,
     repo: WORKFLOW_REPO,
     label:
@@ -176,9 +186,10 @@ const SKILLS = [
     install: (ctx) => runComposio(ctx, 'composio setup --target claude --yes'),
   },
 ];
-// The default is the full set, so a fresh clone works like the setup it came from; untick
-// what you do not want. docs/route.md shows where each skill fits in a software project.
-const DEFAULTS = SKILLS.map((s) => s.value);
+// The default is every skill but the optIn ones (video and image work, some of it on an account of
+// its own), so a fresh clone works like the setup it came from; untick what you do not want.
+// docs/route.md shows where each skill fits in a software project.
+const DEFAULTS = SKILLS.filter((s) => !s.optIn).map((s) => s.value);
 // Choices no longer offered, and the choice that covers each, so a saved answer naming one still runs.
 // grill-me and grill-with-docs only called grilling (and domain-modeling, which wayfinder installs).
 // workflow-playbook was the 6.0.a playbook; 6.0.b is the one playbook this setup installs.
@@ -234,7 +245,7 @@ async function tallied(ctx, tally, label, fn) {
 export default {
   name: 'skills',
   title: 'Agent skills',
-  description: 'Claude Code skills, downloaded from their upstreams: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, setup-matt-pocock-skills, triage, diagnosing-bugs, wayfinder, find-docs, no-mistakes, stow, retro, ask-matt, matt-code-review, improve-codebase-architecture, implement, pr, wizard, the Emil Kowalski and pstack packs, workflow-playbook-6-0-b, motion-designer, composio-cli',
+  description: 'Claude Code skills, downloaded from their upstreams: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, setup-matt-pocock-skills, triage, diagnosing-bugs, wayfinder, find-docs, no-mistakes, stow, retro, ask-matt, matt-code-review, improve-codebase-architecture, implement, pr, wizard, the Emil Kowalski and pstack packs, workflow-playbook-6-0-b, motion-designer, composio-cli, and on request the Higgsfield and HyperFrames packs',
   order: 50,
   group: 'assistant',
   summary: 'skills for planning and test-first coding',
