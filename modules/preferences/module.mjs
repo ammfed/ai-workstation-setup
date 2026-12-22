@@ -57,10 +57,10 @@ function readTastePreset(ctx) {
   return rules;
 }
 
-// The principle checker the workflow-playbook skill installs, when it is chosen now or already there.
+// The principle checker the workflow-playbook-6-0-b skill installs, when it is chosen now or already there.
 function checkerPath(ctx) {
-  const file = path.join(claudeDir(ctx), 'skills', 'workflow-playbook', 'principles', 'bin', 'principle-check.mjs');
-  return (ctx.values.SKILLS || []).includes('workflow-playbook') || fs.existsSync(file) ? file : null;
+  const file = path.join(claudeDir(ctx), 'skills', 'workflow-playbook-6-0-b', 'principles', 'bin', 'principle-check.mjs');
+  return (ctx.values.SKILLS || []).includes('workflow-playbook-6-0-b') || fs.existsSync(file) ? file : null;
 }
 
 // The vault and what second-brain installs in it, from this run's answers, else from saved
@@ -111,7 +111,7 @@ function pagePickupPath(ctx) {
   return path.join(ctx.home, '.config', 'ai-workstation-setup', 'page-pickup.mjs');
 }
 
-// The rules check (workflow-playbook rule N2), next to the card template: correction notes no
+// The rules check (workflow-playbook-6-0-b rule N2), next to the card template: correction notes no
 // rule file holds yet, the size of each rule file, and whether the pinned Kun copy is behind.
 function rulesCheckPath(ctx) {
   return path.join(ctx.home, '.config', 'ai-workstation-setup', 'rules-check.mjs');
@@ -341,7 +341,7 @@ export default {
     yes('PREFS_TEST_FIRST', 'Building: build product code test-first at the seams the spec names (not prototypes, docs or config)?', { default: false }),
     yes('PREFS_GLOSSARY_ADR', 'Building: give every project a GLOSSARY.md from its first day, and record hard-to-reverse decisions in docs/adr?', { default: false }),
     yes('PREFS_PROTOTYPE_CHECK', 'Building: check every prototype at your target screen size, then at laptop width (and phone width when review pages are checked on a phone), keep font sizes and column positions the same on every tab, and fix broken layout, unclear labels and dead ends before you see it?', { default: false }),
-    yes('PREFS_PRINCIPLE_CHECKS', 'Building: tell every Firstmate worker to run the principle checker (installed with workflow-playbook) before reporting done on anything with a screen, and to have a fresh reviewer check a page before it reaches you?', {
+    yes('PREFS_PRINCIPLE_CHECKS', 'Building: tell every Firstmate worker to run the principle checker (installed with workflow-playbook-6-0-b) before reporting done on anything with a screen, and to have a fresh reviewer check a page before it reaches you?', {
       when: (ctx) => ctx.get('PREFS_TARGETS').includes('firstmate'),
     }),
     yes('PREFS_MODEL_GUIDE', 'Models: when a model is named for a task, read its vendor\'s prompting guide first?'),

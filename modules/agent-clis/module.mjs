@@ -168,7 +168,7 @@ async function pinReviewModel(ctx, pin) {
   await ctx.writeFile(file, next, { onConflict: 'replace' });
 }
 
-// The design checks a reviewer can judge from the code alone, from the workflow-playbook skill's
+// The design checks a reviewer can judge from the code alone, from the workflow-playbook-6-0-b skill's
 // principles/checks.md (same ids). Rows that need the screen itself (grouping, spacing, colour)
 // stay with a reviewer who sees screenshots. no-mistakes adds these machine-local
 // review.path_instructions to every review on this machine whose change touches a matching file

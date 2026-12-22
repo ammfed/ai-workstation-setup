@@ -195,7 +195,7 @@ test('ownership: the vendor sentence goes into worker briefs for code agents kee
   assert.doesNotMatch(renderBriefInclude((key) => (key === 'PREFS_OWNERSHIP' ? false : ctx.get(key))), /Room to work/);
 });
 
-// Intent: the setup line's two merge exceptions (workflow-playbook rule G1), and the owner's
+// Intent: the setup line's two merge exceptions (workflow-playbook-6-0-b rule G1), and the owner's
 // ruling that Build slices also merge while they are away.
 test('the explicit merge rule lets only paperwork and Build slices merge without the word, each where the setup line chose it', async () => {
   const safety = sectionOf((await renderHomes()).core, 'Safety');
@@ -438,7 +438,7 @@ test('the capable model rules: effort picked per task, Opus 5.5 high for design,
 
 test('a rule changes in its one home, and a confirmed fact is never a placeholder', async () => {
   const homes = await renderHomes();
-  assert.match(homes['models-and-research'], /When a rule changes, change it in its one home; every other file holds only a pointer to it \(workflow-playbook rule N4\)\./);
+  assert.match(homes['models-and-research'], /When a rule changes, change it in its one home; every other file holds only a pointer to it \(workflow-playbook-6-0-b rule N4\)\./);
   assert.match(homes['writing-for-others'], /When a fact is confirmed \(a name, a date, a figure, a link\), write the fact itself, never a placeholder for it\. Keep a placeholder only for a fact that is still open, and list it as open\./);
 });
 
@@ -545,7 +545,7 @@ test('every rule lives in exactly one home, as test/rule-homes.mjs lists, so the
 // working-preferences.md, the playbook or one of its files, or a playbook rule or section number
 // outside SKILL.md. A "Without it:" bullet is the playbook's stand-in for a missing preference skill.
 function ruleSentences(home, text) {
-  const others = [...Object.keys(PREFERENCE_SKILLS), 'working-preferences.md', 'workflow-playbook', 'playbook'].filter((n) => n !== home);
+  const others = [...Object.keys(PREFERENCE_SKILLS), 'working-preferences.md', 'workflow-playbook-6-0-b', 'playbook'].filter((n) => n !== home);
   const pointer = (s) => others.some((n) => s.includes(n)) || (home !== 'SKILL.md' && /\b(rule|section) \d/.test(s));
   const body = text.replace(/^---\n[\s\S]*?\n---\n/, '');
   const start = body.indexOf('\n## ');
@@ -626,7 +626,7 @@ test('the skills are written only with the claude target', { skip: process.platf
 // Source: the captain's ruling that every skill can be started by the model.
 test('the route starts a map at once for an effort over several sessions, and lets the agent start wayfinder', async () => {
   const building = sectionOf((await renderHomes({ PREFS_ROUTE: 'yes' }))['running-workers'], 'Building something new');
-  assert.match(building, /If the effort takes more than one session, start the map that workflow-playbook rule L1 describes, without being asked, and show it\./);
+  assert.match(building, /If the effort takes more than one session, start the map that workflow-playbook-6-0-b rule L1 describes, without being asked, and show it\./);
   assert.match(building, /wayfinder tracks the map as tickets; start it yourself when the work calls for it\./);
 });
 
@@ -991,7 +991,7 @@ test('the worker brief include gains the helper model, build rules, the principl
   const { rules } = parsePrivateRules(PRIVATE);
   const ctx = await answer({ PREFS_TARGETS: 'claude,firstmate', PREFS_TEST_FIRST: 'yes', PREFS_GLOSSARY_ADR: 'yes', PREFS_DELEGATE_RETRIEVAL: 'agy', PREFS_DELEGATE_MODEL: 'example-model' });
   assert.equal(ctx.get('PREFS_PRINCIPLE_CHECKS'), true, 'the checker line is on by default');
-  const checker = path.join(os.tmpdir(), 'skills', 'workflow-playbook', 'principles', 'bin', 'principle-check.mjs');
+  const checker = path.join(os.tmpdir(), 'skills', 'workflow-playbook-6-0-b', 'principles', 'bin', 'principle-check.mjs');
   const text = renderBriefInclude((key) => ctx.get(key), { checkerPath: checker, privateRules: rules });
   const order = ['## Helper models', '`agy --model example-model`', '## Building', 'test-first at the seams', 'GLOSSARY.md', '## Principle checks', `node ${checker} <its files or folder>`, '--phone', 'a fresh reviewer that did not build it', '"Reviewer brief"', '## Private rules', '- Everywhere rule one.', '- Workers rule.'];
   let at = -1;
@@ -1043,7 +1043,7 @@ async function installInto(home, given, values = {}) {
   ctx.beginModule('preferences');
   for (const q of preferences.questions) if (!q.when || q.when(ctx)) await ctx.ask(q);
   // Answers of the firstmate and skills modules, which run before this one.
-  Object.assign(ctx.values, { FIRSTMATE_HOME: path.join(home, 'fm'), SKILLS: ['workflow-playbook'] }, values);
+  Object.assign(ctx.values, { FIRSTMATE_HOME: path.join(home, 'fm'), SKILLS: ['workflow-playbook-6-0-b'] }, values);
   const out = await capture(() => preferences.install(ctx));
   return { out, ctx };
 }
@@ -1071,7 +1071,7 @@ test('a real run writes the private lines into all three files, warns about an u
     }
     const brief = fs.readFileSync(path.join(home, 'fm', 'config', 'brief-include.md'), 'utf8');
     assert.match(brief, /- Workers rule\./);
-    assert.ok(brief.includes(path.join(home, '.claude', 'skills', 'workflow-playbook', 'principles', 'bin', 'principle-check.mjs')), 'the brief names the installed checker');
+    assert.ok(brief.includes(path.join(home, '.claude', 'skills', 'workflow-playbook-6-0-b', 'principles', 'bin', 'principle-check.mjs')), 'the brief names the installed checker');
     assert.match(fs.readFileSync(path.join(home, 'fm', 'data', 'captain-shared.md'), 'utf8'), /- Second mates rule\./);
     const again = (await installInto(home, { PREFS_PRIVATE_RULES: file })).out;
     // The rules check, the core file, captain.md, the brief, captain-shared.md and the skills.
@@ -1241,7 +1241,7 @@ test('every local second-mate home in the registry gets the worker lines as a bl
     const given = { PREFS_PRIVATE_RULES: path.join(home, 'missing.md'), PREFS_KUN: 'yes', PREFS_PRINCIPLE_CHECKS: 'yes' };
     const { out, ctx } = await installInto(home, given);
     assert.equal(ctx.record.failures.length, 0, out);
-    const checker = path.join(home, '.claude', 'skills', 'workflow-playbook', 'principles', 'bin', 'principle-check.mjs');
+    const checker = path.join(home, '.claude', 'skills', 'workflow-playbook-6-0-b', 'principles', 'bin', 'principle-check.mjs');
     const main = fs.readFileSync(path.join(home, 'fm', 'config', 'brief-include.md'), 'utf8');
     for (const dir of [mate, fresh]) {
       const brief = fs.readFileSync(path.join(dir, 'config', 'brief-include.md'), 'utf8');
@@ -1295,7 +1295,7 @@ test('without the firstmate module in the run, the saved Firstmate home is used,
   try {
     const saved = path.join(home, '.fm-home');
     // The checker an earlier run installed, so the brief has a line without SKILLS in this run.
-    const checker = path.join(home, '.claude', 'skills', 'workflow-playbook', 'principles', 'bin', 'principle-check.mjs');
+    const checker = path.join(home, '.claude', 'skills', 'workflow-playbook-6-0-b', 'principles', 'bin', 'principle-check.mjs');
     fs.mkdirSync(path.dirname(checker), { recursive: true });
     fs.writeFileSync(checker, '');
     const answers = new Map(Object.entries({ PREFS_TARGETS: 'claude,firstmate', PREFS_DECISIONS: 'chat', FIRSTMATE_HOME: saved, PREFS_PRIVATE_RULES: path.join(home, 'missing.md') }));
@@ -1751,7 +1751,7 @@ test('no tool updates without asking until the person names it: the list is empt
 });
 
 // The rules check (templates/preferences/bin/rules-check.mjs), which starts each improvement run
-// and every setup update (workflow-playbook rule N2).
+// and every setup update (workflow-playbook-6-0-b rule N2).
 const RULES_CHECK = path.join(repoRoot, 'templates/preferences/bin/rules-check.mjs');
 
 test('the rules check lists correction notes no rule file holds, long rule files, and a pinned Kun behind upstream', async () => {

@@ -1,4 +1,4 @@
-// The skills the workflow playbooks map that come from a pack, each pack pinned to a reviewed commit.
+// The skills the workflow playbook maps that come from a pack, each pack pinned to a reviewed commit.
 // The installer copies these itself instead of using the skills CLI: the CLI installs a skill under
 // its upstream name, so Emil's prototype would replace Matt Pocock's, and pstack's tdd and teach
 // would do the same to his.

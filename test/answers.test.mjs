@@ -109,3 +109,14 @@ test('a retired choice is swapped for what covers it; an unknown one still stops
 });
 
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+// Source: the captain's words, remove workflow 6.0.a everywhere and keep 6.0.b as the only workflow playbook.
+test('a saved workflow-playbook answer (6.0.a) is swapped for workflow-playbook-6-0-b', () => {
+  const file = path.join(tmp, 'playbook-a.env');
+  const offered = readAnswers(path.join(repoRoot, 'answers.example.env')).SKILLS_OFFERED;
+  fs.writeFileSync(file, `MODULES=skills\nSKILLS=kun,workflow-playbook\nSKILLS_OFFERED=${offered}\n`);
+  const r = install('--answers', file, '--save-answers', file);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /SKILLS: workflow-playbook is retired; workflow-playbook-6-0-b covers it \(added in its place\)/);
+  assert.equal(readAnswers(file).SKILLS, 'kun,workflow-playbook-6-0-b');
+});

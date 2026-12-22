@@ -8,14 +8,13 @@ The route is for building or changing an app, a tool or a codebase. Documents, r
 pages, research and one-off tasks do not need it.
 
 For a long project of any kind (research, concepts, review pages and a build, over many
-sessions), the workflow-playbook skill provides the working method. The skills module
+sessions), the workflow-playbook-6-0-b skill provides the working method. The skills module
 downloads it from the public [infinitary-workflow](https://github.com/ammfed/infinitary-workflow)
 repository, where its rules and companion files live and change. It covers the phases
 from an idea to shipped and improved, owner gates, a map that always shows the next step,
 evidence and research at every stage, review points with checks that run before any page
 reaches you, and a standing improve step after every merge. The skills module follows the
-repository's 3.x to 6.x releases and stops with a note if a later major version appears. A
-playbook from before 3.0 is replaced once, after a backup, when you agree (`PLAYBOOK_MIGRATE`). While a
+repository's 6.x releases and stops with a note if a later major version appears. While a
 review page waits for your answer, the agent stands by quietly and does not prepare the next
 stage, unless you chose that with `PREFS_PAGE_PREPARE_NEXT`. The playbook's `principles/checks.md`
 lists the design and writing checks every screen and page meets. This setup adds the checker
@@ -74,11 +73,10 @@ agents working in it, and code the engineering skills apply to. With a fleet too
 work off, its work queue is the tracker, so skip the setup skill and any step in another skill
 that points to it.
 
-## Skills the 6.0 playbooks add
+## Skills the workflow playbook adds
 
-Workflow playbooks 6.0.a and 6.0.b each map skills to their phases. The playbook says when a
-skill runs; this setup only installs them. `workflow-playbook` is 6.0.a, and
-`workflow-playbook-6-0-b` is the nine-phase version beside it. Use one of the two per project.
+The workflow playbook 6.0.b maps skills to its nine phases. The playbook says when a
+skill runs; this setup only installs them.
 
 The packs below are pinned to a reviewed commit, so they change only when this setup moves the
 pin. A rerun keeps a skill already at its pin, local edits included. When the pin moves, the
