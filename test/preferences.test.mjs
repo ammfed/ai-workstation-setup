@@ -195,12 +195,16 @@ test('ownership: the vendor sentence goes into worker briefs for code agents kee
   assert.doesNotMatch(renderBriefInclude((key) => (key === 'PREFS_OWNERSHIP' ? false : ctx.get(key))), /Room to work/);
 });
 
-test('the explicit merge rule lets only paperwork merge on green checks, and only in a project where the user chose it in the setup line', async () => {
+// Intent: the setup line's two merge exceptions (workflow-playbook rule G1), and the owner's
+// ruling that Build slices also merge while they are away.
+test('the explicit merge rule lets only paperwork and Build slices merge without the word, each where the setup line chose it', async () => {
   const safety = sectionOf((await renderHomes()).core, 'Safety');
   assert.match(safety, /Merge a pull request only when the user explicitly says to merge that pull request\./);
-  assert.match(safety, /The one exception: paperwork \(notes, research, decision records, documents, prototypes\) in a project where the user chose in the setup line that it merges on green checks\./);
-  assert.match(safety, /Product code, sign-in, real data, a public repository and anything hard to undo still wait,/);
-  assert.doesNotMatch(sectionOf((await renderHomes({ PREFS_MERGE: 'green' })).core, 'Safety'), /The one exception: paperwork/);
+  assert.match(safety, /There are two exceptions, each only in a project where the user chose it in the setup line\./);
+  assert.match(safety, /Paperwork \(notes, research, decision records, documents, prototypes\) merges on green checks\./);
+  assert.match(safety, /Build slices merge into the build branch: the app merges each one at green checks after its review, also while the user is away\./);
+  assert.match(safety, /Product code into the default branch, sign-in, real data, a public repository and anything hard to undo still wait\./);
+  assert.doesNotMatch(sectionOf((await renderHomes({ PREFS_MERGE: 'green' })).core, 'Safety'), /two exceptions|Build slices merge/);
 });
 
 test('worker briefs carry the finishing-work lines with the long-task brief rule, and lose them with it', async () => {
@@ -1634,7 +1638,7 @@ test('tracking work is off by default; on, the core file says where issues go an
   const section = sectionOf(core, 'Tracking work');
   assert.ok(section.includes(`Home Repo (\`${path.join(os.tmpdir(), 'home-repo')}\`) with a \`project:<name>\` label`));
   assert.match(section, /backlog keeps only running jobs, each linked to its issue/);
-  assert.match(section, /ready-for-agent or approved through to-tickets\. Pull requests wait for the user \(paperwork aside, where the merge mode chosen at the start of the project allows it\)\./);
+  assert.match(section, /ready-for-agent or approved through to-tickets\. Pull requests wait for the user \(paperwork and Build slices aside, where the setup line chosen at the start of the project allows it\)\./);
   assert.doesNotMatch((await renderHomes({ PREFS_ISSUES: 'yes' })).core, /Home Repo \(/, 'no path without a Home Repo answer');
 });
 
