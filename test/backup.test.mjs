@@ -245,7 +245,7 @@ test('the manifest lists versions and the programs in ~/.local/bin', { skip }, (
 });
 
 test('the tools step does not call a link into the old home different once restored under a new home', { skip }, () => {
-  // Intent: a correctly mapped ~/.local/bin link is not reported as a difference (DOTF-50).
+  // Intent: a correctly mapped ~/.local/bin link is not reported as a difference.
   fs.symlinkSync(path.join(home, '.local/bin/tool'), path.join(home, '.local/bin/abs-tool'));
   assert.equal(backup('run').status, 0, 'the run needs a current holder');
   const other = path.join(tmp, 'other-home');

@@ -237,7 +237,7 @@ test('an env passed to run() overrides the unattended default', () => {
   assert.equal(runAndRead(ctx, { env: { CODEX_NON_INTERACTIVE: '0' } }).trim(), '0');
 });
 
-// DOTF-53: on a restored machine Composio's installer exits 1 after installing the CLI because a
+// On a restored machine Composio's installer exits 1 after installing the CLI because a
 // "composio" marketplace from another source is already registered. Real message from the restore log.
 const CONFLICT = "Composio setup was unsuccessful. Adding the codex marketplace failed: Error: marketplace 'composio' is already added from a different source; remove it before adding this source.";
 const { runComposio } = await import('../modules/agent-clis/tools.mjs');
