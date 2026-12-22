@@ -14,7 +14,21 @@ data/captain.md
 <key>ProgramArguments</key>
 # History only: the repo owner's public Lavish Library URL, still in the patches of the commit that added and the one that removed the extras option.
 github.com/ammfed/lavish-library
-# An invented executable path in voice-mode test data, still in history at 25a4c17.
-/home/u/.local/share/tool/versions/1.2.3
+# The public Infinitary workflow repository the skills module installs from, and the same name
+# escaped in a test's regular expression.
+ammfed/infinitary-workflow
+ammfed\/infinitary-workflow
+# Invented home folders in test data and code comments (voice mode, backup, home-path rewrite,
+# restored hooks). Each entry ends with the character after the invented name, so a real home
+# folder whose name only starts the same way is still reported.
+/home/u/
+/home/ann/
+/home/ann'
+/home/ann)
+/home/ann2/
+/home/ann2 against
+/home/bob'
+/home/olduser/
+/home/<old>/
 # Commit message of PR #134 (history only): a Co-authored-by trailer with the owner's handle and its short noreply address.
 ammfed <ammfed@users.noreply.github.com>
