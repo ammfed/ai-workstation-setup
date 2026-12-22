@@ -623,29 +623,23 @@ test('the skills are written only with the claude target', { skip: process.platf
   }
 });
 
-test('the route starts a map at once for an effort over several sessions, and wayfinder tracks it on request', async () => {
+// Source: the captain's ruling that every skill can be started by the model.
+test('the route starts a map at once for an effort over several sessions, and lets the agent start wayfinder', async () => {
   const building = sectionOf((await renderHomes({ PREFS_ROUTE: 'yes' }))['running-workers'], 'Building something new');
   assert.match(building, /If the effort takes more than one session, start the map that workflow-playbook rule L1 describes, without being asked, and show it\./);
-  assert.match(building, /wayfinder tracks the map as tickets when the user types \/wayfinder or approves a Setup map that lists it\./);
+  assert.match(building, /wayfinder tracks the map as tickets; start it yourself when the work calls for it\./);
 });
 
-test('the route names each skill only the user can start only with the note that the user starts it', async () => {
+// Source: the same ruling.
+test('the route has no skill wait for the user to start it', async () => {
   const building = sectionOf((await renderHomes({ PREFS_ROUTE: 'yes' }))['running-workers'], 'Building something new');
-  const notes = {
-    wayfinder: 'wayfinder tracks the map as tickets when the user types /wayfinder or approves a Setup map that lists it.',
-    'to-spec': 'Only the user starts to-spec, by typing /to-spec or approving a Setup map that lists it; until then open its skill file and follow it as the procedure.',
-    'to-tickets': "Only the user starts to-tickets, by typing /to-tickets or approving a Setup map that lists it; until then open its skill file and follow it as the procedure, with the fleet's work queue as the tracker.",
-  };
-  for (const [name, note] of Object.entries(notes)) {
-    const count = (text) => (text.match(new RegExp(`(?<![\\w-])/?${name}(?![\\w-])`, 'g')) ?? []).length;
-    assert.ok(building.includes(note), `the route carries the note for ${name}`);
-    assert.equal(count(building), count(note), `${name} appears only inside its note`);
-  }
+  assert.ok(building.includes('(prototype, to-spec). Start each yourself when the work calls for it; where the skill tool refuses one, open its skill file and follow it as the procedure.'));
+  assert.doesNotMatch(building, /Only the user starts|the user types \//);
 });
 
 test('with Tracking work on, the route names the issues as the tracker instead of the work queue', async () => {
   const building = sectionOf((await renderHomes({ PREFS_ROUTE: 'yes', PREFS_ISSUES: 'yes' }))['running-workers'], 'Building something new');
-  assert.ok(building.includes('follow it as the procedure, with the issues (Tracking work) as the tracker.'));
+  assert.ok(building.includes('(to-tickets), with the issues (Tracking work) as the tracker.'));
   assert.ok(!building.includes('work queue'));
 });
 

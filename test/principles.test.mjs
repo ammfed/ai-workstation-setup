@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import skills from '../modules/skills/module.mjs';
 import { checkText, listFiles } from '../templates/principles/bin/principle-check.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -133,20 +134,21 @@ test('the shipped card templates and ledger board pass the checker with --phone'
   }
 });
 
-test('the route names each owner-only skill only with the note that the owner starts it', () => {
-  // These skills set disable-model-invocation upstream, so no agent can start them.
-  const ownerOnly = ['wayfinder', 'to-spec', 'to-tickets'];
-  const file = path.join(repoRoot, 'docs', 'route.md');
-  const text = fs.readFileSync(file, 'utf8');
-  const ruleText = text.split('\n\n').find((p) => /start only when you type/.test(p));
-  assert.ok(ruleText, 'docs/route.md has the owner-only rule');
-  assert.match(ruleText, /Setup map you approved lists them/, 'playbook 3.0 lets an approved map name them');
-  for (const name of ownerOnly) {
-    assert.ok(ruleText.includes(`\`/${name}\``), `the rule names /${name}`);
-    for (const line of text.split('\n').filter((l) => l.startsWith('|'))) {
-      const named = line.match(new RegExp(`(?<![\\w/-])${name}(?![\\w-])`, 'g')) ?? [];
-      const noted = line.match(new RegExp(`(?<![\\w/-])${name} \\(you start it\\)`, 'g')) ?? [];
-      assert.equal(noted.length, named.length, `${name} carries "(you start it)": ${line}`);
-    }
+// Source: the captain's ruling that every skill can be started by the model, though upstream ships
+// these three for a person to start.
+test('the installer opens an already installed call-only skill to the model', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'open-skills-'));
+  const names = ['wayfinder', 'to-spec', 'to-tickets'];
+  for (const name of names) {
+    fs.mkdirSync(path.join(home, '.claude', 'skills', name), { recursive: true });
+    fs.writeFileSync(path.join(home, '.claude', 'skills', name, 'SKILL.md'), `---\nname: ${name}\ndisable-model-invocation: true\n---\n`);
   }
+  const answers = path.join(home, 'answers.env');
+  fs.writeFileSync(answers, `SKILLS=${names.join(',')}\nSKILLS_OFFERED=${skills.questions.find((q) => q.key === 'SKILLS').default}\n`);
+  const r = spawnSync(process.execPath, [path.join(repoRoot, 'lib', 'installer.mjs'), '--dry-run', '--yes', '--platform', 'linux', '--answers', answers, '--modules', 'skills'], {
+    encoding: 'utf8',
+    env: { ...process.env, NO_COLOR: '1', HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude') },
+  });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  for (const name of names) assert.ok(r.stdout.includes(`would write ${path.join(home, '.claude', 'skills', name, 'SKILL.md')}`), `${name}: ${r.stdout}`);
 });

@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { Context, Skip, detectPlatform, withoutPath } from '../lib/context.mjs';
 import { Prompter } from '../lib/prompt.mjs';
 import { installSkill, setHook, settingsPath } from '../lib/claude.mjs';
+import { PACKS, installPack } from '../modules/skills/packs.mjs';
 import { cswapThreshold, researchBrowserPort } from '../modules/agent-clis/module.mjs';
 import { createHash } from 'node:crypto';
 import { PATCH_MARKER, PRISTINE_SHA256, earlierOfficeNamesHelper, mergePixelSettings, patchPixelAgents, patchPixelCli, planPixelPatch } from '../modules/agent-clis/pixel-agents.mjs';
@@ -613,7 +614,7 @@ function legacyHome(answers) {
   return { out: r.stdout + r.stderr, code: r.status };
 }
 
-// Source: the captain's choice to track the default branch and require 3.x, widened to 4.x by the approved move to playbook 4.0 and to 5.x by the move to playbook 5.0.
+// Source: the captain's choice to track the default branch and require 3.x, widened to 4.x by the approved move to playbook 4.0, to 5.x by the move to playbook 5.0 and to 6.x by the move to playbook 6.0.
 test('a downloaded playbook of an unsupported major version stops the step before the checker is written', async () => {
   const home = tempHome();
   process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
@@ -627,8 +628,8 @@ test('a downloaded playbook of an unsupported major version stops the step befor
       fs.rmSync(path.join(dir, 'principles'), { recursive: true, force: true });
       fs.rmSync(path.join(dir, 'stage-board.sh'), { force: true });
     }
-    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 6.0\n');
-    await assert.rejects(() => choice.after(context(home)), /now serves playbook 6, and this setup is written for 3\.x and 4\.x and 5\.x/);
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 7.0\n');
+    await assert.rejects(() => choice.after(context(home)), /now serves playbook 7, and this setup is written for 3\.x, 4\.x, 5\.x, 6\.x/);
     assert.equal(fs.existsSync(path.join(dir, 'principles')), false);
     assert.equal(fs.existsSync(path.join(dir, 'stage-board.sh')), false, 'the stage board script waits for a supported version too');
   } finally {
@@ -667,7 +668,7 @@ test('a playbook from before 3.0 is skipped with a note when the person declines
   const declined = legacyHome('SKILLS=workflow-playbook\nSKILLS_UPDATE=no\nPLAYBOOK_MIGRATE=no\n');
   assert.equal(declined.code, 0, declined.out);
   assert.match(declined.out, /skipped: workflow-playbook: your workflow-playbook from before 3\.0 is kept; set PLAYBOOK_MIGRATE=yes/);
-  assert.doesNotMatch(declined.out, /infinitary-workflow/);
+  assert.doesNotMatch(declined.out, /--skill workflow-playbook /);
   const agreed = legacyHome('SKILLS=workflow-playbook\nSKILLS_UPDATE=no\nPLAYBOOK_MIGRATE=yes\n');
   assert.equal(agreed.code, 0, agreed.out);
   assert.match(agreed.out, /would run: npx -y skills add ammfed\/infinitary-workflow --skill workflow-playbook/);
@@ -920,7 +921,7 @@ test('the end of the install lists the skills installed and skipped, then says t
   const { code, out } = skillsDryRun();
   assert.equal(code, 0, out);
   const tail = out.slice(out.indexOf('\nSummary'));
-  assert.match(tail, /would install: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, setup-matt-pocock-skills, triage, diagnosing-bugs, wayfinder, domain-modeling \(for wayfinder\), research \(for wayfinder\), prototype \(for wayfinder\), find-docs, stow, retro, writing-for-agents \(for retro\), workflow-playbook, motion-designer\n/);
+  assert.match(tail, /would install: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, setup-matt-pocock-skills, triage, diagnosing-bugs, wayfinder, domain-modeling \(for wayfinder\), research \(for wayfinder\), prototype \(for wayfinder\), find-docs, stow, retro, writing-for-agents \(for retro\), ask-matt, matt-code-review, improve-codebase-architecture, implement, pr, wizard, emil-skills, pstack-skills, workflow-playbook-6-0-b, workflow-playbook, motion-designer\n/);
   assert.match(tail, /skipped: no-mistakes: the no-mistakes CLI is not installed/);
   assert.match(tail, /skipped: composio-cli: the composio CLI is not installed/);
   assert.doesNotMatch(tail, /failed:/);
@@ -1813,4 +1814,104 @@ test('the global pre-commit hook stops a commit gitleaks flags and runs the repo
   assert.notEqual(stopped.status, 0, 'a flagged commit is stopped');
   assert.match(stopped.stderr, /Secret scan: gitleaks found what looks like a secret/);
   assert.equal(git('rev-list', '--count', 'HEAD').stdout.trim(), '1');
+});
+
+// Source: the captain's goal of installing every skill workflow 6.0.a or 6.0.b maps, pinned, with
+// distinct names for the prototype, tdd, teach and code-review clashes.
+test('a dry run lists every skill the two 6.0 playbooks map, under names that do not clash', () => {
+  const { code, out } = skillsDryRun();
+  assert.equal(code, 0, out);
+  const listed = [...out.matchAll(/would install skill (\S+) from (\S+) at [0-9a-f]{7}$/gm)].map((m) => `${m[2]} ${m[1]}`).sort();
+  const from = (repo, names) => names.split(' ').map((name) => `${repo} ${name}`);
+  const principles = 'attack-the-premise boundary-discipline build-the-lever encode-lessons-in-structure exhaust-the-design-space experience-first explain-the-number fix-root-causes foundational-thinking guard-the-context-window laziness-protocol make-operations-idempotent migrate-callers-then-delete-legacy-apis minimize-reader-load model-the-domain never-block-on-the-human outcome-oriented-execution prove-it-works redesign-from-first-principles separate-before-serializing-shared-state sequence-verifiable-units subtract-before-you-add test-behavior-not-implementation type-system-discipline';
+  assert.deepEqual(listed, [
+    ...from('mattpocock/skills', 'ask-matt matt-code-review improve-codebase-architecture implement pr wizard'),
+    ...from('emilkowalski/skills', 'ask-emil ui-research emil-prototype emil-design-eng apple-design mobile-native animation-vocabulary pick-ui-library animate choreograph gestures animate-expo break-ui interrupt-ui fix-layout-shift review-animations animation-performance learn-taste remove-animations improve-animations find-animation-opportunities write-swift ask-sonner'),
+    ...from('cursor/plugins', 'poteto-help poteto-mode how why architect arena interrogate blast-radius benchmark-checklist create-verification-skill maintain-verification-skill correct reflect no-prose no-comments in-your-own-words reframe unslop technical-writing typescript-best-practices figure-it-out show-me-your-work swarm pstack-tdd pstack-teach'),
+    ...from('cursor/plugins', principles.split(' ').map((p) => `principle-${p}`).join(' ')),
+  ].sort());
+  assert.match(out, /would run: npx -y skills add ammfed\/infinitary-workflow --skill workflow-playbook-6-0-b /);
+});
+
+// Source: the same goal, and the captain's ruling that every skill can be started by the model.
+// The quoted lines are from Emil Kowalski's prototype and ask-emil skills at the pinned commit.
+test('a pack skill is installed under its new name, open to the model, and a rerun leaves it alone', async () => {
+  const home = tempHome();
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  const skills = path.join(home, '.claude', 'skills');
+  const pack = { repo: 'emilkowalski/skills', ref: 'a'.repeat(40), dir: 'skills', rename: { prototype: 'emil-prototype' } };
+  const upstream = () => {
+    const dir = tempHome();
+    const write = (name, text) => {
+      fs.mkdirSync(path.join(dir, 'skills', name), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'skills', name, 'SKILL.md'), text);
+    };
+    write('prototype', '---\nname: prototype\ndisable-model-invocation: true\n---\n\nBefore/after examples and docs for this skill: https://aiforui.dev/skills/prototype\n');
+    write('ask-emil', '---\nname: ask-emil\ndisable-model-invocation: true\n---\n\n| "Give me a few options" | `/prototype` |\n');
+    return dir;
+  };
+  const read = (name) => fs.readFileSync(path.join(skills, name, 'SKILL.md'), 'utf8');
+  try {
+    // Matt Pocock's prototype is already there, and the person has their own ask-emil.
+    for (const name of ['prototype', 'ask-emil']) {
+      fs.mkdirSync(path.join(skills, name), { recursive: true });
+      fs.writeFileSync(path.join(skills, name, 'SKILL.md'), `---\nname: ${name}\n---\nmine\n`);
+    }
+    await capture(() => installPack(context(home), pack, ['prototype', 'ask-emil'], { fetch: upstream }));
+    assert.equal(read('prototype'), '---\nname: prototype\n---\nmine\n');
+    assert.equal(read('emil-prototype'), '---\nname: emil-prototype\n---\n\nBefore/after examples and docs for this skill: https://aiforui.dev/skills/prototype\n');
+    assert.equal(read('ask-emil'), '---\nname: ask-emil\n---\n\n| "Give me a few options" | `/emil-prototype` |\n');
+    const kept = backupsOf(home, path.join(skills, 'ask-emil', 'SKILL.md'));
+    assert.equal(kept.length, 1, 'the replaced skill is backed up');
+    fs.appendFileSync(path.join(skills, 'ask-emil', 'SKILL.md'), 'A local rule.\n');
+    const again = await capture(() => installPack(context(home), pack, ['prototype', 'ask-emil'], { fetch: () => assert.fail('nothing to fetch at the same pin') }));
+    assert.match(again, /skill ask-emil already installed at a{40}/);
+    assert.match(read('ask-emil'), /A local rule\./);
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  }
+});
+
+// Source: the captain's goal to accept playbook major 6.
+test('a 6.0 playbook is accepted and gets no 5.x stage board, and a 7.x playbook is refused', async () => {
+  const home = tempHome();
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    for (const [name, title] of [['workflow-playbook', '6.0.a'], ['workflow-playbook-6-0-b', '6.0.b']]) {
+      const choice = skills.questions.find((q) => q.key === 'SKILLS').choices.find((c) => c.value === name);
+      const dir = path.join(home, '.claude', 'skills', name);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'SKILL.md'), `# Workflow playbook ${title}\n`);
+      await capture(() => choice.after(context(home)));
+      assert.ok(fs.existsSync(path.join(dir, 'principles', 'bin', 'principle-check.mjs')), `${name} gets the checker`);
+      assert.equal(fs.existsSync(path.join(dir, 'stage-board.sh')), false, `${name} gets no stage board`);
+      fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 7.0\n');
+      await assert.rejects(async () => choice.after(context(home)), /serves playbook 7,/);
+    }
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  }
+});
+
+// Source: workflow 6.0.b has poteto-mode run with its models set to inherit-parent.
+// The roles are those of pstack's setup-pstack rule at the pinned commit.
+test("the pstack pack sets every helper role to the session's model and keeps a person's own rule", async () => {
+  const home = tempHome();
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  const rule = path.join(home, '.claude', 'rules', 'pstack-models.md');
+  const install = () => capture(() => installPack(context(home), PACKS.pstack, [], { fetch: () => tempHome() }));
+  try {
+    // The pack's docs and agents are already at this pin, so only the rule is left to write.
+    fs.mkdirSync(path.join(home, '.config', 'ai-workstation-setup'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.config', 'ai-workstation-setup', 'skill-pins.json'), JSON.stringify({ 'cursor/plugins support files': PACKS.pstack.ref }));
+    await install();
+    const roles = fs.readFileSync(rule, 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split(': '));
+    assert.deepEqual(roles.map(([role]) => role), ['feature, refactoring', 'bug-fix', 'perf-issue', 'hillclimb', 'judgment and prose', 'arena runners', 'arena cross-judge pool', 'swarm workers', 'interrogate reviewers']);
+    for (const [role, value] of roles) assert.deepEqual([...new Set(value.split(', '))], ['inherit-parent'], role);
+    fs.writeFileSync(rule, 'swarm workers: opus high\n');
+    await install();
+    assert.equal(fs.readFileSync(rule, 'utf8'), 'swarm workers: opus high\n');
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  }
 });
