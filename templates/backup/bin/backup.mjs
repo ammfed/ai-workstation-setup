@@ -34,9 +34,11 @@
 //   node backup.mjs init-key --holder <age1...> [--holder ...]   make the data key, wrapped for its holders
 //   node backup.mjs add-holder|remove-holder --identity <key> --holder <age1...> [--check-identity <new key>]
 //   node backup.mjs plan     --identity <key> print the restore plan stored in the backup (JSON)
+//                                             [--paths <folder> ...] also name the backed-up files under each folder
 //   node backup.mjs restore  --identity <key> [--root <dir>] [--only <path>] [--dry-run]
 //   node backup.mjs tools    --identity <key> [--dry-run]   reinstall the pinned tool versions
 //   node backup.mjs verify   --identity <key> [--root <dir>] compare files with the backup, byte for byte
+//                                             [--changed-on-purpose <path> ...] list these and do not compare them
 // Common options: --config <file> (default: config.json next to this script), --store <dir>.
 //
 // Installed by ai-workstation-setup (daily-sync module). Needs git and age; `run` also needs gitleaks.
@@ -1229,8 +1231,9 @@ async function verify() {
   const root = expandHome(option('--root') || HOME);
   const diffs = [];
   const say = (p, what) => diffs.push(`${p}: ${what}`);
-  // A file the restore changed on purpose (the installer answers, moved to the new home) must still exist as the same type; its content and metadata are not compared.
-  const changedOnPurpose = option('--changed-on-purpose');
+  // A file the restore changed on purpose (moved to the new home; one flag each) must still exist as the same type; its content and metadata are not compared.
+  const changedOnPurpose = new Set(argv.flatMap((a, i) => (a === '--changed-on-purpose' ? [argv[i + 1]] : [])));
+  const onPurpose = [];
   for (const e of index.entries) {
     const abs = path.join(root, e.p);
     let st;
@@ -1245,7 +1248,10 @@ async function verify() {
       say(e.p, `is a ${type}, was a ${e.t}`);
       continue;
     }
-    if (e.p === changedOnPurpose) continue;
+    if (changedOnPurpose.has(e.p)) {
+      onPurpose.push(e.p);
+      continue;
+    }
     if (e.t === 'l') {
       const want = moveLink(e.l, index.home, root);
       const have = fs.readlinkSync(abs);
@@ -1272,6 +1278,8 @@ async function verify() {
   }
   console.log(`checked ${index.entries.length} entr(ies) and ${index.checkouts.length} checkout(s) from the backup of ${index.at}: ${diffs.length} difference(s)${diffs.length ? ` (${Object.entries(kinds).map(([k, n]) => `${n} ${k}`).join(', ')})` : ''}`);
   for (const d of diffs.slice(0, Number(option('--max')) || 200)) console.log(`  ${d}`);
+  if (onPurpose.length) console.log(`changed on purpose, so not compared: ${onPurpose.length} file(s)`);
+  for (const p of onPurpose) console.log(`  ${p}`);
   return diffs.length ? 1 : 0;
 }
 
@@ -1350,7 +1358,10 @@ async function main() {
       const config = loadConfig({ required: false });
       const index = await readIndex(config, await needIdentity(config));
       const { entries, manifest: _m, salt: _s, ...rest } = index;
-      console.log(JSON.stringify({ ...rest, infinitary: index.manifest?.infinitary || null, files: entries.filter((e) => e.t === 'f').length, checkouts: index.checkouts.map((c) => ({ p: c.p, url: c.url, head: c.head })) }, null, 2));
+      // --paths names only the files the restore asks about: every path of a large backup is tens of MB.
+      const under = argv.flatMap((a, i) => (a === '--paths' ? [`${argv[i + 1]}/`] : []));
+      const paths = under.length ? entries.filter((e) => e.t === 'f' && under.some((d) => e.p.startsWith(d))).map((e) => e.p) : undefined;
+      console.log(JSON.stringify({ ...rest, paths, infinitary: index.manifest?.infinitary || null, files: entries.filter((e) => e.t === 'f').length, checkouts: index.checkouts.map((c) => ({ p: c.p, url: c.url, head: c.head })) }, null, 2));
       return 0;
     }
     case 'init-key':
