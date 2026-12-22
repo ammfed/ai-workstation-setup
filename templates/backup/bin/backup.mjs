@@ -1229,8 +1229,9 @@ async function verify() {
   const root = expandHome(option('--root') || HOME);
   const diffs = [];
   const say = (p, what) => diffs.push(`${p}: ${what}`);
-  // A file the restore changed on purpose (the installer answers, moved to the new home) must still exist as the same type; its content and metadata are not compared.
-  const changedOnPurpose = option('--changed-on-purpose');
+  // A file the restore changed on purpose (moved to the new home; one flag each) must still exist as the same type; its content and metadata are not compared.
+  const changedOnPurpose = new Set(argv.flatMap((a, i) => (a === '--changed-on-purpose' ? [argv[i + 1]] : [])));
+  const onPurpose = [];
   for (const e of index.entries) {
     const abs = path.join(root, e.p);
     let st;
@@ -1245,7 +1246,10 @@ async function verify() {
       say(e.p, `is a ${type}, was a ${e.t}`);
       continue;
     }
-    if (e.p === changedOnPurpose) continue;
+    if (changedOnPurpose.has(e.p)) {
+      onPurpose.push(e.p);
+      continue;
+    }
     if (e.t === 'l') {
       const want = moveLink(e.l, index.home, root);
       const have = fs.readlinkSync(abs);
@@ -1272,6 +1276,8 @@ async function verify() {
   }
   console.log(`checked ${index.entries.length} entr(ies) and ${index.checkouts.length} checkout(s) from the backup of ${index.at}: ${diffs.length} difference(s)${diffs.length ? ` (${Object.entries(kinds).map(([k, n]) => `${n} ${k}`).join(', ')})` : ''}`);
   for (const d of diffs.slice(0, Number(option('--max')) || 200)) console.log(`  ${d}`);
+  if (onPurpose.length) console.log(`changed on purpose, so not compared: ${onPurpose.length} file(s)`);
+  for (const p of onPurpose) console.log(`  ${p}`);
   return diffs.length ? 1 : 0;
 }
 
@@ -1350,7 +1356,9 @@ async function main() {
       const config = loadConfig({ required: false });
       const index = await readIndex(config, await needIdentity(config));
       const { entries, manifest: _m, salt: _s, ...rest } = index;
-      console.log(JSON.stringify({ ...rest, infinitary: index.manifest?.infinitary || null, files: entries.filter((e) => e.t === 'f').length, checkouts: index.checkouts.map((c) => ({ p: c.p, url: c.url, head: c.head })) }, null, 2));
+      // --paths also names every backed-up file, for the restore to move them to a new home.
+      const paths = flag('--paths') ? entries.filter((e) => e.t === 'f').map((e) => e.p) : undefined;
+      console.log(JSON.stringify({ ...rest, paths, infinitary: index.manifest?.infinitary || null, files: entries.filter((e) => e.t === 'f').length, checkouts: index.checkouts.map((c) => ({ p: c.p, url: c.url, head: c.head })) }, null, 2));
       return 0;
     }
     case 'init-key':
