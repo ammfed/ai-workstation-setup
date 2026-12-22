@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Context, Skip, c, detectPlatform, parseAnswersFile } from '../lib/context.mjs';
-import { claudeDir, setHook, settingsPath } from '../lib/claude.mjs';
+import { claudeDir, hasMarker, hookPlace, setHook, settingsPath } from '../lib/claude.mjs';
 import { Prompter } from '../lib/prompt.mjs';
 import { DEFAULTS as DEFAULT_TOOLS } from '../modules/agent-clis/module.mjs';
 import { TOOLS } from '../modules/agent-clis/tools.mjs';
@@ -71,16 +71,16 @@ export function planSettings(settings, { home, statusLine, gitClone, reminderCur
   const claude = claudeDir(shim);
 
   const reminder = path.join(claude, 'hooks', 'context-reminder.mjs');
-  const current = (data.hooks?.UserPromptSubmit || []).flatMap((m) => m?.hooks || []).find((h) => String(h?.command || '').includes('context-reminder.mjs'));
+  const current = (data.hooks?.UserPromptSubmit || []).flatMap((m) => m?.hooks || []).find((h) => hasMarker(h, hookPlace(shim, 'context-reminder.mjs')));
   const command = reminderCurrent || !current ? reminderCommand(reminder, current?.command) : current.command;
   const events = !reminders.context ? [] : reminders.compact ? REMINDER_EVENTS : REMINDER_EVENTS.filter((e) => e !== 'SessionStart');
   for (const event of events) {
-    if (setHook(shim, event, 'context-reminder.mjs', command)) changes.push(`register the context reminder on ${event}`);
+    if (setHook(shim, event, hookPlace(shim, 'context-reminder.mjs'), command)) changes.push(`register the context reminder on ${event}`);
   }
 
   if (gitClone && reminders.update) {
     const check = path.join(claude, 'hooks', 'update-check.mjs');
-    if (setHook(shim, 'SessionStart', 'update-check.mjs', `node "${check}" "${repoRoot}"`)) changes.push('register the update reminder on SessionStart');
+    if (setHook(shim, 'SessionStart', hookPlace(shim, 'update-check.mjs'), `node "${check}" "${repoRoot}"`)) changes.push('register the update reminder on SessionStart');
   }
 
   for (const [key, answer, label] of [['model', 'CLAUDE_MODEL', 'default model'], ['effortLevel', 'CLAUDE_EFFORT', 'default effort']]) {

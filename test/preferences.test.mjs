@@ -1455,6 +1455,28 @@ test('a real run writes the hide tray script next to the card template', { skip:
   }
 });
 
+// The bug: the review-page count hook was matched by file name alone, so a hook of the person's own
+// that runs another review-pages.mjs was replaced. A copy from another home is still replaced.
+test("the review-page count hook replaces its copy from another home and keeps the person's own review-pages.mjs hook", { skip: process.platform === 'win32' }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-hook-'));
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const own = { hooks: [{ type: 'command', command: 'node "/opt/mine/review-pages.mjs" --count' }] };
+    const restored = { hooks: [{ type: 'command', command: 'node "/home/olduser/.config/ai-workstation-setup/review-pages.mjs" --count' }] };
+    fs.mkdirSync(path.join(home, '.claude'));
+    fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ hooks: { SessionStart: [own, restored] } }));
+    const count = { hooks: [{ type: 'command', command: `node "${path.join(home, '.config', 'ai-workstation-setup', 'review-pages.mjs')}" --count` }] };
+    for (let run = 1; run <= 2; run++) {
+      const { ctx, out } = await installInto(home, { PREFS_TARGETS: 'claude', PREFS_DECISIONS: 'both' });
+      assert.equal(ctx.record.failures.length, 0, out);
+      assert.deepEqual(JSON.parse(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8')).hooks.SessionStart, [own, count], `run ${run}`);
+    }
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 // The comment-card template (templates/preferences/comment-cards.html): a page for invited
 // colleagues, published as a private Claude artifact, so it must work with no Lavish runtime.
 const COMMENT_CARDS = path.join(repoRoot, 'templates/preferences/comment-cards.html');

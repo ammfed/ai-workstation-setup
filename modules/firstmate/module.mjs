@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Skip } from '../../lib/context.mjs';
-import { claudeDir, removeHook, setHook } from '../../lib/claude.mjs';
+import { claudeDir, hookPlace, removeHook, setHook } from '../../lib/claude.mjs';
 import { pickHomes, registeredHomes } from '../../lib/firstmate-homes.mjs';
 import { TOOLS, versionCheck } from '../agent-clis/tools.mjs';
 import { reminderTokens } from '../claude-code/module.mjs';
@@ -445,7 +445,7 @@ export default {
       const tokens = stowTokens(ctx.get('FIRSTMATE_STOW_REMINDER_TOKENS'));
       const script = path.join(claudeDir(ctx), 'hooks', 'context-reminder.mjs');
       const command = `node "${script}" ${tokens} "${STOW_TEXT}"`;
-      const register = (where) => setHook(ctx, 'UserPromptSubmit', 'context-reminder.mjs', command, { file: path.join(where, '.claude', 'settings.local.json') });
+      const register = (where) => setHook(ctx, 'UserPromptSubmit', hookPlace(ctx, 'context-reminder.mjs'), command, { file: path.join(where, '.claude', 'settings.local.json') });
       await ctx.step('stow reminder', async () => {
         await ctx.writeFile(script, ctx.template('claude-code/bin/context-reminder.mjs'), { onConflict: 'ask' });
         register(dir);
@@ -459,10 +459,10 @@ export default {
     if (ctx.get('FIRSTMATE_SESSION_NAMES')) {
       await ctx.step('session names', async () => {
         await ctx.writeFile(nameScript, ctx.template('claude-code/bin/firstmate-session-name.mjs'), { onConflict: 'ask' });
-        setHook(ctx, 'UserPromptSubmit', 'firstmate-session-name.mjs', `node "${nameScript}"`);
+        setHook(ctx, 'UserPromptSubmit', hookPlace(ctx, 'firstmate-session-name.mjs'), `node "${nameScript}"`);
       });
     } else {
-      await ctx.step('session names', () => removeHook(ctx, 'UserPromptSubmit', 'firstmate-session-name.mjs'));
+      await ctx.step('session names', () => removeHook(ctx, 'UserPromptSubmit', hookPlace(ctx, 'firstmate-session-name.mjs')));
     }
     if (ctx.get('FIRSTMATE_WEEKLY_ITEM')) {
       await ctx.step('weekly improvement item', () => addWeeklyItem(ctx, opsHome));
