@@ -200,11 +200,11 @@ test('ownership: the vendor sentence goes into worker briefs for code agents kee
 test('the explicit merge rule lets only paperwork and Build slices merge without the word, each where the setup line chose it', async () => {
   const safety = sectionOf((await renderHomes()).core, 'Safety');
   assert.match(safety, /Merge a pull request only when the user explicitly says to merge that pull request\./);
-  assert.match(safety, /There are two exceptions, each only in a project where the user chose it in the setup line\./);
-  assert.match(safety, /Paperwork \(notes, research, decision records, documents, prototypes\) merges on green checks\./);
-  assert.match(safety, /Build slices merge into the build branch: the app merges each one at green checks after its review, also while the user is away\./);
-  assert.match(safety, /Product code into the default branch, sign-in, real data, a public repository and anything hard to undo still wait\./);
-  assert.doesNotMatch(sectionOf((await renderHomes({ PREFS_MERGE: 'green' })).core, 'Safety'), /two exceptions|Build slices merge/);
+  assert.match(safety, /Two exceptions, if the project's setup line says so:/);
+  assert.match(safety, /paperwork \(notes, research, decision records, documents, prototypes\) merges on green checks,/);
+  assert.match(safety, /the app merges Build slices into the build branch at green after review, also while away\./);
+  assert.match(safety, /Default-branch product code, sign-in, real data, public repos and anything hard to undo still wait\./);
+  assert.doesNotMatch(sectionOf((await renderHomes({ PREFS_MERGE: 'green' })).core, 'Safety'), /Two exceptions|Build slices/);
 });
 
 test('worker briefs carry the finishing-work lines with the long-task brief rule, and lose them with it', async () => {

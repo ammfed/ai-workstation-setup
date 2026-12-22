@@ -383,8 +383,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     "Never put secrets, tokens, passwords or personal data in files, commits, pull requests, pages or logs. Secrets come from environment variables or the tool's own sign-in.",
     merge === 'explicit' &&
       'Merge a pull request only when the user explicitly says to merge that pull request. Approving the work is not a merge instruction. ' +
-        'There are two exceptions, each only in a project where the user chose it in the setup line. Paperwork (notes, research, decision records, documents, prototypes) merges on green checks. Build slices merge into the build branch: the app merges each one at green checks after its review, also while the user is away. ' +
-        'Product code into the default branch, sign-in, real data, a public repository and anything hard to undo still wait. Each merge made under an exception is told in one line.',
+        'Two exceptions, if the project\'s setup line says so: paperwork (notes, research, decision records, documents, prototypes) merges on green checks, and the app merges Build slices into the build branch at green after review, also while away. Default-branch product code, sign-in, real data, public repos and anything hard to undo still wait. Report each in one line.',
     merge === 'green' &&
       'You may merge your own pull requests once every check passes. Still ask before anything destructive, irreversible or security-sensitive.',
     get('PREFS_VERIFY_CAUSE') &&
