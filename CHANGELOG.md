@@ -2,6 +2,7 @@
 
 One line per merge to main, newest first. The release workflow writes it; do not edit it by hand.
 
+- **2026.12.22.6** 2026-12-22 feat: add an Infinitary preset and the friend path for it
 - **2026.12.22.5** 2026-12-22 feat(skills): add the skills both workflow playbooks map
 - **2026.12.22.4** 2026-12-22 fix(restore): rewrite old-home paths in restored user units and setup files
 - **2026.12.22.3** 2026-12-22 feat(preferences): name Build slices in the merge rule
