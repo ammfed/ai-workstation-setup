@@ -45,6 +45,8 @@ export const PACKS = {
     dir: 'harness/pstack/claude-code/skills',
     root: 'harness/pstack/claude-code',
     rename: { tdd: 'pstack-tdd', teach: 'pstack-teach' },
+    // Without it pstack's skills start helpers on models of their own choosing, not the session's.
+    rule: 'pstack-models.md',
     skills: [
       'poteto-help', 'poteto-mode', 'how', 'why', 'architect', 'arena', 'interrogate', 'blast-radius', 'benchmark-checklist',
       'create-verification-skill', 'maintain-verification-skill', 'correct', 'reflect', 'no-prose', 'no-comments',
@@ -137,6 +139,8 @@ async function installSupport(ctx, pack, source, claude) {
 export async function installPack(ctx, pack, names, { fetch = checkout } = {}) {
   const pins = readPins(ctx);
   const claude = claudeDir(ctx);
+  // Outside the pin check, so a run puts the rule back after a person deletes it.
+  if (pack.rule) await ctx.writeFile(path.join(claude, 'rules', pack.rule), ctx.template(`pstack/${pack.rule}`), { onConflict: 'ask' });
   const due = names.filter((name) => {
     const target = installedName(pack, name);
     const current = skillInstalled(ctx, target) && pins[target] === pack.ref;

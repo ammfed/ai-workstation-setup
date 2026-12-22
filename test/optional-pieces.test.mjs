@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { Context, Skip, detectPlatform, withoutPath } from '../lib/context.mjs';
 import { Prompter } from '../lib/prompt.mjs';
 import { installSkill, setHook, settingsPath } from '../lib/claude.mjs';
-import { installPack } from '../modules/skills/packs.mjs';
+import { PACKS, installPack } from '../modules/skills/packs.mjs';
 import { cswapThreshold, researchBrowserPort } from '../modules/agent-clis/module.mjs';
 import { createHash } from 'node:crypto';
 import { PATCH_MARKER, PRISTINE_SHA256, earlierOfficeNamesHelper, mergePixelSettings, patchPixelAgents, patchPixelCli, planPixelPatch } from '../modules/agent-clis/pixel-agents.mjs';
@@ -1888,6 +1888,29 @@ test('a 6.0 playbook is accepted and gets no 5.x stage board, and a 7.x playbook
       fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 7.0\n');
       await assert.rejects(async () => choice.after(context(home)), /serves playbook 7,/);
     }
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  }
+});
+
+// Source: workflow 6.0.b has poteto-mode run with its models set to inherit-parent.
+// The roles are those of pstack's setup-pstack rule at the pinned commit.
+test("the pstack pack sets every helper role to the session's model and keeps a person's own rule", async () => {
+  const home = tempHome();
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  const rule = path.join(home, '.claude', 'rules', 'pstack-models.md');
+  const install = () => capture(() => installPack(context(home), PACKS.pstack, [], { fetch: () => tempHome() }));
+  try {
+    // The pack's docs and agents are already at this pin, so only the rule is left to write.
+    fs.mkdirSync(path.join(home, '.config', 'ai-workstation-setup'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.config', 'ai-workstation-setup', 'skill-pins.json'), JSON.stringify({ 'cursor/plugins support files': PACKS.pstack.ref }));
+    await install();
+    const roles = fs.readFileSync(rule, 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split(': '));
+    assert.deepEqual(roles.map(([role]) => role), ['feature, refactoring', 'bug-fix', 'perf-issue', 'hillclimb', 'judgment and prose', 'arena runners', 'arena cross-judge pool', 'swarm workers', 'interrogate reviewers']);
+    for (const [role, value] of roles) assert.deepEqual([...new Set(value.split(', '))], ['inherit-parent'], role);
+    fs.writeFileSync(rule, 'swarm workers: opus high\n');
+    await install();
+    assert.equal(fs.readFileSync(rule, 'utf8'), 'swarm workers: opus high\n');
   } finally {
     delete process.env.CLAUDE_CONFIG_DIR;
   }

@@ -47,7 +47,7 @@ off again after an update. The tracker is your GitHub Issues when Tracking work 
 - **A bug**: Plan, find the cause with diagnosing-bugs, then Build with the reproduction as the
   regression test, then Ship.
 - **A foggy effort over several sessions**: at Plan, the agent starts the map without being
-  asked and shows it. Type /wayfinder to track the map as tickets. The map replaces Decide
+  asked and shows it. The agent may start wayfinder to track the map as tickets. The map replaces Decide
   until the way forward is clear.
 
 ## The engineering skill pack
@@ -104,9 +104,9 @@ The pstack choice also writes its docs to `~/.claude/pstack/` and its two agents
 `poteto-agent` and `comment-sicko`, to `~/.claude/agents/`. Left out: setup-pstack, sharpen,
 recall, ketchup, ketchup-video, bro, automate-me, make-bot-ui, statechart and the two formal
 verification skills, so a few links in pstack's help and docs lead nowhere.
-`typescript-best-practices` loads only when a TypeScript file is in play. Without a
-`~/.claude/rules/pstack-models.md` of your own, some pstack skills name their own models for
-helpers.
+It also writes `~/.claude/rules/pstack-models.md`, which has pstack's helpers run on the
+session's model. A file of your own there is kept.
+`typescript-best-practices` loads only when a TypeScript file is in play.
 
 ## Stow, retro and backpass
 
