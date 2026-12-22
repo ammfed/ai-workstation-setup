@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { OVERLAY_DEFAULT } from '../../lib/overlay.mjs';
 import { Skip } from '../../lib/context.mjs';
-import { claudeDir, setHook } from '../../lib/claude.mjs';
+import { claudeDir, placeMarker, setHook } from '../../lib/claude.mjs';
 import { scheduleEvery } from '../../lib/schedule.mjs';
 import { PRIVATE_HEADINGS, PRIVATE_RULES_DEFAULT, parsePrivateRules } from './private-rules.mjs';
 import { pickHomes, registeredHomes } from '../../lib/firstmate-homes.mjs';
@@ -103,7 +103,7 @@ function reviewCheckPath(ctx) {
   return path.join(ctx.home, '.config', 'ai-workstation-setup', 'review-pages.mjs');
 }
 // Its place under any home, as setHook's marker: a hook running another review-pages.mjs is kept.
-const reviewCheckPlace = `${path.sep}${path.join('.config', 'ai-workstation-setup', 'review-pages.mjs')}"`;
+const reviewCheckPlace = placeMarker('.config', 'ai-workstation-setup', 'review-pages.mjs');
 
 // The page pickup (PREFS_PAGE_PICKUP), next to the answered-pages check it imports: every few
 // minutes it wakes the Firstmate home that made a review page the user answered.

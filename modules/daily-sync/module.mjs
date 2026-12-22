@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { Skip, withoutPath } from '../../lib/context.mjs';
-import { setHook } from '../../lib/claude.mjs';
+import { placeMarker, setHook } from '../../lib/claude.mjs';
 import { registeredHomes } from '../../lib/firstmate-homes.mjs';
 import { GITLEAKS } from '../claude-code/module.mjs';
 
@@ -498,7 +498,7 @@ export default {
     if (ctx.get('DAILY_SYNC_SCHEDULE') === 'auto') await ctx.step('schedule', () => schedule(ctx, script, time));
     // Replaced by its marker, not added beside: a restore into a new home leaves the old home's copy.
     // The marker is the installed script's place under any home, so another daily-sync.mjs is kept.
-    const marker = `${path.sep}${path.join('.config', 'ai-workstation-setup', NAME, 'daily-sync.mjs')}" --status`;
+    const marker = `${placeMarker('.config', 'ai-workstation-setup', NAME, 'daily-sync.mjs')} --status`;
     if (ctx.get('DAILY_SYNC_SESSION_HOOK')) await ctx.step('session check', () => setHook(ctx, 'SessionStart', marker, `node "${script}" --status`));
 
     ctx.todo(`see what a run would do, changing nothing: node "${script}" --dry-run`);
