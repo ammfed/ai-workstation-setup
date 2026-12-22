@@ -2,6 +2,7 @@
 
 One line per merge to main, newest first. The release workflow writes it; do not edit it by hand.
 
+- **2026.12.22** 2026-12-22 fix(setup): match installer hooks by their script's place, not file name
 - **2026.12.21.14** 2026-12-21 fix(setup): keep one daily-sync and one herdr hook after a restore into a new home
 - **2026.12.21.13** 2026-12-21 fix(backup): read large index shards without spreading them into push
 - **2026.12.21.12** 2026-12-21 fix(setup): apply the overlay to a config that already exists
