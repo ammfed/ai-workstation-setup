@@ -90,6 +90,10 @@ test('a restore into another home rewrites units and setup files, keeps history,
     'notes/own.txt': `see ${oldHome}/notes\n`,
   };
   for (const [rel, data] of Object.entries({ ...moved, ...kept })) write(path.join(oldHome, rel), data);
+  // A real backup holds many files: here the plan the restore reads is over 1 MB.
+  const many = path.join(oldHome, setup, 'daily-sync', 'reports', 'many');
+  fs.mkdirSync(many, { recursive: true });
+  for (let i = 0; i < 5000; i += 1) fs.writeFileSync(path.join(many, `${'report-'.repeat(30)}${i}`), '');
   for (const [name, body] of [['pgrep', 'exit 1'], ['systemctl', `echo "$*" >> "${calls}"`], ['gitleaks', 'while [ "$1" != --report-path ]; do shift; done; echo "[]" > "$2"']]) {
     write(path.join(bin, name), `#!/bin/sh\n${body}\n`);
     fs.chmodSync(path.join(bin, name), 0o755);
