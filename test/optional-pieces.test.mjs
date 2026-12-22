@@ -614,7 +614,7 @@ function legacyHome(answers) {
   return { out: r.stdout + r.stderr, code: r.status };
 }
 
-// Source: the captain's choice to track the default branch and require 3.x, widened to 4.x by the approved move to playbook 4.0 and to 5.x by the move to playbook 5.0.
+// Source: the captain's choice to track the default branch and require 3.x, widened to 4.x by the approved move to playbook 4.0, to 5.x by the move to playbook 5.0 and to 6.x by the move to playbook 6.0.
 test('a downloaded playbook of an unsupported major version stops the step before the checker is written', async () => {
   const home = tempHome();
   process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
@@ -628,8 +628,8 @@ test('a downloaded playbook of an unsupported major version stops the step befor
       fs.rmSync(path.join(dir, 'principles'), { recursive: true, force: true });
       fs.rmSync(path.join(dir, 'stage-board.sh'), { force: true });
     }
-    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 6.0\n');
-    await assert.rejects(() => choice.after(context(home)), /now serves playbook 6, and this setup is written for 3\.x and 4\.x and 5\.x/);
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 7.0\n');
+    await assert.rejects(() => choice.after(context(home)), /now serves playbook 7, and this setup is written for 3\.x, 4\.x, 5\.x, 6\.x/);
     assert.equal(fs.existsSync(path.join(dir, 'principles')), false);
     assert.equal(fs.existsSync(path.join(dir, 'stage-board.sh')), false, 'the stage board script waits for a supported version too');
   } finally {
@@ -668,7 +668,7 @@ test('a playbook from before 3.0 is skipped with a note when the person declines
   const declined = legacyHome('SKILLS=workflow-playbook\nSKILLS_UPDATE=no\nPLAYBOOK_MIGRATE=no\n');
   assert.equal(declined.code, 0, declined.out);
   assert.match(declined.out, /skipped: workflow-playbook: your workflow-playbook from before 3\.0 is kept; set PLAYBOOK_MIGRATE=yes/);
-  assert.doesNotMatch(declined.out, /infinitary-workflow/);
+  assert.doesNotMatch(declined.out, /--skill workflow-playbook /);
   const agreed = legacyHome('SKILLS=workflow-playbook\nSKILLS_UPDATE=no\nPLAYBOOK_MIGRATE=yes\n');
   assert.equal(agreed.code, 0, agreed.out);
   assert.match(agreed.out, /would run: npx -y skills add ammfed\/infinitary-workflow --skill workflow-playbook/);
@@ -921,7 +921,7 @@ test('the end of the install lists the skills installed and skipped, then says t
   const { code, out } = skillsDryRun();
   assert.equal(code, 0, out);
   const tail = out.slice(out.indexOf('\nSummary'));
-  assert.match(tail, /would install: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, setup-matt-pocock-skills, triage, diagnosing-bugs, wayfinder, domain-modeling \(for wayfinder\), research \(for wayfinder\), prototype \(for wayfinder\), find-docs, stow, retro, writing-for-agents \(for retro\), workflow-playbook, motion-designer\n/);
+  assert.match(tail, /would install: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, setup-matt-pocock-skills, triage, diagnosing-bugs, wayfinder, domain-modeling \(for wayfinder\), research \(for wayfinder\), prototype \(for wayfinder\), find-docs, stow, retro, writing-for-agents \(for retro\), ask-matt, matt-code-review, improve-codebase-architecture, implement, pr, wizard, emil-skills, pstack-skills, workflow-playbook-6-0-b, workflow-playbook, motion-designer\n/);
   assert.match(tail, /skipped: no-mistakes: the no-mistakes CLI is not installed/);
   assert.match(tail, /skipped: composio-cli: the composio CLI is not installed/);
   assert.doesNotMatch(tail, /failed:/);
