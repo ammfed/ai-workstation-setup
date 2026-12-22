@@ -125,4 +125,35 @@ test('a history hit in a file with a non-ASCII name is reported under that file\
   assert.ok(!/zorblax/i.test(out), out);
 });
 
+// The local scan has to pass on main while real private terms stay blocked: the shipped
+// allowlist names the public workflow repository and the invented home folders in test data,
+// and must not hide a home folder or repository that only starts the same way.
+test('the shipped allowlist passes the public workflow repo and invented home folders, not near misses', () => {
+  const dir = makeRepo();
+  fs.mkdirSync(path.join(dir, 'scripts'));
+  fs.copyFileSync(path.join(repoRoot, 'scripts', 'privacy-allow.txt'), path.join(dir, 'scripts', 'privacy-allow.txt'));
+  // Joined at run time so this file holds no line the real scan reports.
+  const home = (...parts) => ['', 'home', ...parts].join('/');
+  const owner = ['amm', 'fed'].join('');
+  const denylist = path.join(tmp, 'denylist-allow.txt');
+  fs.writeFileSync(denylist, `${home('')}\n${owner}\n`);
+  fs.writeFileSync(path.join(dir, 'notes.txt'), [
+    'npx -y skills add ammfed/infinitary-workflow --skill workflow-playbook',
+    String.raw`assert.match(out, /would run: npx -y skills add ammfed\/infinitary-workflow --skill workflow-playbook/);`,
+    "  'HOME_ONLY=/home/ann',",
+    '// (/home/ann2 against /home/ann) and a path that only contains it (/srv/home/ann) stay as they are.',
+    `command: 'node "/home/olduser/.claude/hooks/git-guard.mjs"'`,
+    "assert.equal(index.entries[0].path, '/home/u/f0');",
+    `VAULT_PATH="${home('anna', 'second-brain')}"`,
+    `command: 'node "${home('olduser2', '.claude', 'hooks', 'git-guard.mjs')}"'`,
+    `path: '${home('u2', 'f0')}'`,
+    `https://github.com/${owner}/private-notes`,
+    '',
+  ].join('\n'));
+  const { code, out, stdout } = runScan(dir, denylist);
+  assert.equal(code, 1, out);
+  const hits = stdout.split('\n').filter((line) => line.startsWith('  [denylist] ')).sort();
+  assert.deepEqual(hits, ['  [denylist] notes.txt:7', '  [denylist] notes.txt:8', '  [denylist] notes.txt:9', '  [denylist] notes.txt:10'].sort(), out);
+});
+
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
