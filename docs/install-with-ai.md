@@ -22,8 +22,9 @@ The person pastes something like this to their assistant:
   `answers.env` (gitignored, next to `install.sh`), edit it, and the installer reads it.
   Ask the person only about what they mention or what the plan shows as unusual.
 - For a person who will use Infinitary, copy `answers.infinitary.env` to `answers.env`
-  instead, and on Windows leave out `--modules wsl` unless their Infinitary runs inside
-  Linux. README "Use it with Infinitary" has the steps.
+  instead. README "Use it with Infinitary" has the steps. On Windows leave out
+  `--modules wsl`: it does not carry `answers.env` into Linux. If their Infinitary runs
+  inside Linux, copy the preset in the clone inside Ubuntu and run the Linux steps there.
 - Secrets (`CLICKUP_TOKEN`, `CONTEXT7_API_KEY`, `OPENROUTER_API_KEY`) come only from the
   environment. Never write them to a file and never ask the person to paste them to you.
 - Exit status: 0 done, 1 a step failed (the summary names it), 2 a usage or config error.

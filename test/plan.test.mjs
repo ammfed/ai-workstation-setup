@@ -502,13 +502,13 @@ test('a --modules run with --save-answers records only its own modules', () => {
   assert.match(fs.readFileSync(out, 'utf8'), /^MODULES=bb$/m);
 });
 
-// Intent (the setup-friend-path ask): a friend who uses Infinitary installs the recommended set
+// Intent: a friend who uses Infinitary installs the recommended set
 // without Firstmate and gets the four hooks the infinitary-workflow runbook's settings.md names.
 test('the Infinitary preset is the recommended set without Firstmate, with the runbook\'s four hooks', () => {
   const file = path.join(repoRoot, 'answers.infinitary.env');
   const picked = fs.readFileSync(file, 'utf8').match(/^MODULES=(.*)$/m)[1].split(',');
   assert.deepEqual(picked.sort(), recommended.filter((n) => n !== 'firstmate').sort());
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aiws-infinitary-'));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'infinitary-preset-'));
   const r = spawnSync(process.execPath, [path.join(repoRoot, 'lib/installer.mjs'), '--dry-run', '--yes', '--platform', 'linux', '--answers', file], {
     encoding: 'utf8',
     env: { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: '', NO_COLOR: '1', VAULT_PATH: '', FM_HOME: '' },
