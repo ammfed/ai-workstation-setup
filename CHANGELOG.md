@@ -2,6 +2,8 @@
 
 One line per merge to main, newest first. The release workflow writes it; do not edit it by hand.
 
+- **2026.12.22.3** 2026-12-22 feat(preferences): name Build slices in the merge rule
+- **2026.12.22.2** 2026-12-22 fix(privacy): let the local denylist scan pass on public names and invented test paths
 - **2026.12.22** 2026-12-22 fix(setup): match installer hooks by their script's place, not file name
 - **2026.12.21.14** 2026-12-21 fix(setup): keep one daily-sync and one herdr hook after a restore into a new home
 - **2026.12.21.13** 2026-12-21 fix(backup): read large index shards without spreading them into push
