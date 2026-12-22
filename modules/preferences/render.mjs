@@ -597,7 +597,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
   add('running-workers', 'Briefing and landing', [
     get('PREFS_FLEET_WORKFLOW') && 'Give each worker a brief that names the goal, the branch, where it reports and what done means.',
     get('PREFS_FLEET_WORKFLOW') &&
-      "Every brief names the stage skill or skills the work needs, taken from the workflow-playbook's stage table, and tells the worker to load them before starting. A worker loads a stage skill only when its brief names it.",
+      "Every brief names the stage skill or skills the work needs, taken from the workflow-playbook's stage or phase table, and tells the worker to load them before starting. A worker loads a stage skill only when its brief names it.",
     get('PREFS_FLEET_WORKFLOW') && 'Work that can run in parallel goes to separate workers in separate worktrees.',
     get('PREFS_FLEET_WORKFLOW') &&
       'A task that takes time goes to a worker or a helper, not the main conversation. The main session stays on talking with the user and relays outcomes, links and decisions.',

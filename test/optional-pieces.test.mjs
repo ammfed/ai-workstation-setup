@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { Context, Skip, detectPlatform, withoutPath } from '../lib/context.mjs';
 import { Prompter } from '../lib/prompt.mjs';
 import { installSkill, setHook, settingsPath } from '../lib/claude.mjs';
+import { installPack } from '../modules/skills/packs.mjs';
 import { cswapThreshold, researchBrowserPort } from '../modules/agent-clis/module.mjs';
 import { createHash } from 'node:crypto';
 import { PATCH_MARKER, PRISTINE_SHA256, earlierOfficeNamesHelper, mergePixelSettings, patchPixelAgents, patchPixelCli, planPixelPatch } from '../modules/agent-clis/pixel-agents.mjs';
@@ -1813,4 +1814,81 @@ test('the global pre-commit hook stops a commit gitleaks flags and runs the repo
   assert.notEqual(stopped.status, 0, 'a flagged commit is stopped');
   assert.match(stopped.stderr, /Secret scan: gitleaks found what looks like a secret/);
   assert.equal(git('rev-list', '--count', 'HEAD').stdout.trim(), '1');
+});
+
+// Source: the captain's goal of installing every skill workflow 6.0.a or 6.0.b maps, pinned, with
+// distinct names for the prototype, tdd, teach and code-review clashes.
+test('a dry run lists every skill the two 6.0 playbooks map, under names that do not clash', () => {
+  const { code, out } = skillsDryRun();
+  assert.equal(code, 0, out);
+  const listed = [...out.matchAll(/would install skill (\S+) from (\S+) at [0-9a-f]{7}$/gm)].map((m) => `${m[2]} ${m[1]}`).sort();
+  const from = (repo, names) => names.split(' ').map((name) => `${repo} ${name}`);
+  const principles = 'attack-the-premise boundary-discipline build-the-lever encode-lessons-in-structure exhaust-the-design-space experience-first explain-the-number fix-root-causes foundational-thinking guard-the-context-window laziness-protocol make-operations-idempotent migrate-callers-then-delete-legacy-apis minimize-reader-load model-the-domain never-block-on-the-human outcome-oriented-execution prove-it-works redesign-from-first-principles separate-before-serializing-shared-state sequence-verifiable-units subtract-before-you-add test-behavior-not-implementation type-system-discipline';
+  assert.deepEqual(listed, [
+    ...from('mattpocock/skills', 'ask-matt matt-code-review improve-codebase-architecture implement pr wizard'),
+    ...from('emilkowalski/skills', 'ask-emil ui-research emil-prototype emil-design-eng apple-design mobile-native animation-vocabulary pick-ui-library animate choreograph gestures animate-expo break-ui interrupt-ui fix-layout-shift review-animations animation-performance learn-taste remove-animations improve-animations find-animation-opportunities write-swift ask-sonner'),
+    ...from('cursor/plugins', 'poteto-help poteto-mode how why architect arena interrogate blast-radius benchmark-checklist create-verification-skill maintain-verification-skill correct reflect no-prose no-comments in-your-own-words reframe unslop technical-writing typescript-best-practices figure-it-out show-me-your-work swarm pstack-tdd pstack-teach'),
+    ...from('cursor/plugins', principles.split(' ').map((p) => `principle-${p}`).join(' ')),
+  ].sort());
+  assert.match(out, /would run: npx -y skills add ammfed\/infinitary-workflow --skill workflow-playbook-6-0-b /);
+});
+
+// Source: the same goal, and the captain's ruling that every skill can be started by the model.
+// The quoted lines are from Emil Kowalski's prototype and ask-emil skills at the pinned commit.
+test('a pack skill is installed under its new name, open to the model, and a rerun leaves it alone', async () => {
+  const home = tempHome();
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  const skills = path.join(home, '.claude', 'skills');
+  const pack = { repo: 'emilkowalski/skills', ref: 'a'.repeat(40), dir: 'skills', rename: { prototype: 'emil-prototype' } };
+  const upstream = () => {
+    const dir = tempHome();
+    const write = (name, text) => {
+      fs.mkdirSync(path.join(dir, 'skills', name), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'skills', name, 'SKILL.md'), text);
+    };
+    write('prototype', '---\nname: prototype\ndisable-model-invocation: true\n---\n\nBefore/after examples and docs for this skill: https://aiforui.dev/skills/prototype\n');
+    write('ask-emil', '---\nname: ask-emil\ndisable-model-invocation: true\n---\n\n| "Give me a few options" | `/prototype` |\n');
+    return dir;
+  };
+  const read = (name) => fs.readFileSync(path.join(skills, name, 'SKILL.md'), 'utf8');
+  try {
+    // Matt Pocock's prototype is already there, and the person has their own ask-emil.
+    for (const name of ['prototype', 'ask-emil']) {
+      fs.mkdirSync(path.join(skills, name), { recursive: true });
+      fs.writeFileSync(path.join(skills, name, 'SKILL.md'), `---\nname: ${name}\n---\nmine\n`);
+    }
+    await capture(() => installPack(context(home), pack, ['prototype', 'ask-emil'], { fetch: upstream }));
+    assert.equal(read('prototype'), '---\nname: prototype\n---\nmine\n');
+    assert.equal(read('emil-prototype'), '---\nname: emil-prototype\n---\n\nBefore/after examples and docs for this skill: https://aiforui.dev/skills/prototype\n');
+    assert.equal(read('ask-emil'), '---\nname: ask-emil\n---\n\n| "Give me a few options" | `/emil-prototype` |\n');
+    const kept = backupsOf(home, path.join(skills, 'ask-emil', 'SKILL.md'));
+    assert.equal(kept.length, 1, 'the replaced skill is backed up');
+    fs.appendFileSync(path.join(skills, 'ask-emil', 'SKILL.md'), 'A local rule.\n');
+    const again = await capture(() => installPack(context(home), pack, ['prototype', 'ask-emil'], { fetch: () => assert.fail('nothing to fetch at the same pin') }));
+    assert.match(again, /skill ask-emil already installed at a{40}/);
+    assert.match(read('ask-emil'), /A local rule\./);
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  }
+});
+
+// Source: the captain's goal to accept playbook major 6.
+test('a 6.0 playbook is accepted and gets no 5.x stage board, and a 7.x playbook is refused', async () => {
+  const home = tempHome();
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    for (const [name, title] of [['workflow-playbook', '6.0.a'], ['workflow-playbook-6-0-b', '6.0.b']]) {
+      const choice = skills.questions.find((q) => q.key === 'SKILLS').choices.find((c) => c.value === name);
+      const dir = path.join(home, '.claude', 'skills', name);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'SKILL.md'), `# Workflow playbook ${title}\n`);
+      await capture(() => choice.after(context(home)));
+      assert.ok(fs.existsSync(path.join(dir, 'principles', 'bin', 'principle-check.mjs')), `${name} gets the checker`);
+      assert.equal(fs.existsSync(path.join(dir, 'stage-board.sh')), false, `${name} gets no stage board`);
+      fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 7.0\n');
+      await assert.rejects(async () => choice.after(context(home)), /serves playbook 7,/);
+    }
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  }
 });
