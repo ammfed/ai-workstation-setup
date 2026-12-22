@@ -62,6 +62,8 @@ test('without a terminal, a dry run names the Node.js install and asks nothing',
     assert.match(r.stdout, /The installer needs Node\.js 20\+ \(found: none\)\./);
     assert.match(r.stdout, /~ would run: curl -o- https:\/\/raw\.githubusercontent\.com\/nvm-sh\/nvm\/v[\d.]+\/install\.sh \| bash && nvm install 24/);
     assert.doesNotMatch(r.stdout, /Getting ready|\[Y\/n\]/);
+    // Intent (the setup-friend-path ask): say plainly that the plan comes after Node.js.
+    assert.match(r.stdout, /^No plan yet: the plan shows after Node\.js is installed\.$/m);
   }
 });
 

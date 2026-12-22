@@ -77,7 +77,8 @@ if [ "$(node_major)" -lt "$node_min" ]; then
   fi
   if [ "$dry_run" -eq 1 ]; then
     echo "  ~ would run: $install_cmd"
-    echo "The rest of the plan needs Node.js. Install it (or run without --dry-run) and try again."
+    echo "No plan yet: the plan shows after Node.js is installed."
+    echo "Install Node.js ${node_min}+ and repeat the dry run, or run without --dry-run."
     exit 0
   fi
   if ! command -v curl >/dev/null 2>&1; then

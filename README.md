@@ -85,9 +85,33 @@ brackets; nothing is vendored. Items marked optional are off until you pick them
 
 [Infinitary](https://getinfinitary.com) runs the workflow itself. This setup gives your machine the rules and tools, and the [infinitary-workflow](https://github.com/ammfed/infinitary-workflow) repository gives Infinitary the workflow: its runbook, standing directions, hooks and settings checklist.
 
-1. Install this setup first, with either way above. Its `skills` module installs the current workflow-playbook (3.x to 6.x) from the workflow repository.
-2. Open Infinitary and tell the first mate: `Add the runbook from https://github.com/ammfed/infinitary-workflow`.
-3. Then tell it: `Apply the workflow setup`.
+1. Download Infinitary from [getinfinitary.com](https://getinfinitary.com) and install it.
+2. Install this setup with the Infinitary preset, `answers.infinitary.env`: the recommended set without Firstmate, with the four hooks the workflow asks for. The preset's `skills` module also installs the workflow playbooks.
+
+   **Linux, macOS** (and Infinitary inside WSL):
+
+   ```sh
+   git clone https://github.com/ammfed/ai-workstation-setup
+   cd ai-workstation-setup
+   cp answers.infinitary.env answers.env
+   ./install.sh --dry-run
+   ./install.sh
+   ```
+
+   **Windows** (PowerShell, with `--yes` so it does not move into WSL):
+
+   ```powershell
+   git clone https://github.com/ammfed/ai-workstation-setup
+   cd ai-workstation-setup
+   copy answers.infinitary.env answers.env
+   powershell -ExecutionPolicy Bypass -File .\install.ps1 --dry-run --yes
+   powershell -ExecutionPolicy Bypass -File .\install.ps1 --yes
+   ```
+
+   Already have an `answers.env` here? Do not copy over it; set the preset's lines in it instead.
+3. Open Infinitary and tell the first mate: `Add the runbook from https://github.com/ammfed/infinitary-workflow`.
+4. Then tell it: `Apply the workflow setup`.
+5. In Infinitary, open Settings, General, turn the Hooks row on, then press Turn on for git-guard, helper-model-gate, context-reminder and card-voice.
 
 The workflow repository holds no private projects. [docs/route.md](docs/route.md) shows where each skill fits in a software project.
 

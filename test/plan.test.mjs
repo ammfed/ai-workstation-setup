@@ -386,7 +386,7 @@ test('customise reaches every question: with every part ticked and d, nothing is
   assert.ok(asked.length > 150, `${asked.length} questions asked`);
 });
 
-// DOTF-42 and its restore: answers.env from a backup had DAILY_SYNC_* and no MODULES line, so the
+// After a restore: answers.env from a backup had DAILY_SYNC_* and no MODULES line, so the
 // restore installed only the recommended set and daily sync stayed off.
 test('answers with no MODULES line also select the module whose own answers they hold', async () => {
   const { ctx } = ctxFor({ interactive: false, answers: { DAILY_SYNC_BACKUP: 'yes', DAILY_SYNC_TIME: '07:30' } });
@@ -500,4 +500,24 @@ test('a --modules run with --save-answers records only its own modules', () => {
   const r = runClone(dir, ['--modules', 'bb', '--save-answers', out]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(fs.readFileSync(out, 'utf8'), /^MODULES=bb$/m);
+});
+
+// Intent (the setup-friend-path ask): a friend who uses Infinitary installs the recommended set
+// without Firstmate and gets the four hooks the infinitary-workflow runbook's settings.md names.
+test('the Infinitary preset is the recommended set without Firstmate, with the runbook\'s four hooks', () => {
+  const file = path.join(repoRoot, 'answers.infinitary.env');
+  const picked = fs.readFileSync(file, 'utf8').match(/^MODULES=(.*)$/m)[1].split(',');
+  assert.deepEqual(picked.sort(), recommended.filter((n) => n !== 'firstmate').sort());
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aiws-infinitary-'));
+  const r = spawnSync(process.execPath, [path.join(repoRoot, 'lib/installer.mjs'), '--dry-run', '--yes', '--platform', 'linux', '--answers', file], {
+    encoding: 'utf8',
+    env: { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: '', NO_COLOR: '1', VAULT_PATH: '', FM_HOME: '' },
+    stdin: 'ignore',
+  });
+  fs.rmSync(home, { recursive: true, force: true });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  for (const [event, hook] of [['PreToolUse', 'git-guard'], ['PreToolUse', 'helper-model-gate'], ['PostToolUse', 'context-reminder'], ['PreToolUse', 'card-voice']]) {
+    assert.match(r.stdout, new RegExp(`would update \\S+settings\\.json \\(${event} hook ${hook}\\.mjs\\)`), hook);
+  }
+  assert.doesNotMatch(r.stdout, /\[firstmate\]|FIRSTMATE_|ignoring/);
 });

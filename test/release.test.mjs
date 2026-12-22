@@ -36,7 +36,7 @@ test('the first merge of a day is the bare date, later ones count up from .2', (
 });
 
 test('the day is the UTC date of the merge', () => {
-  assert.equal(nextVersion([], '2026-12-13T01:30:00+04:00'), '2026.12.12');
+  assert.equal(nextVersion([], '2026-12-13T01:30:00+02:00'), '2026.12.12');
   assert.equal(nextVersion([], '2026-12-31T23:59:59Z'), '2026.12.31');
 });
 
@@ -55,7 +55,7 @@ test('a squash merge, a merge commit and a direct push each give a title, and a 
 });
 
 test('a changelog line carries the version, the date, the title and a link to the pull request', () => {
-  const line = changelogLine({ version: '2026.12.12.2', date: '2026-12-12T15:20:13+04:00', title: 'Add date versions', number: 149, repo: 'owner/repo' });
+  const line = changelogLine({ version: '2026.12.12.2', date: '2026-12-12T15:20:13+02:00', title: 'Add date versions', number: 149, repo: 'owner/repo' });
   assert.equal(line, '- **2026.12.12.2** 2026-12-12 Add date versions ([#149](https://github.com/owner/repo/pull/149))');
   assert.equal(changelogLine({ version: '2026.12.12', date: '2026-12-12T08:00:00Z', title: 'Direct push', number: null }), '- **2026.12.12** 2026-12-12 Direct push');
 });

@@ -76,9 +76,9 @@ test('mapper: every known status maps to a bucket, an unknown one to "unknown"',
 });
 
 test('mapper: dates move between a day and a time in a named time zone', () => {
-  assert.equal(dayIn(Date.parse('2026-03-09T20:00:00.000+0000'), 'Asia/Dubai'), '2026-03-10');
+  assert.equal(dayIn(Date.parse('2026-03-09T20:00:00.000+0000'), 'Asia/Tokyo'), '2026-03-10');
   assert.equal(dayIn(Date.parse('2026-03-09T20:00:00.000+0000'), 'UTC'), '2026-03-09');
-  assert.equal(midnightIn('2026-03-10', 'Asia/Dubai'), '2026-03-10T00:00:00+0400');
+  assert.equal(midnightIn('2026-03-10', 'Asia/Tokyo'), '2026-03-10T00:00:00+0900');
   assert.equal(midnightIn('2026-07-01', 'Europe/London'), '2026-07-01T00:00:00+0100');
   assert.equal(midnightIn('2026-01-01', 'UTC'), '2026-01-01T00:00:00+0000');
 });
@@ -607,8 +607,8 @@ const TT_OPEN = {
       title: 'Paint the fence',
       content: 'buy the green paint\r\n',
       status: 0,
-      dueDate: '2026-01-31T20:00:00.000+0000',
-      timeZone: 'Asia/Dubai',
+      dueDate: '2026-01-31T15:00:00.000+0000',
+      timeZone: 'Asia/Tokyo',
       isAllDay: true,
       modifiedTime: '2026-01-05T08:00:00.000+0000',
       etag: 'abc123',
@@ -630,7 +630,7 @@ function ticktickWorld(extra = {}) {
     },
     ...extra,
   });
-  const place = ticktickPlace({ lists: ['list1'], command: 'ticktick-cli', timeZone: 'Asia/Dubai', exec: rec.exec, now: () => T0 });
+  const place = ticktickPlace({ lists: ['list1'], command: 'ticktick-cli', timeZone: 'Asia/Tokyo', exec: rec.exec, now: () => T0 });
   return { rec, place };
 }
 
@@ -669,7 +669,7 @@ test('ticktick: writes go through the official CLI with the right flags', async 
     [
       ['task', 'complete', 'list1', 'tt1'],
       ['task', 'update', 'tt1', '--id', 'tt1', '--project', 'list1', '--status', '0', '--json'],
-      ['task', 'update', 'tt1', '--id', 'tt1', '--project', 'list1', '--title', 'New title', '--content', 'new notes', '--due-date', '2026-02-03T00:00:00+0400', '--all-day', '--time-zone', 'Asia/Dubai', '--json'],
+      ['task', 'update', 'tt1', '--id', 'tt1', '--project', 'list1', '--title', 'New title', '--content', 'new notes', '--due-date', '2026-02-03T00:00:00+0900', '--all-day', '--time-zone', 'Asia/Tokyo', '--json'],
       ['task', 'update', 'tt1', '--id', 'tt1', '--project', 'list1', '--due-date', 'null', '--json'],
     ],
   );

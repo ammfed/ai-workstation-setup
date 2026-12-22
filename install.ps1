@@ -58,7 +58,8 @@ if ((Get-NodeMajor) -lt $nodeMin) {
     $installCmd = 'winget install --id OpenJS.NodeJS.LTS -e --accept-source-agreements --accept-package-agreements'
     if ($dryRun) {
         Write-Host "  ~ would run: $installCmd"
-        Write-Host 'The rest of the plan needs Node.js. Install it (or run without --dry-run) and try again.'
+        Write-Host 'No plan yet: the plan shows after Node.js is installed.'
+        Write-Host "Install Node.js $nodeMin+ and repeat the dry run, or run without --dry-run."
         exit 0
     }
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
