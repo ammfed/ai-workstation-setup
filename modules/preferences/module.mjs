@@ -102,6 +102,8 @@ function hideKitPath(ctx) {
 function reviewCheckPath(ctx) {
   return path.join(ctx.home, '.config', 'ai-workstation-setup', 'review-pages.mjs');
 }
+// Its place under any home, as setHook's marker: a hook running another review-pages.mjs is kept.
+const reviewCheckPlace = `${path.sep}${path.join('.config', 'ai-workstation-setup', 'review-pages.mjs')}"`;
 
 // The page pickup (PREFS_PAGE_PICKUP), next to the answered-pages check it imports: every few
 // minutes it wakes the Firstmate home that made a review page the user answered.
@@ -509,7 +511,7 @@ export default {
       await ctx.step('answered-pages check', () => ctx.writeFile(reviewCheckPath(ctx), ctx.template('preferences/bin/review-pages.mjs'), { onConflict: 'ask' }));
       // Each Claude Code session starts with a count of the review pages, not the list of every page.
       if (targets.includes('claude')) {
-        await ctx.step('review-pages count at session start', () => setHook(ctx, 'SessionStart', 'review-pages.mjs', `node "${reviewCheckPath(ctx)}" --count`));
+        await ctx.step('review-pages count at session start', () => setHook(ctx, 'SessionStart', reviewCheckPlace, `node "${reviewCheckPath(ctx)}" --count`));
       }
       if (ctx.get('PREFS_PAGE_PICKUP')) await ctx.step('page pickup', () => installPagePickup(ctx));
     }

@@ -10,6 +10,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { claudeDir } from '../lib/claude.mjs';
 import { planSettings, reminderCommand, savedReminders } from '../scripts/apply-to-machine.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -83,9 +84,19 @@ test('the settings plan sets the default model and effort only when you have not
 });
 
 test('a reminder hook of your own keeps its registered command', () => {
-  const settings = { hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'node "/x/context-reminder.mjs" auto' }] }] } };
+  const command = `node "${path.join(claudeDir({ home: sampleHome }), 'hooks', 'context-reminder.mjs')}" auto`;
+  const settings = { hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command }] }] } };
   const { data } = planSettings(settings, { home: sampleHome, statusLine: 'keep', gitClone: false, reminderCurrent: false });
-  assert.equal(data.hooks.PostToolUse[0].hooks[0].command, 'node "/x/context-reminder.mjs" auto');
+  assert.equal(data.hooks.PostToolUse[0].hooks[0].command, command);
+});
+
+// The bug: a reminder hook of the person's own that runs another context-reminder.mjs was taken for
+// the installed one, which then copied its threshold and replaced it.
+test('a hook running another context-reminder.mjs stays and lends the installed reminder nothing', () => {
+  const own = { hooks: [{ type: 'command', command: 'node "/opt/mine/context-reminder.mjs" 120000 "Mine."' }] };
+  const { data } = planSettings({ hooks: { UserPromptSubmit: [own] } }, { home: sampleHome, statusLine: 'keep', gitClone: false });
+  const installed = { hooks: [{ type: 'command', command: `node "${path.join(claudeDir({ home: sampleHome }), 'hooks', 'context-reminder.mjs')}" auto --user` }] };
+  assert.deepEqual(data.hooks.UserPromptSubmit, [own, installed]);
 });
 
 test('saved answers of no keep the reminder hooks out of the settings plan', () => {

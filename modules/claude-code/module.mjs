@@ -1,7 +1,7 @@
 import { Skip } from '../../lib/context.mjs';
 import path from 'node:path';
 import fs from 'node:fs';
-import { claudeDir, readSettings, removeHook, setHook, settingsPath } from '../../lib/claude.mjs';
+import { claudeDir, hookPlace, readSettings, removeHook, setHook, settingsPath } from '../../lib/claude.mjs';
 import { versionCheck } from '../agent-clis/tools.mjs';
 
 const PLUGINS = [
@@ -117,7 +117,7 @@ export function reminderTokens(text, key) {
  * calls is reminded before it reaches compaction, and with `compact` also on SessionStart.
  */
 export function registerContextReminder(ctx, command, compact) {
-  for (const event of ['UserPromptSubmit', 'PostToolUse', ...(compact ? ['SessionStart'] : [])]) setHook(ctx, event, 'context-reminder.mjs', command);
+  for (const event of ['UserPromptSubmit', 'PostToolUse', ...(compact ? ['SessionStart'] : [])]) setHook(ctx, event, hookPlace(ctx, 'context-reminder.mjs'), command);
 }
 
 // A read-only helper on Haiku for reading, lookup and summaries (docs/model-map.md). A reader
@@ -538,38 +538,38 @@ export default {
     // A PreToolUse hook that refuses tool calls past the stow line until the stow skill has
     // started; see templates/claude-code/bin/stow-gate.mjs. Answering no removes the hook.
     await ctx.step('stow gate hook', async () => {
-      if (!ctx.get('CLAUDE_STOW_GATE')) return removeHook(ctx, 'PreToolUse', 'stow-gate.mjs');
+      if (!ctx.get('CLAUDE_STOW_GATE')) return removeHook(ctx, 'PreToolUse', hookPlace(ctx, 'stow-gate.mjs'));
       const tokens = reminderTokens(ctx.get('CLAUDE_STOW_GATE_TOKENS'), 'CLAUDE_STOW_GATE_TOKENS');
       const script = path.join(claudeDir(ctx), 'hooks', 'stow-gate.mjs');
       await ctx.writeFile(script, ctx.template('claude-code/bin/stow-gate.mjs'), { onConflict: 'ask' });
-      setHook(ctx, 'PreToolUse', 'stow-gate.mjs', `node "${script}" ${tokens}`);
+      setHook(ctx, 'PreToolUse', hookPlace(ctx, 'stow-gate.mjs'), `node "${script}" ${tokens}`);
     });
 
     // A PreToolUse hook on the Agent tool that refuses a helper with no model named; see
     // templates/claude-code/bin/helper-model-gate.mjs. Answering no removes the hook.
     await ctx.step('helper model gate hook', async () => {
-      if (!ctx.get('CLAUDE_HELPER_MODEL_GATE')) return removeHook(ctx, 'PreToolUse', 'helper-model-gate.mjs');
+      if (!ctx.get('CLAUDE_HELPER_MODEL_GATE')) return removeHook(ctx, 'PreToolUse', hookPlace(ctx, 'helper-model-gate.mjs'));
       const script = path.join(claudeDir(ctx), 'hooks', 'helper-model-gate.mjs');
       await ctx.writeFile(script, ctx.template('claude-code/bin/helper-model-gate.mjs'), { onConflict: 'ask' });
-      setHook(ctx, 'PreToolUse', 'helper-model-gate.mjs', `node "${script}"`, { matcher: 'Agent|Task' });
+      setHook(ctx, 'PreToolUse', hookPlace(ctx, 'helper-model-gate.mjs'), `node "${script}"`, { matcher: 'Agent|Task' });
     });
 
     // A PreToolUse hook on the Bash tool that blocks force-push, hard reset, clean and deleting a
     // branch; see templates/claude-code/bin/git-guard.mjs. Answering no removes the hook.
     await ctx.step('git guard hook', async () => {
-      if (!ctx.get('CLAUDE_GIT_GUARD')) return removeHook(ctx, 'PreToolUse', 'git-guard.mjs');
+      if (!ctx.get('CLAUDE_GIT_GUARD')) return removeHook(ctx, 'PreToolUse', hookPlace(ctx, 'git-guard.mjs'));
       const script = path.join(claudeDir(ctx), 'hooks', 'git-guard.mjs');
       await ctx.writeFile(script, ctx.template('claude-code/bin/git-guard.mjs'), { onConflict: 'ask' });
-      setHook(ctx, 'PreToolUse', 'git-guard.mjs', `node "${script}"`, { matcher: 'Bash' });
+      setHook(ctx, 'PreToolUse', hookPlace(ctx, 'git-guard.mjs'), `node "${script}"`, { matcher: 'Bash' });
     });
 
     // A PreToolUse hook on Infinitary's emit_card and reply tools that refuses a card whose words
     // break the writing rules; see templates/claude-code/bin/card-voice.mjs. Answering no removes it.
     await ctx.step('card voice hook', async () => {
-      if (!ctx.get('CLAUDE_CARD_VOICE')) return removeHook(ctx, 'PreToolUse', 'card-voice.mjs');
+      if (!ctx.get('CLAUDE_CARD_VOICE')) return removeHook(ctx, 'PreToolUse', hookPlace(ctx, 'card-voice.mjs'));
       const script = path.join(claudeDir(ctx), 'hooks', 'card-voice.mjs');
       await ctx.writeFile(script, ctx.template('claude-code/bin/card-voice.mjs'), { onConflict: 'ask' });
-      setHook(ctx, 'PreToolUse', 'card-voice.mjs', `node "${script}"`, { matcher: CARD_VOICE_MATCHER });
+      setHook(ctx, 'PreToolUse', hookPlace(ctx, 'card-voice.mjs'), `node "${script}"`, { matcher: CARD_VOICE_MATCHER });
       ctx.todo('Infinitary runs no hook until you turn it on: open Settings, General, Hooks, turn the Hooks row on, then press Turn on beside card-voice.mjs');
     });
 
@@ -594,11 +594,11 @@ export default {
     // Fetches the template at most once a day and prints one line when this clone is behind;
     // see templates/claude-code/bin/update-check.mjs. Answering no removes the hook.
     await ctx.step('update reminder hook', async () => {
-      if (!ctx.get('CLAUDE_UPDATE_REMINDER')) return removeHook(ctx, 'SessionStart', 'update-check.mjs');
+      if (!ctx.get('CLAUDE_UPDATE_REMINDER')) return removeHook(ctx, 'SessionStart', hookPlace(ctx, 'update-check.mjs'));
       if (!fs.existsSync(path.join(ctx.repoRoot, '.git'))) throw new Skip('this copy of the template is not a git clone, so there is no newer version to look for');
       const script = path.join(claudeDir(ctx), 'hooks', 'update-check.mjs');
       await ctx.writeFile(script, ctx.template('claude-code/bin/update-check.mjs'), { onConflict: 'ask' });
-      setHook(ctx, 'SessionStart', 'update-check.mjs', `node "${script}" "${ctx.repoRoot}"`);
+      setHook(ctx, 'SessionStart', hookPlace(ctx, 'update-check.mjs'), `node "${script}" "${ctx.repoRoot}"`);
     });
   },
 };

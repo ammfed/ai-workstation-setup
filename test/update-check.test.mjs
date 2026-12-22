@@ -4,6 +4,7 @@
 // unreachable remote, a missing clone or the opt-out variable print nothing and exit 0.
 // The installer's hook entry is added once however often it runs, and answering no removes it.
 // After a restore into a new home, herdr's hook naming the old home is dropped once herdr adds its own.
+// Each installed hook is matched by its script's place, so a person's own hook with the same file name stays.
 // Run: node --test test/update-check.test.mjs
 
 import assert from 'node:assert/strict';
@@ -14,7 +15,8 @@ import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Context, detectPlatform } from '../lib/context.mjs';
-import { dropOtherHomeHooks, removeHook, removeSessionStartHook, setHook, settingsPath } from '../lib/claude.mjs';
+import { dropOtherHomeHooks, hookPlace, removeHook, removeSessionStartHook, setHook, settingsPath } from '../lib/claude.mjs';
+import { CARD_VOICE_MATCHER } from '../modules/claude-code/module.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const script = path.join(repoRoot, 'templates', 'claude-code', 'bin', 'update-check.mjs');
@@ -224,4 +226,45 @@ test("herdr's only hook stays when none names this home's file, such as before h
   const { ctx, current, read } = herdrRestored(t, () => restored);
   assert.equal(dropOtherHomeHooks(ctx, current), false);
   assert.deepEqual(read(), restored);
+});
+
+// The bug: setup matched its hooks by file name alone, so a hook of the person's own that runs another
+// script with the same name was replaced, or removed on a no. Each hook this setup installs in Claude
+// Code's hooks folder, with the event, arguments and matcher its module gives it.
+const INSTALLED = [
+  ['UserPromptSubmit', 'context-reminder.mjs', ' auto --user'],
+  ['PostToolUse', 'context-reminder.mjs', ' auto --user'],
+  ['SessionStart', 'context-reminder.mjs', ' auto --user'],
+  ['PreToolUse', 'stow-gate.mjs', ' auto'],
+  ['PreToolUse', 'helper-model-gate.mjs', '', 'Agent|Task'],
+  ['PreToolUse', 'git-guard.mjs', '', 'Bash'],
+  ['PreToolUse', 'card-voice.mjs', '', CARD_VOICE_MATCHER],
+  ['SessionStart', 'update-check.mjs', ` "${repoRoot}"`],
+  ['UserPromptSubmit', 'firstmate-session-name.mjs', ''],
+];
+
+test("an installer hook replaces its copy from another home and keeps the person's own hook with the same file name", (t) => {
+  const hook = (command, matcher) => ({ ...(matcher ? { matcher } : {}), hooks: [{ type: 'command', command }] });
+  const own = {};
+  const start = {};
+  for (const [event, file, args, matcher] of INSTALLED) {
+    own[event] ??= [];
+    start[event] ??= [];
+    own[event].push(hook(`node "/opt/mine/${file}"${args}`, matcher));
+    start[event].push(own[event].at(-1), hook(`node "${path.join(tmp, 'olduser', '.claude', 'hooks', file)}"${args}`, matcher), hook(`node "$HOME/.claude/hooks/${file}"${args}`, matcher));
+  }
+  const { ctx, read } = herdrRestored(t, () => ({ hooks: start }));
+  const installed = {};
+  for (const [event, file, args, matcher] of INSTALLED) {
+    const command = `node "${path.join(ctx.home, '.claude', 'hooks', file)}"${args}`;
+    assert.equal(setHook(ctx, event, hookPlace(ctx, file), command, { matcher }), true, `${event} ${file}`);
+    installed[event] = [...(installed[event] || []), hook(command, matcher)];
+  }
+  assert.deepEqual(read().hooks, Object.fromEntries(Object.keys(own).map((e) => [e, [...own[e], ...installed[e]]])));
+  for (const [event, file, args, matcher] of INSTALLED) {
+    const command = `node "${path.join(ctx.home, '.claude', 'hooks', file)}"${args}`;
+    assert.equal(setHook(ctx, event, hookPlace(ctx, file), command, { matcher }), false, `a second run changes nothing: ${event} ${file}`);
+  }
+  for (const [event, file] of INSTALLED) removeHook(ctx, event, hookPlace(ctx, file));
+  assert.deepEqual(read().hooks, own, 'answering no removes only the installed hooks');
 });
