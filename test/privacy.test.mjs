@@ -156,4 +156,92 @@ test('the shipped allowlist passes the public workflow repo and invented home fo
   assert.deepEqual(hits, ['  [denylist] notes.txt:7', '  [denylist] notes.txt:8', '  [denylist] notes.txt:9', '  [denylist] notes.txt:10'].sort(), out);
 });
 
+// With no --denylist, the scan has to find the person's own list from any clone or linked
+// worktree, so nobody scans with a list made up on the spot. These run the scan the way a
+// person does, with no flag, and a scratch HOME standing in for theirs.
+let homes = 0;
+function makeHome(terms) {
+  const home = path.join(tmp, `home${++homes}`);
+  fs.mkdirSync(home);
+  if (terms) {
+    fs.mkdirSync(path.join(home, '.config', 'ai-workstation-setup'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.config', 'ai-workstation-setup', 'privacy-denylist.txt'), terms);
+  }
+  return home;
+}
+
+function runScanNoFlag(dir, home, args = []) {
+  const { PRIVACY_DENYLIST, ...rest } = env;
+  const r = spawnSync('bash', [scan, ...args], { cwd: dir, encoding: 'utf8', env: { ...rest, HOME: home } });
+  return { code: r.status, out: r.stdout + r.stderr, stdout: r.stdout };
+}
+
+function addWorktree(dir) {
+  const wt = `${dir}-wt`;
+  git(dir, ['worktree', 'add', '-q', '-b', 'wt', wt]);
+  return wt;
+}
+
+test('with no --denylist, a worktree scan reads ~/.config/ai-workstation-setup/privacy-denylist.txt', () => {
+  const dir = makeRepo();
+  const added = commit(dir, { files: { 'notes.txt': 'hello\nmet zorblax today\n' } });
+  const wt = addWorktree(dir);
+  const home = makeHome('# private terms\nzorblax\n');
+  const { code, out, stdout } = runScanNoFlag(wt, home);
+  assert.equal(code, 1, out);
+  const hits = stdout.split('\n').filter((line) => line.startsWith('  [denylist] ')).sort();
+  assert.deepEqual(hits, ['  [denylist] notes.txt:2', `  [denylist] commit ${added}:notes.txt`].sort(), out);
+  assert.ok(stdout.includes('checked 1 private terms from ~/.config/ai-workstation-setup/privacy-denylist.txt\n'), out);
+  assert.ok(!out.includes(home), out);
+  assert.ok(!/zorblax/i.test(out), out);
+});
+
+test('--denylist reads only that file, not the list in ~/.config', () => {
+  const dir = makeRepo();
+  commit(dir, { files: { 'notes.txt': 'met zorblax today\n' } });
+  const home = makeHome('zorblax\n');
+  const denylist = path.join(tmp, 'denylist-explicit.txt');
+  fs.writeFileSync(denylist, 'quuxling\n');
+  const { code, out, stdout } = runScanNoFlag(dir, home, ['--denylist', denylist]);
+  assert.equal(code, 0, out);
+  assert.ok(stdout.includes(`checked 1 private terms from ${denylist}\n`), out);
+});
+
+test('a worktree scan reads the .privacy-denylist.txt kept in the main clone', () => {
+  const dir = makeRepo();
+  const added = commit(dir, { files: { 'notes.txt': 'met zorblax today\n' } });
+  const wt = addWorktree(dir);
+  fs.writeFileSync(path.join(dir, '.privacy-denylist.txt'), 'zorblax\n');
+  const { code, out, stdout } = runScanNoFlag(wt, makeHome());
+  assert.equal(code, 1, out);
+  const hits = stdout.split('\n').filter((line) => line.startsWith('  [denylist] ')).sort();
+  assert.deepEqual(hits, ['  [denylist] notes.txt:1', `  [denylist] commit ${added}:notes.txt`].sort(), out);
+  // Only the file name and the clone's folder name: a temp folder's spelling differs by OS.
+  assert.ok(stdout.includes(`/${path.basename(dir)}/.privacy-denylist.txt\n`), out);
+});
+
+test('when both lists exist, the one in ~/.config is read and the main clone\'s is not', () => {
+  const dir = makeRepo();
+  commit(dir, { files: { 'notes.txt': 'met zorblax today\nand quuxling too\n' } });
+  const wt = addWorktree(dir);
+  fs.writeFileSync(path.join(dir, '.privacy-denylist.txt'), 'quuxling\n');
+  const { code, out, stdout } = runScanNoFlag(wt, makeHome('zorblax\n'));
+  assert.equal(code, 1, out);
+  const hits = stdout.split('\n').filter((line) => line.startsWith('  [denylist] notes.txt'));
+  assert.deepEqual(hits, ['  [denylist] notes.txt:1'], out);
+  assert.ok(stdout.includes('checked 1 private terms from ~/.config/ai-workstation-setup/privacy-denylist.txt\n'), out);
+});
+
+// CI has no list: the scan still passes, and says where it looked without the home folder.
+test('with no list anywhere, the denylist check is skipped and names where it looked', () => {
+  const dir = makeRepo();
+  commit(dir, { files: { 'README.md': 'hello\n' } });
+  const home = makeHome();
+  const { code, out, stdout } = runScanNoFlag(dir, home);
+  assert.equal(code, 0, out);
+  assert.match(stdout, new RegExp(`no denylist found: skipped\\. Looked for:\\n  ~/\\.config/ai-workstation-setup/privacy-denylist\\.txt\\n  \\S*/${path.basename(dir)}/\\.privacy-denylist\\.txt\\n`), out);
+  assert.ok(!out.includes(home), out);
+  assert.match(stdout, /\nclean\n?$/, out);
+});
+
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));

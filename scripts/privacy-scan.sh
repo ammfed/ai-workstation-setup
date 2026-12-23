@@ -8,7 +8,10 @@
 #      (CI always runs the official gitleaks action).
 #   2. generic secret patterns (API keys, tokens, private keys, email addresses).
 #   3. a private denylist: one case-insensitive term per line, read from a LOCAL
-#      file that is never committed (default .privacy-denylist.txt, gitignored).
+#      file that is never committed. Without --denylist or PRIVACY_DENYLIST it is
+#      the first that exists of ~/.config/ai-workstation-setup/privacy-denylist.txt
+#      and .privacy-denylist.txt in the main clone (gitignored; the main clone, so a
+#      linked worktree finds it too).
 #      Occurrences listed in scripts/privacy-allow.txt are removed first.
 #
 # Hits are reported by location only - never by content - so a scan log cannot
@@ -26,16 +29,29 @@ root=$(git rev-parse --show-toplevel)
 cd "$root"
 
 tree_only=0
-denylist=${PRIVACY_DENYLIST:-.privacy-denylist.txt}
+denylist=${PRIVACY_DENYLIST:-}
 while [ $# -gt 0 ]; do
   case "$1" in
     --tree-only) tree_only=1 ;;
     --denylist) denylist=${2:?--denylist needs a file}; shift ;;
-    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
   shift
 done
+
+# A linked worktree has its own root, so the clone's own list is looked up in the main
+# clone, the parent of the shared git dir.
+defaults=()
+[ -n "${HOME:-}" ] && defaults+=("$HOME/.config/ai-workstation-setup/privacy-denylist.txt")
+defaults+=("$(cd "$(git rev-parse --git-common-dir)/.." && pwd)/.privacy-denylist.txt")
+if [ -z "$denylist" ]; then
+  for f in "${defaults[@]}"; do
+    if [ -f "$f" ]; then denylist=$f; break; fi
+  done
+fi
+# Scan logs get pasted into issues and pull requests, so the home folder is shown as ~.
+shown() { if [ -n "${HOME:-}" ] && [ "${1#"$HOME"/}" != "$1" ]; then printf '%s/%s' '~' "${1#"$HOME"/}"; else printf '%s' "$1"; fi; }
 
 allowlist=scripts/privacy-allow.txt
 hits=0
@@ -120,7 +136,7 @@ report email < <(cat "$tmp/tree.txt" "$tmp/history.txt" |
 
 # ---------------------------------------------------------------- 3. private denylist
 section "private denylist"
-if [ -f "$denylist" ]; then
+if [ -n "$denylist" ] && [ -f "$denylist" ]; then
   report denylist < <(awk -v allowfile="$allowlist" -v denyfile="$denylist" '
     BEGIN {
       while ((getline t < denyfile) > 0) { gsub(/\r|^[ \t]+|[ \t]+$/, "", t); if (t != "" && t !~ /^#/) terms[++n] = tolower(t) }
@@ -131,9 +147,13 @@ if [ -f "$denylist" ]; then
       for (i = 1; i <= m; i++) while ((p = index(line, allow[i])) > 0) line = substr(line, 1, p - 1) substr(line, p + length(allow[i]))
       for (i = 1; i <= n; i++) if (index(line, terms[i])) { print $0; break }
     }' "$tmp/tree.txt" "$tmp/history.txt")
-  echo "checked $(grep -cvE '^[[:space:]]*(#|$)' "$denylist") private terms"
+  echo "checked $(grep -cvE '^[[:space:]]*(#|$)' "$denylist") private terms from $(shown "$denylist")"
+elif [ -n "$denylist" ]; then
+  echo "no denylist at $(shown "$denylist"): skipped (create it locally; never commit it)."
 else
-  echo "no denylist at $denylist: skipped (create it locally; never commit it)."
+  echo "no denylist found: skipped. Looked for:"
+  for f in "${defaults[@]}"; do echo "  $(shown "$f")"; done
+  echo "Create one locally (one term per line); never commit it."
 fi
 
 section "result"

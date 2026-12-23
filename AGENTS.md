@@ -46,7 +46,7 @@ shellcheck install.sh update.sh restore.sh scripts/*.sh templates/*/*.sh
 for f in lib/*.mjs modules/*/*.mjs scripts/*.mjs templates/*/bin/*.mjs; do node --check "$f"; done
 node --test test/update.test.mjs test/update-check.test.mjs test/answers.test.mjs test/test-home.test.mjs test/tools.test.mjs test/privacy.test.mjs test/daily-sync.test.mjs test/voice-mode.test.mjs test/ledger.test.mjs test/sync.test.mjs test/windows.test.mjs test/news-digest.test.mjs test/refresh.test.mjs test/second-brain.test.mjs test/optional-pieces.test.mjs test/preferences.test.mjs test/page-pickup.test.mjs test/github-current.test.mjs test/models.test.mjs test/wsl.test.mjs test/apply-to-machine.test.mjs test/principles.test.mjs test/prompt.test.mjs test/plan.test.mjs test/signin.test.mjs test/password.test.mjs test/progress.test.mjs test/allset.test.mjs test/start-scripts.test.mjs test/playbook-companions.test.mjs test/backup.test.mjs test/home-paths.test.mjs test/release.test.mjs test/overlay.test.mjs test/backup-infinitary.test.mjs test/backup-tool-path.test.mjs test/infinitary-release.test.mjs test/card-voice.test.mjs
 for os in linux macos wsl windows; do node lib/installer.mjs --dry-run --yes --modules all --answers answers.example.env --platform "$os"; done
-scripts/privacy-scan.sh --denylist <local denylist>
+scripts/privacy-scan.sh
 ```
 
 - CI (`.github/workflows/`) runs these, plus real dry runs on Ubuntu, macOS and Windows and a real Linux install inside WSL on a Windows runner.
@@ -55,7 +55,7 @@ scripts/privacy-scan.sh --denylist <local denylist>
 
 - Commit no secrets, tokens, emails, personal data, project or client names, workspace or list ids, or anyone's notes or preferences. Use placeholders and prompts.
 - Run `scripts/privacy-scan.sh` over the tree and history before every push. Any hit blocks the push.
-- The denylist file is local and gitignored; never commit its terms. Deliberate public exceptions live in `scripts/privacy-allow.txt`.
+- The denylist is local: `~/.config/ai-workstation-setup/privacy-denylist.txt`, or `.privacy-denylist.txt` (gitignored) in the main clone. The scan finds it from any worktree; never write a list of your own or commit its terms. Deliberate public exceptions live in `scripts/privacy-allow.txt`.
 - Commit with a GitHub noreply identity. The scan checks every commit's author and committer.
 
 ## Maintaining this file
