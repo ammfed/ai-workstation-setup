@@ -317,7 +317,9 @@ Tokens you enter go only to the tool's own local config (for example
 `claude mcp add` or `clickup-axi auth login`), never into this repository.
 `scripts/privacy-scan.sh` checks the tree and history (commit authors and committers
 included) for secrets, email addresses other than GitHub noreply ones, and terms in
-a local, gitignored denylist; CI runs it and gitleaks on every pull request.
+a local denylist, one per line, kept in `~/.config/ai-workstation-setup/privacy-denylist.txt`
+(or `.privacy-denylist.txt` in the clone, which git ignores). CI runs it and gitleaks on
+every pull request.
 
 ## Contributing
 
