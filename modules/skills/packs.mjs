@@ -135,60 +135,84 @@ function checkout(pack) {
   return dir;
 }
 
-async function copyFile(ctx, source, target, edit) {
+/**
+ * Copy one pack file. Pictures, fonts and audio are copied byte for byte: reading them as text
+ * corrupts them. With `binaryOnly`, a text file is left as it is on disk.
+ */
+async function copyFile(ctx, source, target, edit, { binaryOnly = false } = {}) {
   const mode = fs.statSync(source).mode & 0o111 ? 0o755 : undefined;
   const bytes = fs.readFileSync(source);
-  // Fonts and audio are copied byte for byte: reading them as text corrupts them.
-  await ctx.writeFile(target, isUtf8(bytes) ? edit(bytes.toString('utf8')) : bytes, { onConflict: 'replace', mode });
+  const text = isUtf8(bytes);
+  if (text && binaryOnly) return;
+  await ctx.writeFile(target, text ? edit(bytes.toString('utf8')) : bytes, { onConflict: 'replace', mode });
 }
 
-async function installSupport(ctx, pack, source, claude) {
+async function installSupport(ctx, pack, source, claude, options) {
   const root = path.join(source, pack.root);
   for (const file of [path.join(root, 'README.md'), ...filesIn(path.join(root, 'docs'))]) {
     const rel = path.relative(root, file);
-    await copyFile(ctx, file, path.join(claude, 'pstack', rel), (text) => docFile(pack, claude, rel, text));
+    await copyFile(ctx, file, path.join(claude, 'pstack', rel), (text) => docFile(pack, claude, rel, text), options);
   }
   for (const file of filesIn(path.join(root, 'agents'))) {
-    await copyFile(ctx, file, path.join(claude, 'agents', path.basename(file)), (text) => agentFile(claude, text));
+    await copyFile(ctx, file, path.join(claude, 'agents', path.basename(file)), (text) => agentFile(claude, text), options);
   }
 }
 
+// The pins file's list of the skills and support files copied byte for byte. Setups before
+// 2026.12.23.2 copied every file as text, which broke pictures, fonts and audio; a copy at its pin
+// but missing from this list gets only those files copied again, so its text and local edits stay.
+const BYTE_COPIES = 'copied byte for byte';
+
 /**
  * Install `names` from a pinned pack into ~/.claude/skills. A skill already at this pin is left as it
- * is; anything else is written from the pinned commit, with a backup of each file it replaces.
+ * is, except that a copy an older setup made gets its binary files again (see BYTE_COPIES);
+ * anything else is written from the pinned commit, with a backup of each file it replaces.
  */
 export async function installPack(ctx, pack, names, { fetch = checkout } = {}) {
   const pins = readPins(ctx);
+  const exact = new Set(pins[BYTE_COPIES] ?? []);
   const claude = claudeDir(ctx);
   // Outside the pin check, so a run puts the rule back after a person deletes it.
   if (pack.rule) await ctx.writeFile(path.join(claude, 'rules', pack.rule), ctx.template(`pstack/${pack.rule}`), { onConflict: 'ask' });
-  const due = names.filter((name) => {
+  const due = [];
+  const repair = [];
+  for (const name of names) {
     const target = installedName(pack, name);
-    const current = skillInstalled(ctx, target) && pins[target] === pack.ref;
-    if (current) ctx.ok(`skill ${target} already installed at ${pack.ref}`);
-    return !current;
-  });
+    if (!skillInstalled(ctx, target) || pins[target] !== pack.ref) due.push(name);
+    else if (!exact.has(target)) repair.push(name);
+    else ctx.ok(`skill ${target} already installed at ${pack.ref}`);
+  }
   const supportKey = pack.root && `${pack.repo} support files`;
   const supportDue = supportKey && (due.length || pins[supportKey] !== pack.ref);
-  if (!due.length && !supportDue) return;
+  const supportRepair = supportKey && !supportDue && !exact.has(supportKey);
+  if (!due.length && !repair.length && !supportDue && !supportRepair) return;
   if (ctx.dryRun) {
     for (const name of due) ctx.info(`would install skill ${installedName(pack, name)} from ${pack.repo} at ${pack.ref.slice(0, 7)}`);
+    for (const name of repair) ctx.info(`would copy any pictures, fonts or audio of skill ${installedName(pack, name)} again from ${pack.repo} at ${pack.ref.slice(0, 7)}, as an earlier setup broke them`);
     if (supportDue) ctx.info(`would write the docs and agents of ${pack.repo} under ${claude}`);
+    if (supportRepair) ctx.info(`would copy any pictures, fonts or audio in the docs and agents of ${pack.repo} again, as an earlier setup broke them`);
     return;
   }
   const source = fetch(pack);
   try {
-    for (const name of due) {
-      const from = path.join(source, pack.dir, name);
-      for (const file of filesIn(from)) {
-        const rel = path.relative(from, file);
-        await copyFile(ctx, file, path.join(claude, 'skills', installedName(pack, name), rel), (text) => skillFile(pack, name, rel, text));
+    for (const [list, binaryOnly] of [[due, false], [repair, true]]) {
+      for (const name of list) {
+        const from = path.join(source, pack.dir, name);
+        for (const file of filesIn(from)) {
+          const rel = path.relative(from, file);
+          await copyFile(ctx, file, path.join(claude, 'skills', installedName(pack, name), rel), (text) => skillFile(pack, name, rel, text), { binaryOnly });
+        }
       }
     }
-    if (supportDue) await installSupport(ctx, pack, source, claude);
+    if (supportDue || supportRepair) await installSupport(ctx, pack, source, claude, { binaryOnly: supportRepair });
     ctx.updateJson(pinsFile(ctx), (data) => {
+      const written = [...due, ...repair].map((name) => installedName(pack, name));
       for (const name of due) data[installedName(pack, name)] = pack.ref;
-      if (supportKey) data[supportKey] = pack.ref;
+      if (supportKey) {
+        data[supportKey] = pack.ref;
+        written.push(supportKey);
+      }
+      data[BYTE_COPIES] = [...new Set([...(data[BYTE_COPIES] ?? []), ...written])];
     }, `versions of the skills from ${pack.repo}`);
   } finally {
     fs.rmSync(source, { recursive: true, force: true });
