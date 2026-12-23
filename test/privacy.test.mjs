@@ -220,6 +220,18 @@ test('a worktree scan reads the .privacy-denylist.txt kept in the main clone', (
   assert.ok(stdout.includes(`/${path.basename(dir)}/.privacy-denylist.txt\n`), out);
 });
 
+test('when both lists exist, the one in ~/.config is read and the main clone\'s is not', () => {
+  const dir = makeRepo();
+  commit(dir, { files: { 'notes.txt': 'met zorblax today\nand quuxling too\n' } });
+  const wt = addWorktree(dir);
+  fs.writeFileSync(path.join(dir, '.privacy-denylist.txt'), 'quuxling\n');
+  const { code, out, stdout } = runScanNoFlag(wt, makeHome('zorblax\n'));
+  assert.equal(code, 1, out);
+  const hits = stdout.split('\n').filter((line) => line.startsWith('  [denylist] notes.txt'));
+  assert.deepEqual(hits, ['  [denylist] notes.txt:1'], out);
+  assert.ok(stdout.includes('checked 1 private terms from ~/.config/ai-workstation-setup/privacy-denylist.txt\n'), out);
+});
+
 // CI has no list: the scan still passes, and says where it looked without the home folder.
 test('with no list anywhere, the denylist check is skipped and names where it looked', () => {
   const dir = makeRepo();
@@ -227,7 +239,7 @@ test('with no list anywhere, the denylist check is skipped and names where it lo
   const home = makeHome();
   const { code, out, stdout } = runScanNoFlag(dir, home);
   assert.equal(code, 0, out);
-  assert.match(stdout, new RegExp(`no denylist found: skipped\\. Looked for:\\n  \\S*/${path.basename(dir)}/\\.privacy-denylist\\.txt\\n  ~/\\.config/ai-workstation-setup/privacy-denylist\\.txt\\n`), out);
+  assert.match(stdout, new RegExp(`no denylist found: skipped\\. Looked for:\\n  ~/\\.config/ai-workstation-setup/privacy-denylist\\.txt\\n  \\S*/${path.basename(dir)}/\\.privacy-denylist\\.txt\\n`), out);
   assert.ok(!out.includes(home), out);
   assert.match(stdout, /\nclean\n?$/, out);
 });

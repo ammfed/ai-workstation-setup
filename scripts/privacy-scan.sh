@@ -9,9 +9,9 @@
 #   2. generic secret patterns (API keys, tokens, private keys, email addresses).
 #   3. a private denylist: one case-insensitive term per line, read from a LOCAL
 #      file that is never committed. Without --denylist or PRIVACY_DENYLIST it is
-#      the first that exists of .privacy-denylist.txt in the main clone (gitignored;
-#      the main clone, so a linked worktree finds it too) and
-#      ~/.config/ai-workstation-setup/privacy-denylist.txt.
+#      the first that exists of ~/.config/ai-workstation-setup/privacy-denylist.txt
+#      and .privacy-denylist.txt in the main clone (gitignored; the main clone, so a
+#      linked worktree finds it too).
 #      Occurrences listed in scripts/privacy-allow.txt are removed first.
 #
 # Hits are reported by location only - never by content - so a scan log cannot
@@ -42,8 +42,9 @@ done
 
 # A linked worktree has its own root, so the clone's own list is looked up in the main
 # clone, the parent of the shared git dir.
-defaults=("$(cd "$(git rev-parse --git-common-dir)/.." && pwd)/.privacy-denylist.txt")
+defaults=()
 [ -n "${HOME:-}" ] && defaults+=("$HOME/.config/ai-workstation-setup/privacy-denylist.txt")
+defaults+=("$(cd "$(git rev-parse --git-common-dir)/.." && pwd)/.privacy-denylist.txt")
 if [ -z "$denylist" ]; then
   for f in "${defaults[@]}"; do
     if [ -f "$f" ]; then denylist=$f; break; fi
