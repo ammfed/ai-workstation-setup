@@ -152,7 +152,95 @@ test('a relative body_file is read from the task card folder named by the payloa
   fs.rmSync(data, { recursive: true });
 });
 
-test('the card voice hook is off unless the person says yes, and on it registers on emit_card and reply only', () => {
+// Intent: in current Infinitary a crewmate sends cards with `infinitary-card-axi emit` and `reply`
+// in its shell, and a hook sees each as Bash with the line in command, or as
+// mcp__infinitary__app_command under a sandbox policy (Infinitary's docs/hooks.md, "The wire").
+// The lines below are written the way crewmates write them, per the command's --help forms.
+function taskFolders() {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-shell-'));
+  const work = path.join(data, 'worktrees', 'abc123');
+  const cards = path.join(data, 'crewmates', 'abc123', 'card-bodies');
+  fs.mkdirSync(work, { recursive: true });
+  fs.mkdirSync(cards, { recursive: true });
+  return { data, work, cards };
+}
+const shell = (command, cwd, tool = 'Bash') => reply({ command, description: 'Show a card' }, tool, undefined, cwd);
+const LONG = `${words(21)}.`;
+
+test('a card sent from the shell or the command tool is refused like an emit_card call', () => {
+  const { data, work, cards } = taskFolders();
+  fs.writeFileSync(path.join(cards, 'bad.html'), `<p>${LONG}</p>`);
+  fs.writeFileSync(path.join(cards, 'good.html'), GOOD);
+  const bad = `infinitary-card-axi emit --title "One check needs you" --id voice-gap --body-file bad.html --asking --actions '[{"id":"accept","label":"Ship it","default":true}]'`;
+  for (const tool of ['Bash', 'mcp__infinitary__app_command']) {
+    assert.match(shell(bad, work, tool), /^Card voice: not shown\. Fix this and send it again\.\n1\. 1 sentence is over 20 words \(open text, 21 words/, tool);
+  }
+  assert.equal(shell(bad.replace('bad.html', 'good.html'), work), '');
+  assert.match(shell(`infinitary-card-axi reply --card-id card-x --text '${LONG}'`, work), /reply, 21 words/);
+  assert.equal(shell(`infinitary-card-axi reply --card-id card-x --text 'The tests pass now.'`, work), '');
+  fs.rmSync(data, { recursive: true });
+});
+
+test('every way the card command takes a title, body or reply is read', () => {
+  const { data, work, cards } = taskFolders();
+  fs.writeFileSync(path.join(cards, 'good.html'), GOOD);
+  fs.writeFileSync(path.join(work, 'call.json'), JSON.stringify({ title: 'Fast \u2014 fix', body_file: 'good.html' }));
+  fs.writeFileSync(path.join(work, 'title.txt'), 'Fast \u2014 fix');
+  const dash = /em dash/;
+  for (const line of [
+    "infinitary-card-axi emit 'Fast \u2014 fix' --body-file good.html",
+    'infinitary-card-axi emit --title="Fast \u2014 fix"',
+    'infinitary-card-axi emit --asking true --title "Fast \u2014 fix"',
+    'infinitary-card-axi emit --asking "Fast \u2014 fix"',
+    "infinitary-card-axi emit --input '{\"title\":\"Fast \u2014 fix\"}'",
+    'infinitary-card-axi emit --input @call.json',
+    'infinitary-card-axi emit --input call.json --id x',
+    'infinitary-card-axi emit --title-file title.txt',
+    "infinitary-card-axi emit --title ok --body \"$(cat <<'EOF'\n<p>Fast \u2014 fix, it's done (mostly).</p>\nEOF\n)\"",
+    "infinitary-card-axi emit --title ok --reply $'Fast \\u2014 fix'".replace('\\u2014', '\u2014'),
+    "infinitary-card-axi emit --title ok --body_file good.html --reply 'Fast \u2014 fix'",
+    'git add -A && git commit -qm wip; infinitary-card-axi emit --title "Fast \u2014 fix"',
+    'env LANG=C /opt/bin/infinitary-card-axi emit --title "Fast \u2014 fix"',
+    'if true; then infinitary-card-axi emit --title "Fast \u2014 fix"; fi',
+    'infinitary-card-axi emit --title "Fast \u2014 fix" 2>&1 | tail -3',
+  ]) {
+    assert.match(shell(line, work), dash, line);
+  }
+  const two = shell(`infinitary-card-axi emit --title 'A \u2014 b'; infinitary-card-axi reply --card-id c --text '${LONG}'`, work);
+  assert.match(two, /^1\. Card 1 of 2: There is an em dash/m);
+  assert.match(two, /^2\. Card 2 of 2: 1 sentence is over 20 words/m);
+  fs.rmSync(data, { recursive: true });
+});
+
+test('other commands, help and values the shell computes at run time are let through', () => {
+  const { data, work, cards } = taskFolders();
+  fs.writeFileSync(path.join(cards, 'old.html'), `<p>${LONG}</p>`);
+  fs.writeFileSync(path.join(work, 'title.txt'), 'Fast \u2014 fix');
+  for (const line of [
+    'git push --dry-run origin HEAD',
+    'infinitary-task-axi progress --text "Fast \u2014 fix"',
+    'echo infinitary-card-axi emit --title "Fast \u2014 fix"',
+    'grep -rn "infinitary-card-axi emit --title \u2014" docs',
+    'infinitary-card-axi emit --help --full',
+    'infinitary-card-axi close --card-id "Fast \u2014 fix"',
+    'infinitary-card-axi emit --title "$TITLE"',
+    'infinitary-card-axi emit --title "$(cat title.txt)"',
+    "infinitary-card-axi emit --title ok --body $(cat <<'EOF'\n<p>Fast \u2014 fix</p>\nEOF\n)",
+    'infinitary-card-axi emit --title',
+    "infinitary-card-axi emit --title 'one \u2014' 'two'",
+    "infinitary-card-axi emit --title 'unclosed \u2014",
+    // The line writes the body file before the card is sent, so the copy on disk is not the card.
+    `cat > ${path.join(cards, 'old.html')} <<'EOF'\n<p>Short.</p>\nEOF\ninfinitary-card-axi emit --title ok --body-file ${path.join(cards, 'old.html')}`,
+    `cd elsewhere && infinitary-card-axi emit --title-file title.txt`,
+  ]) {
+    assert.equal(shell(line, work), '', line);
+  }
+  assert.match(shell('infinitary-card-axi emit --title ok --body-file old.html', work), /over 20 words/, 'the same file is read when the line does not name it again');
+  assert.match(shell('infinitary-card-axi emit --title-file title.txt', work), /em dash/, 'and a title file is read when no cd comes first');
+  fs.rmSync(data, { recursive: true });
+});
+
+test('the card voice hook is off unless the person says yes, and on it registers on the card calls only', () => {
   const run = (text) => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-home-'));
     const answers = path.join(home, 'answers.env');
@@ -169,8 +257,10 @@ test('the card voice hook is off unless the person says yes, and on it registers
   assert.match(on.out, /PreToolUse hook card-voice\.mjs/, on.out);
   assert.ok(on.out.includes(`would write ${path.join(on.home, '.claude', 'hooks', 'card-voice.mjs')}`), on.out);
   const matcher = new RegExp(CARD_VOICE_MATCHER);
-  for (const t of ['mcp__infinitary__emit_card', 'mcp__infinitary__reply']) assert.ok(matcher.test(t), t);
-  for (const t of ['mcp__infinitary__report', 'mcp__infinitary__reply_all', 'Bash', 'emit_card']) assert.ok(!matcher.test(t), t);
+  for (const t of ['Bash', 'mcp__infinitary__app_command', 'mcp__infinitary__emit_card', 'mcp__infinitary__reply']) assert.ok(matcher.test(t), t);
+  for (const t of ['mcp__infinitary__report', 'mcp__infinitary__reply_all', 'BashOutput', 'Write', 'emit_card']) assert.ok(!matcher.test(t), t);
+  // Infinitary keeps running the copy it approved until Turn on is pressed again (docs/hooks.md).
+  assert.match(on.out, /press Turn on beside each of these, and again beside any marked Changed: [^\n]*card-voice\.mjs/, on.out);
   assert.match(fs.readFileSync(path.join(repoRoot, 'answers.example.env'), 'utf8'), /^CLAUDE_CARD_VOICE=no$/m);
   for (const d of [off.home, on.home]) fs.rmSync(d, { recursive: true });
 });

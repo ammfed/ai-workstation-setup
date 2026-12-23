@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// card-voice - a Claude Code PreToolUse hook on Infinitary's emit_card and reply tools that
-// refuses a card whose words break the writing rules, and names each fault and its fix. Installed
-// by ai-workstation-setup (claude-code module, CLAUDE_CARD_VOICE, off unless you say yes) into
+// card-voice - a Claude Code PreToolUse hook on Infinitary's card calls that refuses a card whose
+// words break the writing rules, and names each fault and its fix. Installed by
+// ai-workstation-setup (claude-code module, CLAUDE_CARD_VOICE, off unless you say yes) into
 // ~/.claude/hooks. Once the person has pressed Turn on for it under Settings, General, Hooks in Infinitary, the app
 // runs it before each crewmate call it covers, on every model; until then it does nothing.
 //
@@ -9,7 +9,13 @@
 // ("minimal", "plain"), and nothing checked a card before it showed. A hook is enforced, and the
 // limits below are numbers.
 //
-// Read from tool_input: body, or the file named by body_file, plus title, reply and (reply tool)
+// Where a card arrives (Infinitary's docs/hooks.md, "The wire"): a crewmate served the app's tools
+// as commands runs `infinitary-card-axi emit` or `reply` in its shell, which a hook sees as Bash
+// with the line in tool_input.command; under a sandbox policy or with no task channel the same
+// line comes as mcp__infinitary__app_command. A build that serves the tools as tools gives
+// mcp__infinitary__emit_card or reply with the fields themselves.
+//
+// Read from each card call: body, or the file named by body_file, plus title, reply and (reply)
 // text. script, style and svg are ignored. Text inside <details> is folded, all other text is open.
 // Denied when:
 //   - open text is over 120 words, or folded text is over 300 words
@@ -23,8 +29,11 @@
 //   - open text has a task code (ABC-12), a d: direction id, a card id or a commit hash
 //   - a padding word or phrase is used (leverage, robust, seamless, delve, comprehensive, utilize,
 //     in order to, it's worth noting, essentially, basically)
-// A card with no body (a prepared change story) has no body to check. It never denies on its own
-// errors: an unreadable payload, an unreadable body file or a late payload allows the call.
+// A card with no body (a prepared change story) has no body to check. A value the shell computes
+// when the line runs (a variable, a substitution other than $(cat <<'TAG' ... TAG)) is not
+// guessed, and a file the same line also names is not read, since the line may write it first.
+// It never denies on its own errors: an unreadable payload, line, body file or a late payload
+// allows the call.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -168,38 +177,433 @@ export function faults(parts) {
   return out;
 }
 
+/** Where a body_file names: absolute, else inside the task's card body folder; null elsewhere. */
+function bodyFilePath(file, cwd) {
+  if (path.isAbsolute(file)) return file;
+  // Infinitary reads a relative body_file only from the task's own card body folder. The task's
+  // working copy is <data>/worktrees/<id> and that folder is <data>/crewmates/<id>/card-bodies.
+  if (typeof cwd !== 'string' || path.basename(path.dirname(cwd)) !== 'worktrees') return null;
+  const folder = path.join(path.dirname(path.dirname(cwd)), 'crewmates', path.basename(cwd), 'card-bodies');
+  const full = path.resolve(folder, file);
+  return path.relative(folder, full).startsWith('..') ? null : full;
+}
+
 /** Body text of the card: the body, else the file named by body_file, else null. */
 function bodyOf(input, cwd, readFile) {
   if (typeof input.body === 'string') return input.body;
   if (typeof input.body_file !== 'string' || !input.body_file) return null;
-  const file = input.body_file;
   try {
-    if (path.isAbsolute(file)) return readFile(file);
-    // Infinitary reads a relative body_file only from the task's own card body folder. The task's
-    // working copy is <data>/worktrees/<id> and that folder is <data>/crewmates/<id>/card-bodies.
-    if (typeof cwd !== 'string' || path.basename(path.dirname(cwd)) !== 'worktrees') return null;
-    const folder = path.join(path.dirname(path.dirname(cwd)), 'crewmates', path.basename(cwd), 'card-bodies');
-    const full = path.resolve(folder, file);
-    if (path.relative(folder, full).startsWith('..')) return null;
-    return readFile(full);
+    const full = bodyFilePath(input.body_file, cwd);
+    return full === null ? null : readFile(full);
   } catch {
     return null;
   }
 }
 
+// ---- Card commands in a shell line ----------------------------------------------------------
+
+/**
+ * The commands of a shell line, read as a POSIX shell splits them: each { words, targets }, where
+ * targets are the files its redirections name. A word is { text, known }; known is false when the
+ * shell would compute part of it when the line runs, so its text is not what the program gets.
+ * `"$(cat <<'TAG' ... TAG)"` is the here-document's body without its last newline, as
+ * Infinitary's own command reader takes it. Throws on a line it cannot read (an open quote).
+ */
+export function shellCommands(src) {
+  const commands = [];
+  let cmd = { words: [], targets: [] };
+  let word = null;
+  let next = null; // the next word is a redirection 'target', or a here-document 'tag' / 'tag-'
+  let docs = [];
+  let i = 0;
+  const add = (text, known = true) => {
+    word ??= { text: '', known: true, quoted: false };
+    word.text += text;
+    if (!known) word.known = false;
+  };
+  const endWord = () => {
+    if (!word) return;
+    if (next === 'target') cmd.targets.push(word);
+    else if (next) docs.push({ tag: word.text, strip: next === 'tag-' });
+    else cmd.words.push(word);
+    word = null;
+    next = null;
+  };
+  const endCommand = () => {
+    endWord();
+    if (cmd.words.length || cmd.targets.length) commands.push(cmd);
+    cmd = { words: [], targets: [] };
+  };
+  while (i < src.length) {
+    const c = src[i];
+    if (c === '\\') {
+      if (src[i + 1] !== '\n') add(src[i + 1] ?? '');
+      i += 2;
+    } else if (c === "'") {
+      const end = src.indexOf("'", i + 1);
+      if (end < 0) throw new Error('open quote');
+      add(src.slice(i + 1, end));
+      word.quoted = true;
+      i = end + 1;
+    } else if (c === '"') {
+      add('');
+      word.quoted = true;
+      i = doubleQuoted(src, i + 1, add);
+    } else if (c === '$') {
+      i = dollar(src, i, add, false);
+    } else if (c === '`') {
+      add('', false);
+      i = backquoted(src, i + 1);
+    } else if (c === '#' && word === null) {
+      while (i < src.length && src[i] !== '\n') i += 1;
+    } else if (c === '\n') {
+      endCommand();
+      i = hereDocuments(src, i + 1, docs);
+      docs = [];
+    } else if (c === ' ' || c === '\t' || c === '\r') {
+      endWord();
+      i += 1;
+    } else if (';&|()'.includes(c)) {
+      endCommand();
+      i += 1;
+    } else if (c === '<' || c === '>') {
+      if (word && word.known && !word.quoted && /^\d+$/.test(word.text)) word = null;
+      else endWord();
+      let op = c;
+      i += 1;
+      while (i < src.length && '<>&|'.includes(src[i]) && op.length < 3) op += src[i++];
+      if (op === '<<' && src[i] === '-') {
+        op = '<<-';
+        i += 1;
+      }
+      next = op === '<<' ? 'tag' : op === '<<-' ? 'tag-' : 'target';
+    } else {
+      add(c);
+      i += 1;
+    }
+  }
+  endCommand();
+  return commands;
+}
+
+/** Reads a double-quoted part from i, just past its opening quote; returns the index past its close. */
+function doubleQuoted(src, i, add) {
+  while (i < src.length) {
+    const c = src[i];
+    if (c === '"') return i + 1;
+    if (c === '\\') {
+      const n = src[i + 1];
+      if (n === '\n') {
+        /* a line join */
+      } else if (n !== undefined && '"\\$`'.includes(n)) add(n);
+      else add(`\\${n ?? ''}`);
+      i += 2;
+    } else if (c === '$') {
+      i = dollar(src, i, add, true);
+    } else if (c === '`') {
+      add('', false);
+      i = backquoted(src, i + 1);
+    } else {
+      add(c);
+      i += 1;
+    }
+  }
+  throw new Error('open quote');
+}
+
+function backquoted(src, i) {
+  while (i < src.length && src[i] !== '`') i += src[i] === '\\' ? 2 : 1;
+  if (i >= src.length) throw new Error('open quote');
+  return i + 1;
+}
+
+const CAT_HEREDOC = /\$\(\s*cat\s+<<(-?)\s*(?:'([^'\n]+)'|"([^"\n]+)"|(\\?)([A-Za-z_][A-Za-z0-9_]*))[ \t]*\n/y;
+const ANSI_C = { n: '\n', t: '\t', r: '\r', a: '\x07', b: '\b', e: '\x1b', E: '\x1b', f: '\f', v: '\v', '\\': '\\', "'": "'", '"': '"', '?': '?' };
+
+/** Reads what a `$` at i starts; returns the index past it. */
+function dollar(src, i, add, inDouble) {
+  const n = src[i + 1];
+  if (n === '(') {
+    CAT_HEREDOC.lastIndex = i;
+    const m = CAT_HEREDOC.exec(src);
+    if (m && src[i + 2] !== '(') {
+      const tag = m[2] ?? m[3] ?? m[5];
+      const { lines, next } = hereBody(src, CAT_HEREDOC.lastIndex, { tag, strip: m[1] === '-' });
+      const close = /^\s*\)/.exec(src.slice(next));
+      if (close) {
+        const body = lines.join('\n');
+        // An unquoted tag expands the body, and an unquoted substitution splits it into words.
+        const literal = m[5] === undefined || m[4] === '\\' || !/[$`\\]/.test(body);
+        add(body, literal && inDouble);
+        return next + close[0].length;
+      }
+    }
+    add('', false);
+    return closingParen(src, i + 2);
+  }
+  if (n === '{') {
+    add('', false);
+    const end = src.indexOf('}', i + 2);
+    if (end < 0) throw new Error('open expansion');
+    return end + 1;
+  }
+  if (n === "'" && !inDouble) {
+    let j = i + 2;
+    for (; j < src.length && src[j] !== "'"; j += 1) {
+      if (src[j] === '\\' && j + 1 < src.length) {
+        j += 1;
+        add(ANSI_C[src[j]] ?? `\\${src[j]}`);
+      } else add(src[j]);
+    }
+    if (j >= src.length) throw new Error('open quote');
+    return j + 1;
+  }
+  if (n === '"' && !inDouble) return doubleQuoted(src, i + 2, add);
+  const name = /^(?:[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!-])/.exec(src.slice(i + 1));
+  if (name) {
+    add('', false);
+    return i + 1 + name[0].length;
+  }
+  add('$');
+  return i + 1;
+}
+
+/** The index past the `)` that closes a substitution whose text starts at i. */
+function closingParen(src, i) {
+  let depth = 1;
+  let docs = [];
+  let tag = false;
+  while (i < src.length) {
+    const c = src[i];
+    if (c === '\\') i += 2;
+    else if (c === "'") {
+      const end = src.indexOf("'", i + 1);
+      if (end < 0) throw new Error('open quote');
+      i = end + 1;
+    } else if (c === '"') {
+      i = doubleQuoted(src, i + 1, () => {});
+    } else if (c === '`') i = backquoted(src, i + 1);
+    else if (c === '<' && src[i + 1] === '<' && src[i + 2] !== '<') {
+      const m = /^<<(-?)\s*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([^\s;&|()<>]+))/.exec(src.slice(i));
+      if (m) {
+        docs.push({ tag: m[2] ?? m[3] ?? m[4], strip: m[1] === '-' });
+        tag = true;
+        i += m[0].length;
+      } else i += 2;
+    } else if (c === '\n') {
+      i = hereDocuments(src, i + 1, docs);
+      docs = [];
+      tag = false;
+    } else if (c === '(') {
+      depth += 1;
+      i += 1;
+    } else if (c === ')') {
+      depth -= 1;
+      i += 1;
+      if (depth === 0) return i;
+    } else i += 1;
+  }
+  throw new Error(tag ? 'open here-document' : 'open substitution');
+}
+
+/** The lines of a here-document body that starts at i, and the index past its tag line. */
+function hereBody(src, i, { tag, strip }) {
+  const lines = [];
+  for (;;) {
+    if (i >= src.length) throw new Error('open here-document');
+    const eol = src.indexOf('\n', i);
+    const raw = src.slice(i, eol < 0 ? src.length : eol);
+    const line = strip ? raw.replace(/^\t+/, '') : raw;
+    i = eol < 0 ? src.length : eol + 1;
+    if (line === tag) return { lines, next: i };
+    lines.push(line);
+  }
+}
+
+/** Skips the bodies of the here-documents whose tags a line just named; returns the index after them. */
+function hereDocuments(src, i, docs) {
+  for (const doc of docs) i = hereBody(src, i, doc).next;
+  return i;
+}
+
+const CARD_PROGRAM = 'infinitary-card-axi';
+// Programs that run the next word as the command, so `env X=1 infinitary-card-axi emit` is a card.
+const WRAPPERS = new Set(['env', 'command', 'exec', 'nohup', 'time', 'builtin']);
+// Shell words that may lead a command, such as `if` or `{`, and are not its program.
+const KEYWORDS = new Set(['{', '}', '!', 'if', 'then', 'else', 'elif', 'do', 'while', 'until']);
+// The boolean flags of each verb, from `infinitary-card-axi <verb> --help --full`. A boolean takes
+// an optional true or false, so any other word after it is not its value.
+const BOOLEANS = {
+  emit: ['holds-place', 'answering', 'interim', 'asking', 'design-only', 'continues', 'browser-sign-in'],
+  reply: ['interim', 'signs-off'],
+};
+// The fields this hook reads, by verb, and the flag that gives each from a file (read from the
+// shell's folder, as the app reads --<field>-file and --input).
+const FIELDS = {
+  emit: { title: '--title-file', body: null, body_file: null, reply: '--reply-file' },
+  reply: { text: '--text-file' },
+};
+const isAssignment = (w) => w.known && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w.text);
+const programName = (text) => text.split(/[\\/]/).pop().replace(/\.(exe|cmd|bat|ps1)$/i, '');
+
+/**
+ * Each card call in a shell line, as the fields Infinitary's card command would read from it
+ * ({ title, body, body_file, reply, text }, or a field left out when its value is not known), read
+ * the way the app's command parser reads flags: a lone argument is the title, --flag=value and
+ * --flag value, underscores as dashes, --input as one JSON object (inline, @file or a path) whose
+ * fields the flags beside it replace. A call the app would refuse (an unknown verb, a repeated
+ * field, a value missing, --help) shows no card and is left out.
+ */
+export function cardCalls(line, cwd, readFile) {
+  const commands = shellCommands(line);
+  const calls = [];
+  let moved = false;
+  for (const [index, { words }] of commands.entries()) {
+    let k = 0;
+    for (;;) {
+      while (k < words.length && isAssignment(words[k])) k += 1;
+      if (k < words.length && words[k].known && KEYWORDS.has(words[k].text) && !words[k].quoted) {
+        k += 1;
+        continue;
+      }
+      if (k < words.length && words[k].known && WRAPPERS.has(words[k].text)) {
+        k += 1;
+        while (k < words.length && words[k].text.startsWith('-')) k += 1;
+        continue;
+      }
+      break;
+    }
+    const program = words[k];
+    if (program && program.known && /^(cd|pushd|popd)$/.test(program.text)) moved = true;
+    if (!program || !program.known || programName(program.text) !== CARD_PROGRAM) continue;
+    const verb = words[k + 1]?.known ? words[k + 1].text : '';
+    if (!Object.hasOwn(FIELDS, verb)) continue;
+    // Words of the line's other commands and every redirection: a file named there may be
+    // written by the line before the card is sent, so it is not read now.
+    const elsewhere = new Set();
+    for (const [j, other] of commands.entries()) {
+      for (const w of other.targets) elsewhere.add(w.text);
+      if (j !== index) for (const w of other.words) elsewhere.add(w.text);
+    }
+    const call = cardCall(verb, words.slice(k + 2), { cwd, readFile, moved, elsewhere });
+    if (call) calls.push(call);
+  }
+  return calls;
+}
+
+function cardCall(verb, args, { cwd, readFile, moved, elsewhere }) {
+  const booleans = new Set(BOOLEANS[verb].flatMap((b) => [`--${b}`, `--no-${b}`]));
+  const flags = new Map();
+  const positional = [];
+  for (let k = 0; k < args.length; k += 1) {
+    const w = args[k];
+    if (w.text === '--') {
+      positional.push(...args.slice(k + 1));
+      break;
+    }
+    if (!w.text.startsWith('-')) {
+      positional.push(w);
+      continue;
+    }
+    const eq = w.text.startsWith('--') ? w.text.indexOf('=') : -1;
+    const name = (eq > 2 ? w.text.slice(0, eq) : w.text).replace(/^(--?)(.*)$/, (m, dashes, rest) => dashes + rest.replaceAll('_', '-'));
+    if (name === '--help') return null;
+    const value = eq > 2 ? { text: w.text.slice(eq + 1), known: w.known } : undefined;
+    if (booleans.has(name)) {
+      if (!value && /^(true|false)$/.test(args[k + 1]?.text ?? '')) k += 1;
+      continue;
+    }
+    const given = value ?? args[++k];
+    if (!given || (!value && given.text.startsWith('--'))) return null;
+    if (flags.has(name)) {
+      if (isFieldFlag(verb, name)) return null;
+      continue;
+    }
+    flags.set(name, given);
+  }
+  const fileOf = (w) => {
+    // A path the shell computes, one read after an earlier cd moved the folder, or one the line
+    // names elsewhere is not read.
+    if (!w.known || elsewhere.has(w.text) || elsewhere.has(path.basename(w.text))) return undefined;
+    if (!path.isAbsolute(w.text) && (moved || typeof cwd !== 'string')) return undefined;
+    try {
+      return readFile(path.resolve(typeof cwd === 'string' ? cwd : '/', w.text));
+    } catch {
+      return undefined;
+    }
+  };
+  const fields = {};
+  const input = flags.get('--input');
+  if (input) {
+    const inline = /^\s*[{[]/.test(input.text);
+    const text = !input.known ? undefined : inline ? input.text : fileOf({ ...input, text: input.text.replace(/^@/, '') });
+    let parsed;
+    try {
+      parsed = text === undefined ? undefined : JSON.parse(text);
+    } catch {
+      return null;
+    }
+    if (parsed !== undefined && (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))) return null;
+    for (const [key, v] of Object.entries(parsed ?? {})) {
+      const field = Object.keys(FIELDS[verb]).find((f) => f === key || f.replaceAll('_', '-') === key);
+      if (field && typeof v === 'string') fields[field] = v;
+    }
+  }
+  if (verb === 'emit' && positional.length > 1) return null;
+  if (verb === 'reply' && positional.length > 0) return null;
+  for (const [field, fileFlag] of Object.entries(FIELDS[verb])) {
+    const flag = `--${field.replaceAll('_', '-')}`;
+    const lead = field === 'title' ? positional[0] : undefined;
+    const given = [lead, flags.get(flag), fileFlag && flags.get(fileFlag)].filter(Boolean);
+    if (given.length > 1) return null;
+    if (!given.length) continue;
+    delete fields[field];
+    const [w] = given;
+    const text = w === flags.get(fileFlag) ? fileOf(w) : w.known ? w.text : undefined;
+    if (text !== undefined) fields[field] = text;
+  }
+  if (typeof fields.body_file === 'string' && fields.body === undefined) {
+    const full = bodyFilePath(fields.body_file, cwd);
+    const named = [fields.body_file, path.basename(fields.body_file), full].some((p) => p && elsewhere.has(p));
+    if (named || full === null) delete fields.body_file;
+  }
+  return fields;
+}
+
+function isFieldFlag(verb, name) {
+  return Object.entries(FIELDS[verb]).some(([field, fileFlag]) => name === `--${field.replaceAll('_', '-')}` || name === fileFlag) || name === '--input';
+}
+
+const CARD_TOOL = /^mcp__infinitary__(emit_card|reply)$/;
+const SHELL_TOOL = /^(Bash|mcp__infinitary__app_command)$/;
+
 /** The deny reason for one PreToolUse payload, or '' when the call may run. */
 export function refusal(input, readFile = (p) => fs.readFileSync(p, 'utf8')) {
-  if (!input || !/^mcp__infinitary__(emit_card|reply)$/.test(String(input.tool_name))) return '';
+  if (!input || typeof input !== 'object') return '';
   const t = input.tool_input;
   if (!t || typeof t !== 'object') return '';
-  const found = faults({
-    title: typeof t.title === 'string' ? t.title : '',
-    reply: [t.reply, t.text].filter((x) => typeof x === 'string').join('\n'),
-    body: bodyOf(t, input.cwd, readFile),
-  });
+  const tool = String(input.tool_name);
+  let calls;
+  if (CARD_TOOL.test(tool)) calls = [t];
+  else if (SHELL_TOOL.test(tool) && typeof t.command === 'string' && t.command.includes(CARD_PROGRAM)) {
+    try {
+      calls = cardCalls(t.command, input.cwd, readFile);
+    } catch {
+      return '';
+    }
+  } else return '';
+  const found = calls
+    .map((c) => faults({
+      title: typeof c.title === 'string' ? c.title : '',
+      reply: [c.reply, c.text].filter((x) => typeof x === 'string').join('\n'),
+      body: bodyOf(c, input.cwd, readFile),
+    }))
+    .map((list, n) => (calls.length > 1 ? list.map((f) => `Card ${n + 1} of ${calls.length}: ${f}`) : list))
+    .flat();
   if (!found.length) return '';
   return `Card voice: not shown. Fix ${found.length > 1 ? 'these' : 'this'} and send it again.\n${found.map((f, i) => `${i + 1}. ${f}`).join('\n')}`;
 }
+
 
 // Read the hook payload without waiting for end-of-input (some sessions hand the hook a stdin
 // that never closes; see git-guard.mjs). Allow the call if no payload arrives in 2 seconds.

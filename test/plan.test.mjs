@@ -521,7 +521,7 @@ test('the Infinitary preset is the recommended set without Firstmate, with the r
   }
   assert.doesNotMatch(r.stdout, /\[firstmate\]|FIRSTMATE_|ignoring/);
   // The to-do a friend follows in Infinitary names all four.
-  assert.match(r.stdout, /press Turn on beside each of these: git-guard\.mjs, helper-model-gate\.mjs, context-reminder\.mjs, card-voice\.mjs$/m);
+  assert.match(r.stdout, /press Turn on beside each of these[^:\n]*: git-guard\.mjs, helper-model-gate\.mjs, context-reminder\.mjs, card-voice\.mjs$/m);
 });
 
 // Intent: the installer spots a first run, so a friend who copied a preset
