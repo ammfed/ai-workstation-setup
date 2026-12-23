@@ -624,7 +624,7 @@ test('an old workflow-playbook 6.0.a folder is backed up file by file, removed, 
 
 // Source: the owner's choice to back up and remove an old 6.0.a folder.
 // The skills CLI installs a global skill into ~/.agents and links it into Claude Code; its lock file tracks it.
-// The CLI call is stubbed here so the test stays offline; the live CLI removal is recorded in the evidence folder.
+// The CLI call is stubbed here so the test stays offline.
 test('an old 6.0.a playbook the skills CLI installed is backed up and handed to the CLI to remove, with its link', async () => {
   const home = tempHome();
   process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
