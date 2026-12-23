@@ -6,7 +6,7 @@
 //
 // Why a hook and not a rule: a helper with no model runs on its parent's model and effort, so
 // an unnamed helper under an expensive parent runs expensive too. The written rule to name one
-// was broken more than once; a refused call cannot be read past (workflow-playbook rule N2).
+// was broken more than once; a refused call cannot be read past (workflow-playbook-6-0-b rule N2).
 //
 // Allowed: a call whose tool_input.model is a non-empty string; a call whose subagent_type
 // names an agent whose own definition sets a model (not "inherit"), found the way Claude Code

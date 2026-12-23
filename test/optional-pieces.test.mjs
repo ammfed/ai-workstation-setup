@@ -29,7 +29,7 @@ import openrouter, { MODEL_CHOICES, withEnv } from '../modules/openrouter/module
 import dotfiles, { parseLinks } from '../modules/dotfiles/module.mjs';
 import preferences from '../modules/preferences/module.mjs';
 import { renderBriefInclude } from '../modules/preferences/render.mjs';
-import skills, { writeBundledSkill } from '../modules/skills/module.mjs';
+import skills, { removeOldPlaybook, writeBundledSkill } from '../modules/skills/module.mjs';
 import { cursorBlinkMs } from '../modules/terminal/module.mjs';
 import { officeNames } from '../templates/pixel-agents/bin/pixel-office-names.mjs';
 import { taskTitle, titleFor } from '../templates/claude-code/bin/firstmate-session-name.mjs';
@@ -548,30 +548,29 @@ test('the skill update question is asked only when a chosen skill is installed, 
   }
 });
 
-test('workflow-playbook is downloaded from the workflow repository with the skills CLI, not copied from this repo', () => {
-  const choice = skills.questions.find((q) => q.key === 'SKILLS').choices.find((c) => c.value === 'workflow-playbook');
+test('workflow-playbook-6-0-b is downloaded from the workflow repository with the skills CLI, not copied from this repo', () => {
+  const choice = skills.questions.find((q) => q.key === 'SKILLS').choices.find((c) => c.value === 'workflow-playbook-6-0-b');
   assert.equal(choice.repo, 'ammfed/infinitary-workflow');
-  assert.equal(fs.existsSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook')), false, 'the playbook has one home, the workflow repository');
-  const { code, out } = skillsDryRun('SKILLS=workflow-playbook\n');
+  assert.equal(fs.existsSync(path.join(repoRoot, 'templates', 'skills', 'workflow-playbook-6-0-b')), false, 'the playbook has one home, the workflow repository');
+  const { code, out } = skillsDryRun('SKILLS=workflow-playbook-6-0-b\n');
   assert.equal(code, 0, out);
-  assert.match(out, /would run: npx -y skills add ammfed\/infinitary-workflow --skill workflow-playbook -g -a claude-code -y/);
+  assert.match(out, /would run: npx -y skills add ammfed\/infinitary-workflow --skill workflow-playbook-6-0-b -g -a claude-code -y/);
 });
 
 test('after the playbook is downloaded the installer adds the principle checker, the opt-in styles and keeps a local edit', async () => {
   const home = tempHome();
   process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
   try {
-    const choice = skills.questions.find((q) => q.key === 'SKILLS').choices.find((c) => c.value === 'workflow-playbook');
+    const choice = skills.questions.find((q) => q.key === 'SKILLS').choices.find((c) => c.value === 'workflow-playbook-6-0-b');
     const dir = path.join(home, '.claude', 'skills');
-    fs.mkdirSync(path.join(dir, 'workflow-playbook'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'workflow-playbook', 'SKILL.md'), '# Workflow playbook 3.1\n');
+    fs.mkdirSync(path.join(dir, 'workflow-playbook-6-0-b'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'workflow-playbook-6-0-b', 'SKILL.md'), '# Workflow playbook 6.0.b\n');
     await capture(() => choice.after(context(home)));
-    const checker = path.join(dir, 'workflow-playbook', 'principles', 'bin', 'principle-check.mjs');
+    const checker = path.join(dir, 'workflow-playbook-6-0-b', 'principles', 'bin', 'principle-check.mjs');
     assert.equal(fs.readFileSync(checker, 'utf8'), fs.readFileSync(path.join(repoRoot, 'templates', 'principles', 'bin', 'principle-check.mjs'), 'utf8'));
     for (const name of ['government-build-style', 'shot-prompts']) {
       assert.equal(fs.readFileSync(path.join(dir, name, 'SKILL.md'), 'utf8'), fs.readFileSync(path.join(repoRoot, 'templates', 'skills', name, 'SKILL.md'), 'utf8'), `${name} is written`);
     }
-    assert.equal(fs.existsSync(path.join(dir, 'workflow-playbook', 'stage-board.sh')), false, 'a 3.x copy names no stage board script, so none is written');
     fs.writeFileSync(path.join(home, 'good.html'), '<!doctype html><style>body{line-height:1.6}</style><button>Send report</button>');
     fs.writeFileSync(path.join(home, 'bad.html'), '<!doctype html><style>body{line-height:1.6}</style><button><svg></svg></button>');
     assert.equal(spawnSync(process.execPath, [checker, path.join(home, 'good.html')]).status, 0, 'the installed checker passes a good page');
@@ -586,108 +585,84 @@ test('after the playbook is downloaded the installer adds the principle checker,
 });
 
 // Source: the captain's choice to remove the forced Kun install and its supervisor claims.
-test('picking workflow-playbook does not install kun when kun is unticked', () => {
+test('picking workflow-playbook-6-0-b does not install kun when kun is unticked', () => {
   const offered = skills.questions.find((x) => x.key === 'SKILLS').choices.map((c) => c.value).join(',');
-  const without = skillsDryRun(`SKILLS=tdd,workflow-playbook\nSKILLS_OFFERED=${offered}\n`);
+  const without = skillsDryRun(`SKILLS=tdd,workflow-playbook-6-0-b\nSKILLS_OFFERED=${offered}\n`);
   assert.equal(without.code, 0, without.out);
-  assert.match(without.out, /would install: tdd, workflow-playbook\n/);
+  assert.match(without.out, /would install: tdd, workflow-playbook-6-0-b\n/);
   assert.doesNotMatch(without.out, /kunchenguid\/kun /);
-  const withKun = skillsDryRun(`SKILLS=kun,workflow-playbook\nSKILLS_OFFERED=${offered}\n`);
-  assert.match(withKun.out, /would install: kun, workflow-playbook\n/);
+  const withKun = skillsDryRun(`SKILLS=kun,workflow-playbook-6-0-b\nSKILLS_OFFERED=${offered}\n`);
+  assert.match(withKun.out, /would install: kun, workflow-playbook-6-0-b\n/);
   assert.equal(withKun.out.match(/skills add kunchenguid\/kun#6c43e629927e2d2387ece67af6b200dc481db600 --skill kun /g)?.length, 1, withKun.out);
 });
 
-// Source: the captain's choice to migrate a pre-3.0 playbook once, with a backup, after a prompt.
-function legacyHome(answers) {
-  const home = tempHome();
-  const dir = path.join(home, '.claude', 'skills', 'workflow-playbook');
-  fs.mkdirSync(path.join(dir, 'principles'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'SKILL.md'), '---\nname: workflow-playbook\n---\n\n# Workflow playbook\n\nA local rule of mine.\n');
-  fs.writeFileSync(path.join(dir, 'principles', 'checks.md'), 'old checks\n');
-  const file = path.join(home, 'answers.env');
-  fs.writeFileSync(file, answers);
-  const r = spawnSync(process.execPath, [path.join(repoRoot, 'lib/installer.mjs'), '--dry-run', '--yes', '--platform', simulatedOs, '--answers', file, '--modules', 'skills'], {
-    encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1', HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude') },
-    stdin: 'ignore',
-  });
-  return { out: r.stdout + r.stderr, code: r.status };
-}
-
-// Source: the captain's choice to track the default branch and require 3.x, widened to 4.x by the approved move to playbook 4.0, to 5.x by the move to playbook 5.0 and to 6.x by the move to playbook 6.0.
-test('a downloaded playbook of an unsupported major version stops the step before the checker is written', async () => {
+// Source: the owner's choice to back up and remove an old 6.0.a folder.
+test('an old workflow-playbook 6.0.a folder is backed up file by file, removed, and one line says so', async () => {
   const home = tempHome();
   process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
   try {
-    const choice = skills.questions.find((q) => q.key === 'SKILLS').choices.find((c) => c.value === 'workflow-playbook');
     const dir = path.join(home, '.claude', 'skills', 'workflow-playbook');
+    fs.mkdirSync(path.join(dir, 'principles', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 6.0.a\n');
+    fs.writeFileSync(path.join(dir, 'principles', 'bin', 'principle-check.mjs'), '// the old checker\n');
+    const dry = context(home, { dryRun: true });
+    const previewed = await capture(() => removeOldPlaybook(dry));
+    assert.match(previewed, /would back up and remove the old 6\.0\.a playbook folder/);
+    assert.ok(fs.existsSync(path.join(dir, 'SKILL.md')), 'a dry run removes nothing');
+    const out = await capture(() => removeOldPlaybook(context(home)));
+    assert.equal(fs.existsSync(dir), false, 'the folder is gone');
+    assert.match(out, /removed the old 6\.0\.a playbook folder; a backup of its files is kept under ~\/\.config/);
+    const backups = fs.readdirSync(path.join(home, '.config'), { recursive: true }).map(String);
+    assert.ok(backups.some((n) => /SKILL\.md\.bak-/.test(n)), 'SKILL.md is backed up');
+    assert.ok(backups.some((n) => /principle-check\.mjs\.bak-/.test(n)), 'the checker is backed up');
+    await capture(() => removeOldPlaybook(context(home)));
+    assert.ok(!fs.existsSync(dir), 'a second run finds nothing to do');
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  }
+});
+
+// Source: the owner's choice to back up and remove an old 6.0.a folder.
+// The skills CLI installs a global skill into ~/.agents and links it into Claude Code; its lock file tracks it.
+// The CLI call is stubbed here so the test stays offline.
+test('an old 6.0.a playbook the skills CLI installed is backed up and handed to the CLI to remove, with its link', async () => {
+  const home = tempHome();
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const target = path.join(home, '.agents', 'skills', 'workflow-playbook');
+    fs.mkdirSync(path.join(target, 'principles', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(target, 'SKILL.md'), '# Workflow playbook 6.0.a\n');
+    fs.writeFileSync(path.join(target, 'principles', 'bin', 'principle-check.mjs'), '// the old checker\n');
+    fs.writeFileSync(path.join(home, '.agents', '.skill-lock.json'), JSON.stringify({ version: 3, skills: { 'workflow-playbook': { source: 'ammfed/infinitary-workflow' } } }));
+    fs.mkdirSync(path.join(home, '.claude', 'skills'), { recursive: true });
+    const link = path.join(home, '.claude', 'skills', 'workflow-playbook');
+    fs.symlinkSync(target, link, 'dir');
+    const ctx = context(home);
+    const calls = [];
+    ctx.run = async (cmd, opts) => calls.push({ cmd, env: opts?.env });
+    await capture(() => removeOldPlaybook(ctx));
+    assert.deepEqual(calls.map((c) => c.cmd), ['npx -y skills remove workflow-playbook -g -a claude-code -y'], 'the CLI removes the tracked skill');
+    assert.equal(calls[0].env.HOME, home, 'the CLI runs with the person home');
+    assert.throws(() => fs.lstatSync(link), /ENOENT/, 'the link is gone');
+    const backups = fs.readdirSync(path.join(home, '.config'), { recursive: true }).map(String);
+    assert.ok(backups.some((n) => /SKILL\.md\.bak-/.test(n)), 'SKILL.md is backed up before the removal');
+    assert.ok(backups.some((n) => /principle-check\.mjs\.bak-/.test(n)), 'the checker is backed up before the removal');
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  }
+});
+
+// Source: the captain's choice to track the default branch and accept only the playbook major this setup is written for (6.x).
+test('a downloaded playbook of another major version stops the step before the checker is written', async () => {
+  const home = tempHome();
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const choice = skills.questions.find((q) => q.key === 'SKILLS').choices.find((c) => c.value === 'workflow-playbook-6-0-b');
+    const dir = path.join(home, '.claude', 'skills', 'workflow-playbook-6-0-b');
     fs.mkdirSync(dir, { recursive: true });
-    for (const title of ['4.0', '5.0']) {
-      fs.writeFileSync(path.join(dir, 'SKILL.md'), `# Workflow playbook ${title}\n`);
-      await capture(() => choice.after(context(home)));
-      fs.rmSync(path.join(dir, 'principles'), { recursive: true, force: true });
-      fs.rmSync(path.join(dir, 'stage-board.sh'), { force: true });
-    }
     fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 7.0\n');
-    await assert.rejects(() => choice.after(context(home)), /now serves playbook 7, and this setup is written for 3\.x, 4\.x, 5\.x, 6\.x/);
+    await assert.rejects(() => choice.after(context(home)), /now serves playbook 7, and this setup is written for 6\.x/);
     assert.equal(fs.existsSync(path.join(dir, 'principles')), false);
-    assert.equal(fs.existsSync(path.join(dir, 'stage-board.sh')), false, 'the stage board script waits for a supported version too');
-  } finally {
-    delete process.env.CLAUDE_CONFIG_DIR;
-  }
-});
-
-// Source: the captain's goal, that the installer accepts playbook 5.x and installs the reviewed stage-board.sh beside stage-board.md.
-test('a 5.x playbook passes the check, and its stage-board.sh is written beside stage-board.md', { skip: !unix }, async () => {
-  const home = tempHome();
-  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
-  try {
-    const choice = skills.questions.find((q) => q.key === 'SKILLS').choices.find((c) => c.value === 'workflow-playbook');
-    const dir = path.join(home, '.claude', 'skills', 'workflow-playbook');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 5.0\n');
-    fs.writeFileSync(path.join(dir, 'stage-board.md'), '# The stage board\n');
-    await capture(() => choice.after(context(home)));
-    const board = path.join(dir, 'stage-board.sh');
-    assert.equal(fs.readFileSync(board, 'utf8'), fs.readFileSync(path.join(repoRoot, 'templates', 'stage-board', 'stage-board.sh'), 'utf8'), 'the reviewed script is written');
-    assert.notEqual(fs.statSync(board).mode & 0o111, 0, 'and it is executable');
-    assert.equal(fs.readFileSync(path.join(dir, 'stage-board.md'), 'utf8'), '# The stage board\n', 'the markdown is left as the playbook shipped it');
-    const help = spawnSync(board, ['--help'], { encoding: 'utf8' });
-    assert.equal(help.status, 0, help.stderr);
-    assert.match(help.stdout, /Usage: stage-board\.sh/);
-    assert.match(await capture(() => choice.after(context(home))), /stage-board\.sh is already up to date/);
-    fs.appendFileSync(board, '# a local edit\n');
-    assert.match(await capture(() => choice.after(context(home))), /local edit/);
-    assert.match(fs.readFileSync(board, 'utf8'), /# a local edit\n$/);
-  } finally {
-    delete process.env.CLAUDE_CONFIG_DIR;
-  }
-});
-
-test('a playbook from before 3.0 is skipped with a note when the person declines the migration, and replaced when they agree', () => {
-  const declined = legacyHome('SKILLS=workflow-playbook\nSKILLS_UPDATE=no\nPLAYBOOK_MIGRATE=no\n');
-  assert.equal(declined.code, 0, declined.out);
-  assert.match(declined.out, /skipped: workflow-playbook: your workflow-playbook from before 3\.0 is kept; set PLAYBOOK_MIGRATE=yes/);
-  assert.doesNotMatch(declined.out, /--skill workflow-playbook /);
-  const agreed = legacyHome('SKILLS=workflow-playbook\nSKILLS_UPDATE=no\nPLAYBOOK_MIGRATE=yes\n');
-  assert.equal(agreed.code, 0, agreed.out);
-  assert.match(agreed.out, /would run: npx -y skills add ammfed\/infinitary-workflow --skill workflow-playbook/);
-});
-
-test('the migration question is asked only for a playbook from before 3.0 and only when skills are not being updated', () => {
-  const q = skills.questions.find((x) => x.key === 'PLAYBOOK_MIGRATE');
-  const home = tempHome();
-  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
-  try {
-    const ctx = (values) => ({ ...context(home), get: (k) => values[k], values });
-    assert.equal(q.when(ctx({ SKILLS: ['workflow-playbook'] })), false, 'nothing installed yet');
-    const dir = path.join(home, '.claude', 'skills', 'workflow-playbook');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook\n');
-    assert.equal(q.when(ctx({ SKILLS: ['workflow-playbook'] })), true);
-    assert.equal(q.when(ctx({ SKILLS: ['workflow-playbook'], SKILLS_UPDATE: true })), false, 'updating already replaces it');
-    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 3.1\n');
-    assert.equal(q.when(ctx({ SKILLS: ['workflow-playbook'] })), false, 'a 3.x copy needs no migration');
   } finally {
     delete process.env.CLAUDE_CONFIG_DIR;
   }
@@ -835,7 +810,7 @@ test('the vision skill comes from its own upstream repository', () => {
 test('the default skill set is every skill on offer, so a fresh clone gets the full set', () => {
   const q = skills.questions.find((x) => x.key === 'SKILLS');
   assert.deepEqual([...q.default].sort(), q.choices.map((c) => c.value).sort());
-  const full = ['kun', 'vision', 'grilling', 'teach', 'tdd', 'codebase-design', 'to-spec', 'to-tickets', 'to-questionnaire', 'wayfinder', 'find-docs', 'no-mistakes', 'retro', 'workflow-playbook', 'motion-designer', 'composio-cli'];
+  const full = ['kun', 'vision', 'grilling', 'teach', 'tdd', 'codebase-design', 'to-spec', 'to-tickets', 'to-questionnaire', 'wayfinder', 'find-docs', 'no-mistakes', 'retro', 'workflow-playbook-6-0-b', 'motion-designer', 'composio-cli'];
   for (const name of full) assert.ok(q.default.includes(name), name);
   assert.deepEqual(q.choices.find((c) => c.value === 'wayfinder').helpers, ['domain-modeling', 'research', 'prototype']);
   const retro = q.choices.find((c) => c.value === 'retro');
@@ -921,7 +896,7 @@ test('the end of the install lists the skills installed and skipped, then says t
   const { code, out } = skillsDryRun();
   assert.equal(code, 0, out);
   const tail = out.slice(out.indexOf('\nSummary'));
-  assert.match(tail, /would install: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, setup-matt-pocock-skills, triage, diagnosing-bugs, wayfinder, domain-modeling \(for wayfinder\), research \(for wayfinder\), prototype \(for wayfinder\), find-docs, stow, retro, writing-for-agents \(for retro\), ask-matt, matt-code-review, improve-codebase-architecture, implement, pr, wizard, emil-skills, pstack-skills, workflow-playbook-6-0-b, workflow-playbook, motion-designer\n/);
+  assert.match(tail, /would install: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, setup-matt-pocock-skills, triage, diagnosing-bugs, wayfinder, domain-modeling \(for wayfinder\), research \(for wayfinder\), prototype \(for wayfinder\), find-docs, stow, retro, writing-for-agents \(for retro\), ask-matt, matt-code-review, improve-codebase-architecture, implement, pr, wizard, emil-skills, pstack-skills, workflow-playbook-6-0-b, motion-designer\n/);
   assert.match(tail, /skipped: no-mistakes: the no-mistakes CLI is not installed/);
   assert.match(tail, /skipped: composio-cli: the composio CLI is not installed/);
   assert.doesNotMatch(tail, /failed:/);
@@ -1816,9 +1791,9 @@ test('the global pre-commit hook stops a commit gitleaks flags and runs the repo
   assert.equal(git('rev-list', '--count', 'HEAD').stdout.trim(), '1');
 });
 
-// Source: the captain's goal of installing every skill workflow 6.0.a or 6.0.b maps, pinned, with
+// Source: the captain's goal of installing every skill workflow 6.0.b maps, pinned, with
 // distinct names for the prototype, tdd, teach and code-review clashes.
-test('a dry run lists every skill the two 6.0 playbooks map, under names that do not clash', () => {
+test('a dry run lists every skill the 6.0.b playbook maps, under names that do not clash', () => {
   const { code, out } = skillsDryRun();
   assert.equal(code, 0, out);
   const listed = [...out.matchAll(/would install skill (\S+) from (\S+) at [0-9a-f]{7}$/gm)].map((m) => `${m[2]} ${m[1]}`).sort();
@@ -1873,21 +1848,19 @@ test('a pack skill is installed under its new name, open to the model, and a rer
 });
 
 // Source: the captain's goal to accept playbook major 6.
-test('a 6.0 playbook is accepted and gets no 5.x stage board, and a 7.x playbook is refused', async () => {
+test('a 6.0 playbook is accepted and gets the checker, and a 7.x playbook is refused', async () => {
   const home = tempHome();
   process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
   try {
-    for (const [name, title] of [['workflow-playbook', '6.0.a'], ['workflow-playbook-6-0-b', '6.0.b']]) {
-      const choice = skills.questions.find((q) => q.key === 'SKILLS').choices.find((c) => c.value === name);
-      const dir = path.join(home, '.claude', 'skills', name);
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, 'SKILL.md'), `# Workflow playbook ${title}\n`);
-      await capture(() => choice.after(context(home)));
-      assert.ok(fs.existsSync(path.join(dir, 'principles', 'bin', 'principle-check.mjs')), `${name} gets the checker`);
-      assert.equal(fs.existsSync(path.join(dir, 'stage-board.sh')), false, `${name} gets no stage board`);
-      fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 7.0\n');
-      await assert.rejects(async () => choice.after(context(home)), /serves playbook 7,/);
-    }
+    const name = 'workflow-playbook-6-0-b';
+    const choice = skills.questions.find((q) => q.key === 'SKILLS').choices.find((c) => c.value === name);
+    const dir = path.join(home, '.claude', 'skills', name);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 6.0.b\n');
+    await capture(() => choice.after(context(home)));
+    assert.ok(fs.existsSync(path.join(dir, 'principles', 'bin', 'principle-check.mjs')), `${name} gets the checker`);
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 7.0\n');
+    await assert.rejects(async () => choice.after(context(home)), /serves playbook 7, and this setup is written for 6\.x/);
   } finally {
     delete process.env.CLAUDE_CONFIG_DIR;
   }

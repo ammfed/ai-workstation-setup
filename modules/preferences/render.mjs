@@ -430,7 +430,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     get('PREFS_GLOSSARY_ADR') && GLOSSARY_RULE,
     // Coordinators rarely loaded the playbook on their own (2 of 32 sessions over 14 days), so it is a rule.
     get('PREFS_FLEET_WORKFLOW') &&
-      'When you coordinate a new goal or stage, load the workflow-playbook skill first.',
+      'When you coordinate a new goal or stage, load the workflow-playbook-6-0-b skill first.',
   ]);
 
   // writing-for-others
@@ -597,7 +597,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
   add('running-workers', 'Briefing and landing', [
     get('PREFS_FLEET_WORKFLOW') && 'Give each worker a brief that names the goal, the branch, where it reports and what done means.',
     get('PREFS_FLEET_WORKFLOW') &&
-      "Every brief names the stage skill or skills the work needs, taken from the workflow-playbook's stage or phase table, and tells the worker to load them before starting. A worker loads a stage skill only when its brief names it.",
+      "Every brief names the stage skill or skills the work needs, taken from the workflow-playbook-6-0-b's stage or phase table, and tells the worker to load them before starting. A worker loads a stage skill only when its brief names it.",
     get('PREFS_FLEET_WORKFLOW') && 'Work that can run in parallel goes to separate workers in separate worktrees.',
     get('PREFS_FLEET_WORKFLOW') &&
       'A task that takes time goes to a worker or a helper, not the main conversation. The main session stays on talking with the user and relays outcomes, links and decisions.',
@@ -628,7 +628,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     get('PREFS_BUILD_WHOLE_GOAL') && 'Run the full validation pipeline once the first complete pass exists, not on every step.',
     get('PREFS_ROUTE') &&
       'Take a software project (building or changing an app, a tool or a codebase) through six steps, each with its skill when installed: ' +
-        '1 Plan: write the idea down, judge fit and timing, and say so in one line. If the effort takes more than one session, start the map that workflow-playbook rule L1 describes, without being asked, and show it. wayfinder tracks the map as tickets; start it yourself when the work calls for it. ' +
+        '1 Plan: write the idea down, judge fit and timing, and say so in one line. If the effort takes more than one session, start the map that workflow-playbook-6-0-b rule L1 describes, without being asked, and show it. wayfinder tracks the map as tickets; start it yourself when the work calls for it. ' +
         '2 Decide: settle the open decisions in rounds of questions and record the answers (grilling, with domain-modeling for the glossary and decision records). ' +
         '3 Prototype: write a spec that names the test seams, with a throwaway prototype when the look or flow needs judging, and get it approved before building (prototype, to-spec). Start each yourself when the work calls for it; where the skill tool refuses one, open its skill file and follow it as the procedure. ' +
         `4 Breakdown: cut a spec too big for one change into tickets with their blocking edges (to-tickets), with ${issues ? 'the issues (Tracking work)' : "the fleet's work queue"} as the tracker. ` +
@@ -704,7 +704,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     get('PREFS_QUOTA') &&
       'When work pauses on a limit or cooldown (a usage window, a provider balance, a rate limit), schedule its resume in the same turn, so it restarts by itself when the limit lifts, and say when.',
     habits &&
-      'When a rule changes, change it in its one home; every other file holds only a pointer to it (workflow-playbook rule N4).',
+      'When a rule changes, change it in its one home; every other file holds only a pointer to it (workflow-playbook-6-0-b rule N4).',
     namedHelperRule(get),
     delegateRule(get),
     imageModelRule(get),

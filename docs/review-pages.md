@@ -29,9 +29,9 @@ it lives.
    ```
 
    The `agent-clis` module can set `LAVISH_AXI_NO_OPEN=1` for your user (`LAVISH_NO_OPEN`).
-3. **Check the page by screenshot, then hand it over.** With `workflow-playbook` installed, the
+3. **Check the page by screenshot, then hand it over.** With `workflow-playbook-6-0-b` installed, the
    agent first runs its principle checker on the page
-   (`node ~/.claude/skills/workflow-playbook/principles/bin/principle-check.mjs review.html`); a
+   (`node ~/.claude/skills/workflow-playbook-6-0-b/principles/bin/principle-check.mjs review.html`); a
    fail line stops the hand-over until it is fixed. Then it opens the page in its own browser and
    confirms the content shows. A page can load and still be stuck or blank. Then the agent opens
    it once in your browser and gives the link in chat, because a page that is only linked is

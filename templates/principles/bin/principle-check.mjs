@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // principle-check: the script rows of the principle check list (../checks.md), run on the
 // files of a page, a prototype or a text before it goes to anyone. Written by
-// ai-workstation-setup (modules/skills, beside the workflow-playbook skill); no dependencies,
+// ai-workstation-setup (modules/skills, beside the workflow-playbook-6-0-b skill); no dependencies,
 // runs on Linux, macOS and Windows with Node 20+.
 //
 // Usage: principle-check.mjs [--phone] <file or folder>...

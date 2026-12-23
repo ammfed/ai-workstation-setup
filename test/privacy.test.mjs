@@ -138,8 +138,8 @@ test('the shipped allowlist passes the public workflow repo and invented home fo
   const denylist = path.join(tmp, 'denylist-allow.txt');
   fs.writeFileSync(denylist, `${home('')}\n${owner}\n`);
   fs.writeFileSync(path.join(dir, 'notes.txt'), [
-    'npx -y skills add ammfed/infinitary-workflow --skill workflow-playbook',
-    String.raw`assert.match(out, /would run: npx -y skills add ammfed\/infinitary-workflow --skill workflow-playbook/);`,
+    'npx -y skills add ammfed/infinitary-workflow --skill workflow-playbook-6-0-b',
+    String.raw`assert.match(out, /would run: npx -y skills add ammfed\/infinitary-workflow --skill workflow-playbook-6-0-b/);`,
     "  'HOME_ONLY=/home/ann',",
     '// (/home/ann2 against /home/ann) and a path that only contains it (/srv/home/ann) stay as they are.',
     `command: 'node "/home/olduser/.claude/hooks/git-guard.mjs"'`,
