@@ -328,23 +328,14 @@ function dollar(src, i, add, inDouble) {
     const m = CAT_HEREDOC.exec(src);
     if (m && src[i + 2] !== '(') {
       const tag = m[2] ?? m[3] ?? m[5];
-      const lines = [];
-      let at = CAT_HEREDOC.lastIndex;
-      for (;;) {
-        if (at > src.length) throw new Error('open here-document');
-        const eol = src.indexOf('\n', at);
-        const line = src.slice(at, eol < 0 ? src.length : eol);
-        at = eol < 0 ? src.length + 1 : eol + 1;
-        if ((m[1] ? line.replace(/^\t+/, '') : line) === tag) break;
-        lines.push(m[1] ? line.replace(/^\t+/, '') : line);
-      }
-      const close = /^\s*\)/.exec(src.slice(Math.min(at, src.length)));
+      const { lines, next } = hereBody(src, CAT_HEREDOC.lastIndex, { tag, strip: m[1] === '-' });
+      const close = /^\s*\)/.exec(src.slice(next));
       if (close) {
         const body = lines.join('\n');
         // An unquoted tag expands the body, and an unquoted substitution splits it into words.
         const literal = m[5] === undefined || m[4] === '\\' || !/[$`\\]/.test(body);
         add(body, literal && inDouble);
-        return Math.min(at, src.length) + close[0].length;
+        return next + close[0].length;
       }
     }
     add('', false);
@@ -415,17 +406,23 @@ function closingParen(src, i) {
   throw new Error(tag ? 'open here-document' : 'open substitution');
 }
 
+/** The lines of a here-document body that starts at i, and the index past its tag line. */
+function hereBody(src, i, { tag, strip }) {
+  const lines = [];
+  for (;;) {
+    if (i >= src.length) throw new Error('open here-document');
+    const eol = src.indexOf('\n', i);
+    const raw = src.slice(i, eol < 0 ? src.length : eol);
+    const line = strip ? raw.replace(/^\t+/, '') : raw;
+    i = eol < 0 ? src.length : eol + 1;
+    if (line === tag) return { lines, next: i };
+    lines.push(line);
+  }
+}
+
 /** Skips the bodies of the here-documents whose tags a line just named; returns the index after them. */
 function hereDocuments(src, i, docs) {
-  for (const doc of docs) {
-    for (;;) {
-      if (i >= src.length) throw new Error('open here-document');
-      const eol = src.indexOf('\n', i);
-      const line = src.slice(i, eol < 0 ? src.length : eol);
-      i = eol < 0 ? src.length : eol + 1;
-      if ((doc.strip ? line.replace(/^\t+/, '') : line) === doc.tag) break;
-    }
-  }
+  for (const doc of docs) i = hereBody(src, i, doc).next;
   return i;
 }
 
