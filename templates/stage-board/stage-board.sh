@@ -11,17 +11,17 @@ NAMES=("")
 TITLES=("")
 GATED=" "
 LAST=0
-MAP_TITLE="Project map"
 
 DRY_RUN=0
 REPO=""
+BUILD=""
 FAILED=0
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 usage() {
   cat <<'EOF'
-Usage: stage-board.sh [--dry-run] --repo OWNER/NAME COMMAND [options]
+Usage: stage-board.sh [--dry-run] --repo OWNER/NAME [--build NAME] COMMAND [options]
 
   open   --goal TEXT --dead-end TEXT --route 1,2,3 [--skip N=REASON]...
                                                            board, map issue, one issue per phase
@@ -31,6 +31,9 @@ Usage: stage-board.sh [--dry-run] --repo OWNER/NAME COMMAND [options]
   new-round                                                retire the finished round, so open files new phases
 
 Every command but new-round also refreshes the map issue's position, next step and phase list.
+
+--build gives one of several builds in a repository its own phase issues, map and board. Every command for that
+build takes the same NAME: lowercase letters, digits and hyphens, at most 30.
 
 --dry-run prints each change it would make and makes none.
 EOF
@@ -49,7 +52,16 @@ gh_write() {
   gh "$@"
 }
 
-slug() { printf 'stage-%s-%s' "$1" "${NAMES[$1]}"; }
+# Every name a command finds things by comes from here or from scope_names, so builds in one repository never meet.
+slug() { printf '%sstage-%s-%s' "${BUILD:+$BUILD-}" "$1" "${NAMES[$1]}"; }
+scope_names() {
+  ROUND_LABEL="${BUILD:+$BUILD-workflow}"
+  ROUND_LABEL="${ROUND_LABEL:-workflow-stage}"
+  MAP_TITLE="${BUILD:+$BUILD: project map}"
+  MAP_TITLE="${MAP_TITLE:-Project map}"
+  BOARD_TITLE="$(basename "$REPO") ${BUILD:+$BUILD }workflow"
+  OWNER="${REPO%%/*}"
+}
 is_gated() { case "$GATED" in *" $1 "*) return 0 ;; esac; return 1; }
 
 # The rows of the phase table in section 4, header first, as number|name|header|value|header|value... The table's
@@ -116,7 +128,7 @@ issue_number() { # label -> number of the issue carrying it, or empty
 
 map_number() {
   local json
-  json="$(gh_read issue list --repo "$REPO" --state all --search "\"$MAP_TITLE\" in:title" --limit 20 --json number,title)" || return 1
+  json="$(gh_read issue list --repo "$REPO" --state all --search "\"$MAP_TITLE\" in:title" --limit 100 --json number,title)" || return 1
   printf '%s' "$json" | jq -r --arg t "$MAP_TITLE" '[.[] | select(.title == $t)][0].number // empty'
 }
 
@@ -247,7 +259,7 @@ set_status() { # issue number, status name
 position_block() { # route as 1,2,7,8
   local json slugs n
   slugs="$(for ((n = 1; n <= LAST; n++)); do slug "$n"; printf '\n'; done | jq -R . | jq -sc .)"
-  json="$(gh_read issue list --repo "$REPO" --state all --label workflow-stage --limit 100 --json number,title,state,labels)" || return 1
+  json="$(gh_read issue list --repo "$REPO" --state all --label "$ROUND_LABEL" --limit 100 --json number,title,state,labels)" || return 1
   printf '%s' "$json" | jq -r --arg route "$1" --argjson slugs "$slugs" --arg standing "${TITLES[$LAST]}" '
     ($route | split(",") | map(tonumber)) as $route
     | ($slugs | length) as $last
@@ -314,12 +326,10 @@ cmd_open() {
   IFS=',' read -ra stages <<<"$route"
   for n in "${stages[@]}"; do is_phase "$n" || { say "bad phase in route: $n"; return 2; }; done
 
-  ensure_label workflow-stage 1D76DB "A phase of a workflow project"
+  ensure_label "$ROUND_LABEL" 1D76DB "A phase of a workflow project"
   ensure_label gate B60205 "A phase that ends in the owner's approval"
   for n in "${stages[@]}"; do ensure_label "$(slug "$n")" 5319E7 "Phase $n: ${TITLES[$n]}"; done
 
-  BOARD_TITLE="$(basename "$REPO") workflow"
-  OWNER="${REPO%%/*}"
   ensure_board || fail "board (does gh have the project scope? run: gh auth refresh -h github.com -s project)"
 
   # Phase issues first, so the map can list them.
@@ -329,8 +339,8 @@ cmd_open() {
     if ! num="$(issue_number "$(slug "$n")")"; then fail "read the issue of phase $n"; continue; fi
     if [ -z "$num" ]; then
       stage_body "$n" >"$TMP/stage-$n.md"
-      labels="workflow-stage,$(slug "$n")"; is_gated "$n" && labels="$labels,gate"
-      num="$(create_issue "Phase $n: ${TITLES[$n]}" "$TMP/stage-$n.md" "$labels" "$n")" || { fail "issue for phase $n"; continue; }
+      labels="$ROUND_LABEL,$(slug "$n")"; is_gated "$n" && labels="$labels,gate"
+      num="$(create_issue "${BUILD:+$BUILD: }Phase $n: ${TITLES[$n]}" "$TMP/stage-$n.md" "$labels" "$n")" || { fail "issue for phase $n"; continue; }
       if [ "$DRY_RUN" = 1 ]; then say "would file phase $n"; else say "filed phase $n as #$num"; fi
     else
       say "phase $n exists as #$num"
@@ -352,7 +362,7 @@ cmd_open() {
   sed -n '/<!-- managed -->/,/<!-- \/managed -->/p' "$TMP/map.md" >"$TMP/managed.md"
   if ! mapnum="$(map_number)"; then fail "read the map issue"; return 1; fi
   if [ -z "$mapnum" ]; then
-    mapnum="$(create_issue "$MAP_TITLE" "$TMP/map.md" "workflow-stage" map)" || { fail "map issue"; return 1; }
+    mapnum="$(create_issue "$MAP_TITLE" "$TMP/map.md" "$ROUND_LABEL" map)" || { fail "map issue"; return 1; }
     if [ "$DRY_RUN" = 1 ]; then say "would file the map"; else say "filed the map as #$mapnum"; fi
   else
     say "the map exists as #$mapnum"
@@ -400,14 +410,12 @@ issue_state() { # number -> OPEN or CLOSED, failing when the read fails
   printf '%s' "$json" | jq -r .state
 }
 
-board_for() { BOARD_TITLE="$(basename "$REPO") workflow"; OWNER="${REPO%%/*}"; find_board; }
-
 cmd_move() {
   local num state
   [ $# -eq 2 ] || { usage; return 2; }
   # The issue decides Done and loop-back state (rule K5), so close and reopen own those two moves.
   if [ "$2" = "Done" ]; then say "use close to set Done: the issue closes with it"; return 2; fi
-  board_for; num="$(stage_issue "$1")" || return 1
+  find_board; num="$(stage_issue "$1")" || return 1
   state="$(issue_state "$num")" || { fail "read #$num"; return 1; }
   if [ "$state" = "CLOSED" ]; then say "phase $1 (#$num) is closed: use reopen to move it again"; return 2; fi
   set_status "$num" "$2" || return 1
@@ -418,9 +426,9 @@ cmd_move() {
 cmd_close() {
   local stage="${1:-}" comment="" num state
   shift
-  [ "${1:-}" = "--comment" ] && comment="$2"
-  [ -n "$stage" ] || { usage; return 2; }
-  board_for; num="$(stage_issue "$stage")" || return 1
+  [ "${1:-}" = "--comment" ] && { comment="$2"; shift 2; }
+  [ -n "$stage" ] && [ $# -eq 0 ] || { usage; return 2; }
+  find_board; num="$(stage_issue "$stage")" || return 1
   state="$(issue_state "$num")" || { fail "read #$num"; return 1; }
   if [ "$state" != "CLOSED" ]; then
     if [ -n "$comment" ]; then gh_write issue close "$num" --repo "$REPO" --comment "$comment" >/dev/null; else gh_write issue close "$num" --repo "$REPO" >/dev/null; fi || { fail "close #$num"; return 1; }
@@ -433,9 +441,9 @@ cmd_close() {
 cmd_reopen() {
   local stage="${1:-}" reason="" num state
   shift
-  [ "${1:-}" = "--reason" ] && reason="$2"
-  [ -n "$stage" ] && [ -n "$reason" ] || { usage; return 2; }
-  board_for; num="$(stage_issue "$stage")" || return 1
+  [ "${1:-}" = "--reason" ] && { reason="$2"; shift 2; }
+  [ -n "$stage" ] && [ -n "$reason" ] && [ $# -eq 0 ] || { usage; return 2; }
+  find_board; num="$(stage_issue "$stage")" || return 1
   state="$(issue_state "$num")" || { fail "read #$num"; return 1; }
   if [ "$state" = "CLOSED" ]; then
     gh_write issue reopen "$num" --repo "$REPO" --comment "Reopened by a loop-back: $reason" >/dev/null || { fail "reopen #$num"; return 1; }
@@ -452,20 +460,24 @@ cmd_new_round() {
   local json unfinished num labels standing
   [ $# -eq 0 ] || { usage; return 2; }
   standing="$(slug "$LAST")"
-  json="$(gh_read issue list --repo "$REPO" --state all --label workflow-stage --limit 100 --json number,state,labels)" || { fail "read the phase issues"; return 1; }
-  unfinished="$(printf '%s' "$json" | jq -r --arg s "$standing" '[.[] | select(.state == "OPEN" and any(.labels[].name; test("^stage-[0-9]-") and . != $s)) | "#\(.number)"] | join(" ")')"
+  json="$(gh_read issue list --repo "$REPO" --state all --label "$ROUND_LABEL" --limit 100 --json number,state,labels)" || { fail "read the phase issues"; return 1; }
+  unfinished="$(printf '%s' "$json" | jq -r --arg s "$standing" --arg p "^${BUILD:+$BUILD-}stage-[0-9]-" '[.[] | select(.state == "OPEN" and any(.labels[].name; test($p) and . != $s)) | "#\(.number)"] | join(" ")')"
   if [ -n "$unfinished" ]; then say "the round is not finished, close these first: $unfinished"; return 2; fi
   while read -r num labels; do
     [ -n "$num" ] || continue
     gh_write issue edit "$num" --repo "$REPO" --remove-label "$labels" >/dev/null || { fail "retire #$num"; continue; }
     if [ "$DRY_RUN" = 1 ]; then say "would retire #$num"; else say "retired #$num"; fi
-  done < <(printf '%s' "$json" | jq -r --arg s "$standing" '.[] | first(.labels[].name | select(test("^stage-[0-9]-") and . != $s)) as $stage | "\(.number) workflow-stage,\($stage)"')
+  done < <(printf '%s' "$json" | jq -r --arg s "$standing" --arg p "^${BUILD:+$BUILD-}stage-[0-9]-" --arg r "$ROUND_LABEL" '.[] | first(.labels[].name | select(test($p) and . != $s)) as $stage | "\(.number) \($r),\($stage)"')
 }
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1; shift ;;
     --repo) REPO="$2"; shift 2 ;;
+    --build)
+      # An empty or missing name must not fall through to the unnamed board.
+      [[ "${2:-}" =~ ^[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$ ]] || { say "bad build name: ${2:-}"; usage; exit 2; }
+      BUILD="$2"; shift 2 ;;
     open|move|close|reopen|new-round) break ;;
     -h|--help) usage; exit 0 ;;
     *) say "unknown option: $1"; usage; exit 2 ;;
@@ -473,6 +485,7 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$REPO" ] && [ $# -gt 0 ] || { usage; exit 2; }
 command="$1"; shift
+scope_names
 load_phases || exit 1
 case "$command" in
   open) cmd_open "$@" ;;
