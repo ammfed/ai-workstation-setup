@@ -1,8 +1,9 @@
-// The skills the workflow playbook maps that come from a pack, each pack pinned to a reviewed commit.
+// The skills that come from a pack, each pack pinned to a reviewed commit.
 // The installer copies these itself instead of using the skills CLI: the CLI installs a skill under
 // its upstream name, so Emil's prototype would replace Matt Pocock's, and pstack's tdd and teach
 // would do the same to his.
 
+import { isUtf8 } from 'node:buffer';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -55,6 +56,24 @@ export const PACKS = {
       'unslop', 'technical-writing', 'typescript-best-practices', 'figure-it-out', 'show-me-your-work', 'swarm', 'tdd', 'teach',
       ...PRINCIPLES,
     ],
+  },
+  higgsfield: {
+    repo: 'higgsfield-ai/skills',
+    ref: '27000402070db19d958789d05b3b52b6f4718d7c',
+    // Each skill is a folder at the root of the repository.
+    dir: '',
+    rename: {},
+    skills: ['generate', 'brandkit', 'faceless-video', 'marketplace-cards', 'product-photoshoot', 'soul-id', 'video-explainer', 'websites', 'youtube-thumbnail']
+      .map((name) => `higgsfield-${name}`),
+  },
+  hyperframes: {
+    repo: 'heygen-com/hyperframes',
+    // Release v0.10.63.
+    ref: '78f4432694ed91817a9be6b62e2c02fb46026855',
+    dir: 'skills',
+    rename: {},
+    // The hyperframes skill sends all media work to media-use.
+    skills: ['hyperframes', 'hyperframes-cli', 'hyperframes-registry', 'media-use'],
   },
 };
 
@@ -118,7 +137,9 @@ function checkout(pack) {
 
 async function copyFile(ctx, source, target, edit) {
   const mode = fs.statSync(source).mode & 0o111 ? 0o755 : undefined;
-  await ctx.writeFile(target, edit(fs.readFileSync(source, 'utf8')), { onConflict: 'replace', mode });
+  const bytes = fs.readFileSync(source);
+  // Fonts and audio are copied byte for byte: reading them as text corrupts them.
+  await ctx.writeFile(target, isUtf8(bytes) ? edit(bytes.toString('utf8')) : bytes, { onConflict: 'replace', mode });
 }
 
 async function installSupport(ctx, pack, source, claude) {

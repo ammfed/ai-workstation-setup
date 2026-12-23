@@ -807,9 +807,10 @@ test('the vision skill comes from its own upstream repository', () => {
   assert.equal(vision?.repo, 'kunchenguid/vision');
 });
 
-test('the default skill set is every skill on offer, so a fresh clone gets the full set', () => {
+// Source: the video and image packs are off by default and offered as picks, and only they are.
+test('the default skill set is every skill on offer but the video and image picks, so a fresh clone gets the full set', () => {
   const q = skills.questions.find((x) => x.key === 'SKILLS');
-  assert.deepEqual([...q.default].sort(), q.choices.map((c) => c.value).sort());
+  assert.deepEqual([...q.default].sort(), q.choices.map((c) => c.value).filter((v) => !['higgsfield-skills', 'hyperframes-skills'].includes(v)).sort());
   const full = ['kun', 'vision', 'grilling', 'teach', 'tdd', 'codebase-design', 'to-spec', 'to-tickets', 'to-questionnaire', 'wayfinder', 'find-docs', 'no-mistakes', 'retro', 'workflow-playbook-6-0-b', 'motion-designer', 'composio-cli'];
   for (const name of full) assert.ok(q.default.includes(name), name);
   assert.deepEqual(q.choices.find((c) => c.value === 'wayfinder').helpers, ['domain-modeling', 'research', 'prototype']);
@@ -852,7 +853,7 @@ test('a rerun adds the skills that are new since the last answer, and keeps a sk
 test('a rerun of an install older than the offered list gets the full default set, but "none" stays none', async () => {
   const all = skills.questions.find((x) => x.key === 'SKILLS').choices.map((c) => c.value);
   const { skills: chosen } = await askSkills({ SKILLS: 'kun,grilling,teach,tdd,codebase-design,find-docs' });
-  assert.deepEqual([...chosen].sort(), [...all].sort());
+  assert.deepEqual([...chosen].sort(), all.filter((v) => !['higgsfield-skills', 'hyperframes-skills'].includes(v)).sort());
   assert.deepEqual((await askSkills({ SKILLS: 'none' })).skills, []);
 });
 
@@ -869,6 +870,49 @@ function skillsDryRun(answers = '', modules = 'skills') {
   });
   return { code: r.status, out: r.stdout + r.stderr };
 }
+
+// Source: the video and image packs are off by default and offered as picks.
+test('the video and image skills are installed only when a person picks them', () => {
+  const plain = skillsDryRun();
+  assert.equal(plain.code, 0, plain.out);
+  assert.doesNotMatch(plain.out, /higgsfield|hyperframes|media-use/);
+  const offered = skills.questions.find((x) => x.key === 'SKILLS').choices.map((c) => c.value).join(',');
+  const picked = skillsDryRun(`SKILLS=higgsfield-skills,hyperframes-skills\nSKILLS_OFFERED=${offered}\n`);
+  assert.equal(picked.code, 0, picked.out);
+  const listed = [...picked.out.matchAll(/would install skill (\S+) from (\S+) at /g)].map((m) => `${m[2]} ${m[1]}`);
+  assert.deepEqual(listed, [
+    ...['generate', 'brandkit', 'faceless-video', 'marketplace-cards', 'product-photoshoot', 'soul-id', 'video-explainer', 'websites', 'youtube-thumbnail']
+      .map((name) => `higgsfield-ai/skills higgsfield-${name}`),
+    ...['hyperframes', 'hyperframes-cli', 'hyperframes-registry', 'media-use'].map((name) => `heygen-com/hyperframes ${name}`),
+  ]);
+});
+
+// Source: each skill is installed as its upstream ships it, and HyperFrames ships fonts and audio.
+// The bytes are the start of a font file in that repository.
+test('a pack skill gets its binary files byte for byte, and writing them again changes nothing', async () => {
+  const home = tempHome();
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  const font = Buffer.from('774f4632000100000000559400100000', 'hex');
+  const upstream = () => {
+    const dir = tempHome();
+    fs.mkdirSync(path.join(dir, 'skills', 'hyperframes', 'fonts'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'skills', 'hyperframes', 'SKILL.md'), '---\nname: hyperframes\n---\n');
+    fs.writeFileSync(path.join(dir, 'skills', 'hyperframes', 'fonts', 'JetBrainsMono-700.woff2'), font);
+    return dir;
+  };
+  const installed = path.join(home, '.claude', 'skills', 'hyperframes', 'fonts', 'JetBrainsMono-700.woff2');
+  const install = () => capture(() => installPack(context(home), PACKS.hyperframes, ['hyperframes'], { fetch: upstream }));
+  try {
+    await install();
+    assert.deepEqual(fs.readFileSync(installed), font);
+    // Without the pin the pack is written again, over the same files.
+    fs.rmSync(path.join(home, '.config', 'ai-workstation-setup', 'skill-pins.json'));
+    await install();
+    assert.deepEqual(backupsOf(home, installed), []);
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  }
+});
 
 test('a skill whose tool is missing is skipped with a clear line, and the run still exits 0', () => {
   const { code, out } = skillsDryRun();
