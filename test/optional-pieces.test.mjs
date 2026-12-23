@@ -29,7 +29,7 @@ import openrouter, { MODEL_CHOICES, withEnv } from '../modules/openrouter/module
 import dotfiles, { parseLinks } from '../modules/dotfiles/module.mjs';
 import preferences from '../modules/preferences/module.mjs';
 import { renderBriefInclude } from '../modules/preferences/render.mjs';
-import skills, { writeBundledSkill } from '../modules/skills/module.mjs';
+import skills, { removeOldPlaybook, writeBundledSkill } from '../modules/skills/module.mjs';
 import { cursorBlinkMs } from '../modules/terminal/module.mjs';
 import { officeNames } from '../templates/pixel-agents/bin/pixel-office-names.mjs';
 import { taskTitle, titleFor } from '../templates/claude-code/bin/firstmate-session-name.mjs';
@@ -594,6 +594,32 @@ test('picking workflow-playbook-6-0-b does not install kun when kun is unticked'
   const withKun = skillsDryRun(`SKILLS=kun,workflow-playbook-6-0-b\nSKILLS_OFFERED=${offered}\n`);
   assert.match(withKun.out, /would install: kun, workflow-playbook-6-0-b\n/);
   assert.equal(withKun.out.match(/skills add kunchenguid\/kun#6c43e629927e2d2387ece67af6b200dc481db600 --skill kun /g)?.length, 1, withKun.out);
+});
+
+// Source: the captain's choice on card card-fm-76-81a86e, "Back it up and remove it", for an old 6.0.a folder.
+test('an old workflow-playbook 6.0.a folder is backed up file by file, removed, and one line says so', async () => {
+  const home = tempHome();
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const dir = path.join(home, '.claude', 'skills', 'workflow-playbook');
+    fs.mkdirSync(path.join(dir, 'principles', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 6.0.a\n');
+    fs.writeFileSync(path.join(dir, 'principles', 'bin', 'principle-check.mjs'), '// the old checker\n');
+    const dry = context(home, { dryRun: true });
+    const previewed = await capture(() => removeOldPlaybook(dry));
+    assert.match(previewed, /would back up and remove the old 6\.0\.a playbook folder/);
+    assert.ok(fs.existsSync(path.join(dir, 'SKILL.md')), 'a dry run removes nothing');
+    const out = await capture(() => removeOldPlaybook(context(home)));
+    assert.equal(fs.existsSync(dir), false, 'the folder is gone');
+    assert.match(out, /removed the old 6\.0\.a playbook folder; a backup of its files is kept under ~\/\.config/);
+    const backups = fs.readdirSync(path.join(home, '.config'), { recursive: true }).map(String);
+    assert.ok(backups.some((n) => /SKILL\.md\.bak-/.test(n)), 'SKILL.md is backed up');
+    assert.ok(backups.some((n) => /principle-check\.mjs\.bak-/.test(n)), 'the checker is backed up');
+    await capture(() => removeOldPlaybook(context(home)));
+    assert.ok(!fs.existsSync(dir), 'a second run finds nothing to do');
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  }
 });
 
 // Source: the captain's choice to track the default branch and accept only the playbook major this setup is written for (6.x).
@@ -1804,7 +1830,7 @@ test('a 6.0 playbook is accepted and gets the checker, and a 7.x playbook is ref
     await capture(() => choice.after(context(home)));
     assert.ok(fs.existsSync(path.join(dir, 'principles', 'bin', 'principle-check.mjs')), `${name} gets the checker`);
     fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 7.0\n');
-    await assert.rejects(async () => choice.after(context(home)), /serves playbook 7,/);
+    await assert.rejects(async () => choice.after(context(home)), /serves playbook 7, and this setup is written for 6\.x/);
   } finally {
     delete process.env.CLAUDE_CONFIG_DIR;
   }

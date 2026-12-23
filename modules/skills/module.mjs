@@ -11,23 +11,38 @@ import { PACKS, installPack, installedName } from './packs.mjs';
 export const WORKFLOW_REPO = 'ammfed/infinitary-workflow';
 const PLAYBOOK = 'workflow-playbook-6-0-b';
 
-// The pointers this setup writes (rule ids in the preferences, the checker) are for playbook 6.0.b.
+// The pointers this setup writes (rule ids in the preferences, the checker) are for playbook 6.x.
 // The skills CLI installs the repository's default branch, so a later major version must stop here
 // instead of installing rules these pointers no longer match.
-const PLAYBOOK_MAJORS = [6];
-const playbookMajor = (ctx, name = PLAYBOOK) => {
+const PLAYBOOK_MAJOR = 6;
+const playbookMajor = (ctx) => {
   try {
-    const text = fs.readFileSync(path.join(claudeDir(ctx), 'skills', name, 'SKILL.md'), 'utf8');
+    const text = fs.readFileSync(path.join(claudeDir(ctx), 'skills', PLAYBOOK, 'SKILL.md'), 'utf8');
     return Number(text.match(/^# Workflow playbook (\d+)\./m)?.[1]) || null;
   } catch {
     return null;
   }
 };
 
-function checkPlaybookMajor(ctx, name = PLAYBOOK) {
+function checkPlaybookMajor(ctx) {
   if (ctx.dryRun) return;
-  const major = playbookMajor(ctx, name);
-  if (!PLAYBOOK_MAJORS.includes(major)) throw new Error(`the workflow repository now serves playbook ${major ?? 'of an unknown version'}, and this setup is written for ${PLAYBOOK_MAJORS.join('.x, ')}.x; update this setup first`);
+  const major = playbookMajor(ctx);
+  if (major !== PLAYBOOK_MAJOR) throw new Error(`the workflow repository now serves playbook ${major ?? 'of an unknown version'}, and this setup is written for ${PLAYBOOK_MAJOR}.x; update this setup first`);
+}
+
+const filesIn = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesIn(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+
+/**
+ * The 6.0.a playbook this setup used to install, left in ~/.claude/skills/workflow-playbook by an
+ * earlier run. Every file of it is backed up, then the folder is removed, with one line saying so.
+ */
+export function removeOldPlaybook(ctx) {
+  const dir = path.join(claudeDir(ctx), 'skills', 'workflow-playbook');
+  if (!fs.existsSync(dir)) return;
+  if (ctx.dryRun) return ctx.info(`would back up and remove the old 6.0.a playbook folder; ${PLAYBOOK} replaces it`);
+  for (const file of filesIn(dir)) ctx.backup(file);
+  fs.rmSync(dir, { recursive: true, force: true });
+  ctx.ok(`removed the old 6.0.a playbook folder; a backup of its files is kept under ~/.config, and ${PLAYBOOK} replaces it`);
 }
 
 /**
@@ -40,8 +55,8 @@ export async function writeBundledSkill(ctx, name) {
 }
 
 /** The principle checker the playbook's rules run, written into the folder the skills CLI installed. */
-export async function writePrincipleChecker(ctx, name = PLAYBOOK) {
-  const file = path.join(claudeDir(ctx), 'skills', name, 'principles', 'bin', 'principle-check.mjs');
+export async function writePrincipleChecker(ctx) {
+  const file = path.join(claudeDir(ctx), 'skills', PLAYBOOK, 'principles', 'bin', 'principle-check.mjs');
   return ctx.writeFile(file, ctx.template('principles/bin/principle-check.mjs'), { onConflict: 'ask' });
 }
 
@@ -250,6 +265,7 @@ export default {
   ],
 
   async install(ctx) {
+    removeOldPlaybook(ctx);
     const chosen = chosenSkills(ctx);
     if (!chosen.length) ctx.ok('no skills selected');
     const opts = { update: Boolean(ctx.get('SKILLS_UPDATE')) };
