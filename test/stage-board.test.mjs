@@ -22,7 +22,7 @@ db.log.push(args.join(' '));
 const flag = (name) => { const i = args.indexOf(name); return i < 0 ? undefined : args[i + 1]; };
 const out = (value) => process.stdout.write(typeof value === 'string' ? value + '\n' : JSON.stringify(value));
 const issue = (n) => db.issues.find((i) => i.number === Number(n));
-const board = () => db.projects[0];
+const board = (n = args[2]) => db.projects.find((p) => p.number === Number(n));
 const [a, b] = args;
 if (a === 'label' && b === 'create') {
   if (!db.labels.includes(args[2])) db.labels.push(args[2]);
@@ -47,9 +47,10 @@ if (a === 'label' && b === 'create') {
   else i.body = fs.readFileSync(flag('--body-file'), 'utf8');
 } else if (a === 'api' && args[1] === 'graphql') {
   const input = JSON.parse(fs.readFileSync(0, 'utf8'));
-  if (input.query.includes('createProjectV2View')) board().views.push({ name: 'Stages', layout: 'BOARD_LAYOUT', verticalGroupByFields: { nodes: [{ name: 'Status' }] } });
-  else if (input.query.includes('views(')) out({ data: { node: { views: { nodes: board().views } } } });
-  else board().statusOptions = input.variables.o.map((o) => o.name);
+  const of = db.projects.find((p) => p.id === (input.variables.p ?? input.variables.f.slice(3)));
+  if (input.query.includes('createProjectV2View')) of.views.push({ name: 'Stages', layout: 'BOARD_LAYOUT', verticalGroupByFields: { nodes: [{ name: 'Status' }] } });
+  else if (input.query.includes('views(')) out({ data: { node: { views: { nodes: of.views } } } });
+  else of.statusOptions = input.variables.o.map((o) => o.name);
 } else if (a === 'api') {
   const path = args.find((x) => x.startsWith('repos/'));
   const [, , , , n, kind] = path.split('/');
@@ -63,19 +64,20 @@ if (a === 'label' && b === 'create') {
 } else if (a === 'project' && b === 'list') {
   out({ projects: db.projects.map(({ number, id, title }) => ({ number, id, title })) });
 } else if (a === 'project' && b === 'create') {
-  db.projects.push({ number: 1, id: 'PVT_1', title: flag('--title'), linked: false, statusOptions: ['Todo', 'In Progress', 'Done'], views: [{ name: 'View 1', layout: 'TABLE_LAYOUT' }], items: [] });
+  const number = db.projects.length + 1;
+  db.projects.push({ number, id: 'PVT_' + number, title: flag('--title'), linked: false, statusOptions: ['Todo', 'In Progress', 'Done'], views: [{ name: 'View 1', layout: 'TABLE_LAYOUT' }], items: [] });
 } else if (a === 'project' && b === 'link') {
   board().linked = true;
 } else if (a === 'project' && b === 'field-list') {
-  out({ fields: [{ id: 'F1', name: 'Status', options: board().statusOptions.map((name) => ({ id: 'O-' + name, name })) }] });
+  out({ fields: [{ id: 'F1_' + board().id, name: 'Status', options: board().statusOptions.map((name) => ({ id: 'O-' + name, name })) }] });
 } else if (a === 'project' && b === 'item-add') {
   const number = Number(flag('--url').split('/').pop());
-  if (!board().items.some((i) => i.number === number)) board().items.push({ id: 'I' + number, number, status: null });
+  if (!board(args[2]).items.some((i) => i.number === number)) board(args[2]).items.push({ id: 'I' + number, number, status: null });
 } else if (a === 'project' && b === 'item-list') {
   if (process.env.GH_FAIL_ITEMS) { process.stderr.write('stand-in gh: HTTP 502\n'); process.exit(1); }
   out({ items: board().items.map((i) => ({ id: i.id, content: { number: i.number }, ...(i.status ? { status: i.status } : {}) })) });
 } else if (a === 'project' && b === 'item-edit') {
-  board().items.find((i) => i.id === flag('--id')).status = flag('--single-select-option-id').slice(2);
+  db.projects.find((p) => p.id === flag('--project-id')).items.find((i) => i.id === flag('--id')).status = flag('--single-select-option-id').slice(2);
 } else {
   process.stderr.write('stand-in gh: unhandled ' + args.join(' ') + '\n');
   process.exit(1);
@@ -394,6 +396,88 @@ test('a route with a phase the version does not have is refused, and nothing is 
     assert.equal(result.status, 1);
     assert.match(result.stdout, /bad phase in route: 10/);
     assert.throws(() => h.read(), /ENOENT/, 'gh was never called');
+  } finally {
+    h.done();
+  }
+});
+
+// Intent: one repository holds a separate stage board for each of several builds, and builds never share or overwrite
+// each other's phase issues (the ask to let the script serve several builds per repository).
+const round = (h, build, goal, ...args) =>
+  h.run(...(build ? ['--build', build] : []), ...(args.length ? args : ['open', '--goal', goal, '--dead-end', 'The lab drops out', '--route', '1,6,9']));
+const snapshot = (db, board) => JSON.stringify({ issues: db.issues.slice(board * 4, board * 4 + 4), board: db.projects[board] });
+
+test('each build gets its own phase issues, map and board, and leaves the others as they were', () => {
+  const h = harness();
+  try {
+    assert.equal(round(h, '', 'The first board').status, 0);
+    const unnamed = snapshot(h.read(), 0);
+    const first = round(h, 'alpha', 'Build alpha');
+    assert.equal(first.status, 0, first.stderr);
+    const alpha = snapshot(h.read(), 1);
+    assert.equal(round(h, 'beta', 'Build beta').status, 0);
+    const db = h.read();
+    assert.equal(snapshot(db, 0), unnamed);
+    assert.equal(snapshot(db, 1), alpha);
+    assert.deepEqual(db.issues.slice(4).map((i) => i.title), [
+      'alpha: Phase 1: Get ready', 'alpha: Phase 6: Build', 'alpha: Phase 9: Grow', 'alpha: project map',
+      'beta: Phase 1: Get ready', 'beta: Phase 6: Build', 'beta: Phase 9: Grow', 'beta: project map',
+    ]);
+    assert.deepEqual(db.issues[4].labels, ['alpha-workflow', 'alpha-stage-1-get-ready']);
+    assert.deepEqual(db.projects.map((p) => p.title), ['demo workflow', 'demo alpha workflow', 'demo beta workflow']);
+    assert.deepEqual(db.projects.map((p) => p.items.map((i) => i.number).sort((a, b) => a - b)), [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]]);
+    assert.match(db.issues[7].body, /\*\*Goal\.\*\* Build alpha/);
+    assert.match(db.issues[11].body, /\*\*Goal\.\*\* Build beta/);
+    assert.doesNotMatch(db.issues[11].body, /alpha/, 'the map lists only its own build');
+    assert.equal(round(h, 'beta', 'Build beta').status, 0);
+    assert.equal(h.read().issues.length, 12, 'a second open of a build files nothing');
+  } finally {
+    h.done();
+  }
+});
+
+test('move, close, reopen and new-round act on the named build only, and no other open build holds it back', () => {
+  const h = harness();
+  try {
+    for (const build of ['', 'alpha', 'beta']) assert.equal(round(h, build, `Goal ${build}`).status, 0);
+    const before = h.read();
+    const others = [snapshot(before, 0), snapshot(before, 1)];
+    const untouched = () => assert.deepEqual([snapshot(h.read(), 0), snapshot(h.read(), 1)], others);
+    for (const args of [['move', '6', 'Waiting for you'], ['close', '1'], ['reopen', '1', '--reason', 'x'], ['close', '1'], ['close', '6']]) {
+      const result = round(h, 'beta', '', ...args);
+      assert.equal(result.status, 0, result.stderr);
+      untouched();
+    }
+    const retired = round(h, 'beta', '', 'new-round');
+    assert.equal(retired.status, 0, retired.stdout);
+    untouched();
+    assert.deepEqual(h.read().issues.slice(8).map((i) => i.labels.length), [0, 0, 2, 1], 'its finished phases retire; Grow and the map stay');
+
+    // And the unnamed board is not held back or retired by an open build.
+    round(h, '', '', 'close', '1');
+    round(h, '', '', 'close', '6');
+    const plain = round(h, '', '', 'new-round');
+    assert.equal(plain.status, 0, plain.stdout);
+    assert.equal(snapshot(h.read(), 1), others[1]);
+  } finally {
+    h.done();
+  }
+});
+
+test('a bad or misplaced build name is refused and changes nothing', () => {
+  const h = harness();
+  try {
+    round(h, '', 'The first board');
+    const before = JSON.stringify(h.read());
+    for (const args of [
+      ['--build', '', 'close', '1'], ['--build', 'Alpha', 'close', '1'], ['--build', 'a b', 'close', '1'], ['--build', 'a'.repeat(31), 'close', '1'],
+      ['close', '1', '--build', 'alpha'], ['close', '1', '--comment', 'x', '--build', 'alpha'], ['reopen', '1', '--reason', 'x', '--build', 'alpha'],
+    ]) {
+      assert.notEqual(h.run(...args).status, 0, args.join(' '));
+      assert.equal(JSON.stringify(h.read()), before, args.join(' '));
+    }
+    const missing = spawnSync('bash', [`${h.dir}/stage-board.sh`, '--repo', 'owner/demo', '--build'], { encoding: 'utf8', timeout: 10000 });
+    assert.equal(missing.status, 2, 'a name left out ends the run');
   } finally {
     h.done();
   }
