@@ -80,7 +80,9 @@ skill runs; this setup only installs them.
 
 The packs below are pinned to a reviewed commit, so they change only when this setup moves the
 pin. A rerun keeps a skill already at its pin, local edits included. When the pin moves, the
-files are replaced and the old ones are kept in the backups folder.
+files are replaced and the old ones are kept in the backups folder. Setups before 2026.12.23.2
+copied pictures, fonts and audio as text, which broke them; a rerun copies just those files again,
+once, and keeps the broken ones in the backups folder.
 
 **Matt Pocock**, from [mattpocock/skills](https://github.com/mattpocock/skills), one choice each:
 ask-matt, matt-code-review, improve-codebase-architecture, implement, pr, wizard. `matt-code-review` is his `code-review`, renamed because Claude Code has its own

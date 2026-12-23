@@ -914,6 +914,63 @@ test('a pack skill gets its binary files byte for byte, and writing them again c
   }
 });
 
+// Source: a rerun replaces the copies an older setup broke, which it made by copying every file as
+// text; pstack's guide pictures are JPEG files. The bytes are the start of a JPEG file.
+test('a rerun over a copy an older setup broke rewrites its pictures and keeps its text edits', async () => {
+  const home = tempHome();
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  const claude = path.join(home, '.claude');
+  const jpeg = Buffer.from('ffd8ffe000104a46494600010100', 'hex');
+  const broken = Buffer.from(jpeg.toString('utf8'));
+  const upstream = () => {
+    const root = path.join(tempHome(), 'harness', 'pstack', 'claude-code');
+    const put = (rel, content) => {
+      fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+      fs.writeFileSync(path.join(root, rel), content);
+    };
+    put('skills/poteto-help/SKILL.md', '---\nname: poteto-help\n---\n');
+    put('skills/poteto-help/router.jpg', jpeg);
+    put('README.md', '# pstack\n');
+    put('docs/guide/README.md', '# Guide\n');
+    put('docs/guide/images/router.jpg', jpeg);
+    put('agents/poteto.md', '---\nname: poteto\n---\n');
+    return path.resolve(root, '../../..');
+  };
+  const files = {
+    'skills/poteto-help/SKILL.md': '---\nname: poteto-help\n---\nA local rule.\n',
+    'skills/poteto-help/router.jpg': broken,
+    'pstack/README.md': '# pstack\n',
+    'pstack/docs/guide/README.md': '# Guide\nA local note.\n',
+    'pstack/docs/guide/images/router.jpg': broken,
+    'agents/poteto.md': '---\nname: poteto\n---\n',
+  };
+  const install = (fetch) => capture(() => installPack(context(home), PACKS.pstack, ['poteto-help'], { fetch }));
+  try {
+    // The copy an older setup left: at the pin, with its pictures broken and two local edits since.
+    for (const [rel, content] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(claude, rel)), { recursive: true });
+      fs.writeFileSync(path.join(claude, rel), content);
+    }
+    fs.mkdirSync(path.join(home, '.config', 'ai-workstation-setup'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.config', 'ai-workstation-setup', 'skill-pins.json'), JSON.stringify({ 'poteto-help': PACKS.pstack.ref, 'cursor/plugins support files': PACKS.pstack.ref }));
+    const plan = await capture(() => installPack(context(home, { dryRun: true }), PACKS.pstack, ['poteto-help'], { fetch: () => assert.fail('a dry run fetches nothing') }));
+    assert.deepEqual(plan.match(/would copy .*/g), ['would copy any pictures, fonts or audio in skill poteto-help and the docs and agents of cursor/plugins again, in case an earlier setup broke them']);
+    await install(upstream);
+    for (const rel of ['skills/poteto-help/router.jpg', 'pstack/docs/guide/images/router.jpg']) {
+      assert.deepEqual(fs.readFileSync(path.join(claude, rel)), jpeg, rel);
+      assert.deepEqual(backupsOf(home, path.join(claude, rel)).map((f) => fs.readFileSync(f)), [broken], rel);
+    }
+    for (const rel of ['skills/poteto-help/SKILL.md', 'pstack/docs/guide/README.md']) {
+      assert.equal(fs.readFileSync(path.join(claude, rel), 'utf8'), files[rel], rel);
+      assert.deepEqual(backupsOf(home, path.join(claude, rel)), [], rel);
+    }
+    const again = await install(() => assert.fail('nothing to fetch once the copy is repaired'));
+    assert.match(again, /skill poteto-help already installed at /);
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  }
+});
+
 test('a skill whose tool is missing is skipped with a clear line, and the run still exits 0', () => {
   const { code, out } = skillsDryRun();
   assert.equal(code, 0, out);
@@ -1920,7 +1977,7 @@ test("the pstack pack sets every helper role to the session's model and keeps a 
   try {
     // The pack's docs and agents are already at this pin, so only the rule is left to write.
     fs.mkdirSync(path.join(home, '.config', 'ai-workstation-setup'), { recursive: true });
-    fs.writeFileSync(path.join(home, '.config', 'ai-workstation-setup', 'skill-pins.json'), JSON.stringify({ 'cursor/plugins support files': PACKS.pstack.ref }));
+    fs.writeFileSync(path.join(home, '.config', 'ai-workstation-setup', 'skill-pins.json'), JSON.stringify({ 'cursor/plugins support files': PACKS.pstack.ref, 'copied byte for byte': ['cursor/plugins support files'] }));
     await install();
     const roles = fs.readFileSync(rule, 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split(': '));
     assert.deepEqual(roles.map(([role]) => role), ['feature, refactoring', 'bug-fix', 'perf-issue', 'hillclimb', 'judgment and prose', 'arena runners', 'arena cross-judge pool', 'swarm workers', 'interrogate reviewers']);
