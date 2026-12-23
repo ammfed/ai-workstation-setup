@@ -576,6 +576,10 @@ test('after the playbook is downloaded the installer adds the principle checker,
     assert.equal(spawnSync(process.execPath, [checker, path.join(home, 'good.html')]).status, 0, 'the installed checker passes a good page');
     assert.equal(spawnSync(process.execPath, [checker, path.join(home, 'bad.html')]).status, 1, 'and fails a page with an icon-only button');
     assert.match(await capture(() => choice.after(context(home))), /principle-check\.mjs is already up to date/);
+    // The playbook's stage-board.md names the script beside it; Windows has no executable bit.
+    const board = path.join(dir, 'workflow-playbook-6-0-b', 'stage-board.sh');
+    assert.equal(fs.readFileSync(board, 'utf8'), fs.readFileSync(path.join(repoRoot, 'templates', 'stage-board', 'stage-board.sh'), 'utf8'));
+    if (process.platform !== 'win32') assert.equal(fs.statSync(board).mode & 0o111, 0o111, 'the installed script is executable');
     fs.appendFileSync(path.join(dir, 'shot-prompts', 'SKILL.md'), '\nA local rule.\n');
     assert.match(await capture(() => writeBundledSkill(context(home), 'shot-prompts')), /local edit/);
     assert.match(fs.readFileSync(path.join(dir, 'shot-prompts', 'SKILL.md'), 'utf8'), /A local rule\./);
