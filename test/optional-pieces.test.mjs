@@ -596,7 +596,7 @@ test('picking workflow-playbook-6-0-b does not install kun when kun is unticked'
   assert.equal(withKun.out.match(/skills add kunchenguid\/kun#6c43e629927e2d2387ece67af6b200dc481db600 --skill kun /g)?.length, 1, withKun.out);
 });
 
-// Source: the captain's choice on card card-fm-76-81a86e, "Back it up and remove it", for an old 6.0.a folder.
+// Source: the owner's choice to back up and remove an old 6.0.a folder.
 test('an old workflow-playbook 6.0.a folder is backed up file by file, removed, and one line says so', async () => {
   const home = tempHome();
   process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
@@ -622,7 +622,7 @@ test('an old workflow-playbook 6.0.a folder is backed up file by file, removed, 
   }
 });
 
-// Source: the captain's choice on card card-fm-76-81a86e, "Back it up and remove it", for an old 6.0.a folder.
+// Source: the owner's choice to back up and remove an old 6.0.a folder.
 // The skills CLI installs a global skill into ~/.agents and links it into Claude Code; its lock file tracks it.
 // The CLI call is stubbed here so the test stays offline; the live CLI removal is recorded in the evidence folder.
 test('an old 6.0.a playbook the skills CLI installed is backed up and handed to the CLI to remove, with its link', async () => {
