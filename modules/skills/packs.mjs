@@ -188,9 +188,10 @@ export async function installPack(ctx, pack, names, { fetch = checkout } = {}) {
   if (!due.length && !repair.length && !supportDue && !supportRepair) return;
   if (ctx.dryRun) {
     for (const name of due) ctx.info(`would install skill ${installedName(pack, name)} from ${pack.repo} at ${pack.ref.slice(0, 7)}`);
-    for (const name of repair) ctx.info(`would copy any pictures, fonts or audio of skill ${installedName(pack, name)} again from ${pack.repo} at ${pack.ref.slice(0, 7)}, as an earlier setup broke them`);
     if (supportDue) ctx.info(`would write the docs and agents of ${pack.repo} under ${claude}`);
-    if (supportRepair) ctx.info(`would copy any pictures, fonts or audio in the docs and agents of ${pack.repo} again, as an earlier setup broke them`);
+    // One line per pack: which files are binary is known only after the fetch.
+    const repaired = [repair.length && `${repair.length} skill${repair.length === 1 ? '' : 's'}`, supportRepair && 'the docs and agents'].filter(Boolean).join(' and ');
+    if (repaired) ctx.info(`would copy any pictures, fonts or audio in ${repaired} of ${pack.repo} again, in case an earlier setup broke them`);
     return;
   }
   const source = fetch(pack);
