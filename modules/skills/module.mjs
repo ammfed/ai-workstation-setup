@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Skip } from '../../lib/context.mjs';
 import { runComposio } from '../agent-clis/tools.mjs';
-import { allowModelInvocation, claudeDir, installSkill, skillInstalled } from '../../lib/claude.mjs';
+import { allowModelInvocation, claudeDir, installSkill, skillInstalled, skillTracked } from '../../lib/claude.mjs';
 import { PACKS, installPack, installedName } from './packs.mjs';
 
 // The workflow playbook and its companions live in the public workflow repository, and the skills
@@ -33,15 +33,19 @@ function checkPlaybookMajor(ctx) {
 const filesIn = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesIn(path.join(dir, e.name)) : [path.join(dir, e.name)]));
 
 /**
- * The 6.0.a playbook this setup used to install, left in ~/.claude/skills/workflow-playbook by an
- * earlier run. Every file of it is backed up, then the folder is removed, with one line saying so.
+ * The 6.0.a playbook this setup used to install, left by an earlier run. Every file of it is backed
+ * up first. The skills CLI puts a global skill in ~/.agents and links it into Claude Code, so when its
+ * lock file tracks the old playbook the CLI removes the copy, the link and the lock entry; a plain
+ * folder is removed directly. The CLI runs with the person's home, never the process's own.
  */
-export function removeOldPlaybook(ctx) {
-  const dir = path.join(claudeDir(ctx), 'skills', 'workflow-playbook');
-  if (!fs.existsSync(dir)) return;
+export async function removeOldPlaybook(ctx) {
+  const link = path.join(claudeDir(ctx), 'skills', 'workflow-playbook');
+  const tracked = skillTracked(ctx, 'workflow-playbook');
+  if (!fs.existsSync(link) && !tracked) return;
   if (ctx.dryRun) return ctx.info(`would back up and remove the old 6.0.a playbook folder; ${PLAYBOOK} replaces it`);
-  for (const file of filesIn(dir)) ctx.backup(file);
-  fs.rmSync(dir, { recursive: true, force: true });
+  if (fs.existsSync(link)) for (const file of filesIn(link)) ctx.backup(file);
+  if (tracked) await ctx.run('npx -y skills remove workflow-playbook -g -a claude-code -y', { env: { HOME: ctx.home, USERPROFILE: ctx.home } });
+  fs.rmSync(link, { recursive: true, force: true });
   ctx.ok(`removed the old 6.0.a playbook folder; a backup of its files is kept under ~/.config, and ${PLAYBOOK} replaces it`);
 }
 
@@ -265,7 +269,7 @@ export default {
   ],
 
   async install(ctx) {
-    removeOldPlaybook(ctx);
+    await ctx.step('remove the old 6.0.a playbook', () => removeOldPlaybook(ctx));
     const chosen = chosenSkills(ctx);
     if (!chosen.length) ctx.ok('no skills selected');
     const opts = { update: Boolean(ctx.get('SKILLS_UPDATE')) };

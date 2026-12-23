@@ -622,6 +622,36 @@ test('an old workflow-playbook 6.0.a folder is backed up file by file, removed, 
   }
 });
 
+// Source: the captain's choice on card card-fm-76-81a86e, "Back it up and remove it", for an old 6.0.a folder.
+// The skills CLI installs a global skill into ~/.agents and links it into Claude Code; its lock file tracks it.
+// The CLI call is stubbed here so the test stays offline; the live CLI removal is recorded in the evidence folder.
+test('an old 6.0.a playbook the skills CLI installed is backed up and handed to the CLI to remove, with its link', async () => {
+  const home = tempHome();
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const target = path.join(home, '.agents', 'skills', 'workflow-playbook');
+    fs.mkdirSync(path.join(target, 'principles', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(target, 'SKILL.md'), '# Workflow playbook 6.0.a\n');
+    fs.writeFileSync(path.join(target, 'principles', 'bin', 'principle-check.mjs'), '// the old checker\n');
+    fs.writeFileSync(path.join(home, '.agents', '.skill-lock.json'), JSON.stringify({ version: 3, skills: { 'workflow-playbook': { source: 'ammfed/infinitary-workflow' } } }));
+    fs.mkdirSync(path.join(home, '.claude', 'skills'), { recursive: true });
+    const link = path.join(home, '.claude', 'skills', 'workflow-playbook');
+    fs.symlinkSync(target, link, 'dir');
+    const ctx = context(home);
+    const calls = [];
+    ctx.run = async (cmd, opts) => calls.push({ cmd, env: opts?.env });
+    await capture(() => removeOldPlaybook(ctx));
+    assert.deepEqual(calls.map((c) => c.cmd), ['npx -y skills remove workflow-playbook -g -a claude-code -y'], 'the CLI removes the tracked skill');
+    assert.equal(calls[0].env.HOME, home, 'the CLI runs with the person home');
+    assert.throws(() => fs.lstatSync(link), /ENOENT/, 'the link is gone');
+    const backups = fs.readdirSync(path.join(home, '.config'), { recursive: true }).map(String);
+    assert.ok(backups.some((n) => /SKILL\.md\.bak-/.test(n)), 'SKILL.md is backed up before the removal');
+    assert.ok(backups.some((n) => /principle-check\.mjs\.bak-/.test(n)), 'the checker is backed up before the removal');
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  }
+});
+
 // Source: the captain's choice to track the default branch and accept only the playbook major this setup is written for (6.x).
 test('a downloaded playbook of another major version stops the step before the checker is written', async () => {
   const home = tempHome();
