@@ -6,8 +6,9 @@ import { allowModelInvocation, claudeDir, installSkill, skillInstalled, skillTra
 import { PACKS, installPack, installedName } from './packs.mjs';
 
 // The workflow playbook and its companions live in the public workflow repository, and the skills
-// CLI installs them from its skills/workflow-playbook-6-0-b folder, like every other skill here. Only
-// the principle checker stays in this repo: the workflow repository holds no script for the playbook.
+// CLI installs them from its skills/workflow-playbook-6-0-b folder, like every other skill here. The
+// principle checker and the stage board script stay in this repo: the workflow repository holds no
+// script for the playbook.
 export const WORKFLOW_REPO = 'ammfed/infinitary-workflow';
 const PLAYBOOK = 'workflow-playbook-6-0-b';
 
@@ -62,6 +63,12 @@ export async function writeBundledSkill(ctx, name) {
 export async function writePrincipleChecker(ctx) {
   const file = path.join(claudeDir(ctx), 'skills', PLAYBOOK, 'principles', 'bin', 'principle-check.mjs');
   return ctx.writeFile(file, ctx.template('principles/bin/principle-check.mjs'), { onConflict: 'ask' });
+}
+
+/** The stage board script the playbook's stage-board.md names. It reads the phases from the SKILL.md beside it. */
+export async function writeStageBoard(ctx) {
+  const file = path.join(claudeDir(ctx), 'skills', PLAYBOOK, 'stage-board.sh');
+  return ctx.writeFile(file, ctx.template('stage-board/stage-board.sh'), { onConflict: 'ask', mode: 0o755 });
 }
 
 // Kun is pinned to a reviewed commit, the way no-mistakes is pinned to its tool's tag. The kun
@@ -174,6 +181,7 @@ const SKILLS = [
     after: async (ctx) => {
       checkPlaybookMajor(ctx);
       await writePrincipleChecker(ctx);
+      await writeStageBoard(ctx);
       await writeBundledSkill(ctx, 'government-build-style');
       await writeBundledSkill(ctx, 'shot-prompts');
     },
