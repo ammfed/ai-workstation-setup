@@ -2,6 +2,7 @@
 
 One line per merge to main, newest first. The release workflow writes it; do not edit it by hand.
 
+- **2026.12.23.2** 2026-12-23 feat(skills): offer the Higgsfield and HyperFrames skills as opt-in picks
 - **2026.12.23** 2026-12-23 feat(skills)!: remove workflow playbook 6.0.a
 - **2026.12.22.6** 2026-12-22 feat: add an Infinitary preset and the friend path for it
 - **2026.12.22.5** 2026-12-22 feat(skills): add the skills both workflow playbooks map
