@@ -954,7 +954,7 @@ test('a rerun over a copy an older setup broke rewrites its pictures and keeps i
     fs.mkdirSync(path.join(home, '.config', 'ai-workstation-setup'), { recursive: true });
     fs.writeFileSync(path.join(home, '.config', 'ai-workstation-setup', 'skill-pins.json'), JSON.stringify({ 'poteto-help': PACKS.pstack.ref, 'cursor/plugins support files': PACKS.pstack.ref }));
     const plan = await capture(() => installPack(context(home, { dryRun: true }), PACKS.pstack, ['poteto-help'], { fetch: () => assert.fail('a dry run fetches nothing') }));
-    assert.deepEqual(plan.match(/would copy .*/g), ['would copy any pictures, fonts or audio in 1 skill and the docs and agents of cursor/plugins again, in case an earlier setup broke them']);
+    assert.deepEqual(plan.match(/would copy .*/g), ['would copy any pictures, fonts or audio in skill poteto-help and the docs and agents of cursor/plugins again, in case an earlier setup broke them']);
     await install(upstream);
     for (const rel of ['skills/poteto-help/router.jpg', 'pstack/docs/guide/images/router.jpg']) {
       assert.deepEqual(fs.readFileSync(path.join(claude, rel)), jpeg, rel);
