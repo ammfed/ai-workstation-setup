@@ -57,8 +57,10 @@ function installGitleaks(ctx) {
     ].join('; '),
   );
 }
-// Infinitary's card tools, as Claude Code names them; the card voice hook covers these and nothing else.
-export const CARD_VOICE_MATCHER = '^mcp__infinitary__(emit_card|reply)$';
+// Where Infinitary's card calls reach a hook (its docs/hooks.md, "The wire"): Bash for a crewmate
+// served the app's tools as commands, mcp__infinitary__app_command under a sandbox policy, and the
+// tool names for a build that serves them as tools. The hook reads only card calls among them.
+export const CARD_VOICE_MATCHER = '^(Bash|mcp__infinitary__(emit_card|reply|app_command))$';
 
 export const GITLEAKS = {
   name: 'gitleaks',
@@ -563,8 +565,8 @@ export default {
       setHook(ctx, 'PreToolUse', hookPlace(ctx, 'git-guard.mjs'), `node "${script}"`, { matcher: 'Bash' });
     });
 
-    // A PreToolUse hook on Infinitary's emit_card and reply tools that refuses a card whose words
-    // break the writing rules; see templates/claude-code/bin/card-voice.mjs. Answering no removes it.
+    // A PreToolUse hook on Infinitary's card calls that refuses a card whose words break the
+    // writing rules; see templates/claude-code/bin/card-voice.mjs. Answering no removes it.
     await ctx.step('card voice hook', async () => {
       if (!ctx.get('CLAUDE_CARD_VOICE')) return removeHook(ctx, 'PreToolUse', hookPlace(ctx, 'card-voice.mjs'));
       const script = path.join(claudeDir(ctx), 'hooks', 'card-voice.mjs');
@@ -574,7 +576,9 @@ export default {
       const hooks = ['CLAUDE_GIT_GUARD', 'CLAUDE_HELPER_MODEL_GATE', 'CLAUDE_CONTEXT_REMINDER']
         .filter((key) => ctx.get(key))
         .map((key) => `${key.slice('CLAUDE_'.length).toLowerCase().replaceAll('_', '-')}.mjs`);
-      ctx.todo(`Infinitary runs no hook until you turn it on: open Settings, General, Hooks, turn the Hooks row on, then press Turn on beside each of these: ${[...hooks, 'card-voice.mjs'].join(', ')}`);
+      // Infinitary keeps running the copy it approved until Turn on is pressed again for a hook it
+      // shows as Changed, so an update reaches it only after that press.
+      ctx.todo(`Infinitary runs no hook until you turn it on: open Settings, General, Hooks, turn the Hooks row on, then press Turn on beside each of these, and again beside any marked Changed: ${[...hooks, 'card-voice.mjs'].join(', ')}`);
     });
 
     // gitleaks before every commit, through git's global hooks folder. A hooks folder that is
