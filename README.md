@@ -113,7 +113,7 @@ brackets; nothing is vendored. Items marked optional are off until you pick them
    Already have an `answers.env` here? Do not copy over it; set the preset's lines in it instead.
 3. In Infinitary, open Settings, General, turn the Hooks row on, then press Turn on for git-guard, helper-model-gate, context-reminder and card-voice.
 
-The workflow repository holds no private projects. [docs/route.md](docs/route.md) shows where each skill fits in a software project.
+[docs/route.md](docs/route.md) shows where each skill fits in a software project.
 
 ## Quick start
 

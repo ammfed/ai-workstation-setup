@@ -687,7 +687,6 @@ test('the vision skill comes from its own upstream repository', () => {
   assert.equal(vision?.repo, 'kunchenguid/vision');
 });
 
-// Source: the video and image packs are off by default and offered as picks, and only they are.
 test('the bundled shot-prompts and government-build-style skills are written from their templates, and a local edit is kept', async () => {
   const home = tempHome();
   process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
@@ -707,6 +706,7 @@ test('the bundled shot-prompts and government-build-style skills are written fro
   }
 });
 
+// Source: the video and image packs are off by default and offered as picks, and only they are.
 test('the default skill set is every skill on offer but the video and image picks, so a fresh clone gets the full set', () => {
   const q = skills.questions.find((x) => x.key === 'SKILLS');
   assert.deepEqual([...q.default].sort(), q.choices.map((c) => c.value).filter((v) => !['higgsfield-skills', 'hyperframes-skills'].includes(v)).sort());
