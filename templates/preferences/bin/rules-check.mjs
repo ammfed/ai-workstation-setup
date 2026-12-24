@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// rules-check: the check that starts each improvement run and every setup update
-// (workflow-playbook-6-0-b rule N2). It only reads files and, unless --offline, asks GitHub one question.
+// rules-check: the check an agent runs before a real update of the setup (docs/updating.md, step 6)
+// It only reads files and, unless --offline, asks GitHub one question.
 //
 // It prints three things:
 //   1. Correction notes newer than the last setup update that no rule file holds yet. A correction

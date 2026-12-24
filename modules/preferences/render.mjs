@@ -113,10 +113,10 @@ function tasteSection(tastePreset, also) {
 
 // Firstmate's config/brief-include.md, appended to every worker brief: the house style for what
 // workers write to firstmate (never the deliverable itself), the vault-first line, the helper-model rule, the standing
-// build rules, the principle checker and fresh reviewer before done, the taste preset's Everywhere lines when it is on,
+// build rules, the taste preset's Everywhere lines when it is on,
 // and the private Everywhere and Workers lines.
-// Empty when none of them applies. `checkerPath` is the installed principle checker, or null.
-export function renderBriefInclude(get, { checkerPath, privateRules, tastePreset, vault, kunPath } = {}) {
+// Empty when none of them applies.
+export function renderBriefInclude(get, { privateRules, tastePreset, vault, kunPath } = {}) {
   const parts = [];
   if (get('PREFS_WRITING_STYLE') === 'ste') {
     parts.push(
@@ -154,17 +154,6 @@ export function renderBriefInclude(get, { checkerPath, privateRules, tastePreset
   parts.push(bullets('Past decisions', [vaultRule(vault)]));
   parts.push(bullets('Helper models', [namedHelperRule(get), delegateRule(get), imageModelRule(get)]));
   parts.push(bullets('Building', [get('PREFS_KUN') && kunRule(kunPath), get('PREFS_TEST_FIRST') && TEST_FIRST_RULE, get('PREFS_GLOSSARY_ADR') && GLOSSARY_RULE]));
-  const checker = checkerPath && (/\s/.test(checkerPath) ? JSON.stringify(checkerPath) : checkerPath);
-  // Workers run the checks their brief names, so the playbook's fresh reviewer (rule R3) is named here too.
-  const checks = get('PREFS_PRINCIPLE_CHECKS') && checker;
-  parts.push(
-    bullets('Principle checks', [
-      checks &&
-        `Before you report done on anything with a screen (a page, an app screen, a prototype, a document layout), run \`node ${checker} <its files or folder>\`. Add \`--phone\` when it is built for other people. Fix every \`fail\` line first. List each \`check\` line in your report for the reviewer. The full list is in principles/checks.md beside the checker.`,
-      checks &&
-        'Before a page or screen goes to the user, have a fresh reviewer that did not build it check its screenshots, briefed as "Reviewer brief" in principles/checks.md says. Fix each finding or turn it into a card for the user, and list the findings in your report.',
-    ]),
-  );
   parts.push(tasteSection(tastePreset, 'workers'));
   const own = [...(privateRules?.everywhere ?? []), ...(privateRules?.workers ?? [])];
   if (own.length) parts.push(`## Private rules\n\n${PRIVATE_NOTE}\n\n${own.map((l) => `- ${l}`).join('\n')}\n`);
@@ -428,9 +417,6 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
   add('core', 'Before you start', [
     get('PREFS_KUN') && kunRule(kunPath),
     get('PREFS_GLOSSARY_ADR') && GLOSSARY_RULE,
-    // Coordinators rarely loaded the playbook on their own (2 of 32 sessions over 14 days), so it is a rule.
-    get('PREFS_FLEET_WORKFLOW') &&
-      'When you coordinate a new goal or stage, load the workflow-playbook-6-0-b skill first.',
   ]);
 
   // writing-for-others
@@ -596,8 +582,6 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
   // running-workers
   add('running-workers', 'Briefing and landing', [
     get('PREFS_FLEET_WORKFLOW') && 'Give each worker a brief that names the goal, the branch, where it reports and what done means.',
-    get('PREFS_FLEET_WORKFLOW') &&
-      "Every brief names the stage skill or skills the work needs, taken from the workflow-playbook-6-0-b's stage or phase table, and tells the worker to load them before starting. A worker loads a stage skill only when its brief names it.",
     get('PREFS_FLEET_WORKFLOW') && 'Work that can run in parallel goes to separate workers in separate worktrees.',
     get('PREFS_FLEET_WORKFLOW') &&
       'A task that takes time goes to a worker or a helper, not the main conversation. The main session stays on talking with the user and relays outcomes, links and decisions.',
@@ -628,7 +612,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     get('PREFS_BUILD_WHOLE_GOAL') && 'Run the full validation pipeline once the first complete pass exists, not on every step.',
     get('PREFS_ROUTE') &&
       'Take a software project (building or changing an app, a tool or a codebase) through six steps, each with its skill when installed: ' +
-        '1 Plan: write the idea down, judge fit and timing, and say so in one line. If the effort takes more than one session, start the map that workflow-playbook-6-0-b rule L1 describes, without being asked, and show it. wayfinder tracks the map as tickets; start it yourself when the work calls for it. ' +
+        '1 Plan: write the idea down, judge fit and timing, and say so in one line. If the effort takes more than one session, start a map of its open decisions without being asked, and show it. wayfinder tracks the map as tickets; start it yourself when the work calls for it. ' +
         '2 Decide: settle the open decisions in rounds of questions and record the answers (grilling, with domain-modeling for the glossary and decision records). ' +
         '3 Prototype: write a spec that names the test seams, with a throwaway prototype when the look or flow needs judging, and get it approved before building (prototype, to-spec). Start each yourself when the work calls for it; where the skill tool refuses one, open its skill file and follow it as the procedure. ' +
         `4 Breakdown: cut a spec too big for one change into tickets with their blocking edges (to-tickets), with ${issues ? 'the issues (Tracking work)' : "the fleet's work queue"} as the tracker. ` +
@@ -704,7 +688,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     get('PREFS_QUOTA') &&
       'When work pauses on a limit or cooldown (a usage window, a provider balance, a rate limit), schedule its resume in the same turn, so it restarts by itself when the limit lifts, and say when.',
     habits &&
-      'When a rule changes, change it in its one home; every other file holds only a pointer to it (workflow-playbook-6-0-b rule N4).',
+      'When a rule changes, change it in its one home; every other file holds only a pointer to it.',
     namedHelperRule(get),
     delegateRule(get),
     imageModelRule(get),

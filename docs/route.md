@@ -7,25 +7,9 @@ installs all of them by default.
 The route is for building or changing an app, a tool or a codebase. Documents, review
 pages, research and one-off tasks do not need it.
 
-For a long project of any kind (research, concepts, review pages and a build, over many
-sessions), the workflow-playbook-6-0-b skill provides the working method. The skills module
-downloads it from the public [infinitary-workflow](https://github.com/ammfed/infinitary-workflow)
-repository, where its rules and companion files live and change. It covers the phases
-from an idea to shipped and improved, owner gates, a map that always shows the next step,
-evidence and research at every stage, review points with checks that run before any page
-reaches you, and a standing improve step after every merge. The skills module follows the
-repository's 6.x releases and stops with a note if a later major version appears. While a
-review page waits for your answer, the agent stands by quietly and does not prepare the next
-stage, unless you chose that with `PREFS_PAGE_PREPARE_NEXT`. The playbook's `principles/checks.md`
-lists the design and writing checks every screen and page meets. This setup adds the checker
-for its script rows: `node principles/bin/principle-check.mjs <files or folder>` runs them on
-`.html`, `.md` and `.txt` files and exits 1 on a failure; add `--phone` for anything built for
-other people. The rows a reviewer can judge from the code (button wording, labels, empty
-states, chart types, AI flags) also run in the Ship step: the agent-clis module adds them to
-no-mistakes' review rules (`NO_MISTAKES_PRINCIPLES`).
+For a long project over many sessions, the Plan step starts a map of open decisions (see Short paths). While a review page waits for your answer, the agent stands by quietly and does not prepare the next stage, unless you chose that with `PREFS_PAGE_PREPARE_NEXT`. The design rows a reviewer can judge from the code (button wording, labels, empty states, chart types, AI flags) also run in the Ship step: the agent-clis module adds them to no-mistakes' review rules (`NO_MISTAKES_PRINCIPLES`).
 
-The playbook's table of stages or phases (in `SKILL.md` of the workflow repository) says what
-happens at each and which ones each kind of work needs. The skill for each step:
+The skill for each step:
 
 1. **Plan**: wayfinder.
 2. **Decide**: grilling, with domain-modeling for `GLOSSARY.md` and `docs/adr/`.
@@ -73,10 +57,7 @@ agents working in it, and code the engineering skills apply to. With a fleet too
 work off, its work queue is the tracker, so skip the setup skill and any step in another skill
 that points to it.
 
-## Skills the workflow playbook adds
-
-The workflow playbook 6.0.b maps skills to its nine phases. The playbook says when a
-skill runs; this setup only installs them.
+## Skills from the packs
 
 The packs below are pinned to a reviewed commit, so they change only when this setup moves the
 pin. A rerun keeps a skill already at its pin, local edits included. When the pin moves, the

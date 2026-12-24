@@ -5,7 +5,7 @@ description: An opt-in build style for digital services built for a government b
 
 # Government build style
 
-A taste layer for building systems for a government body or a public institution. It sits on top of the workflow playbook and its `building.md`, which always apply. This file adds only what is specific to government work. Where it says nothing, follow the playbook.
+A taste layer for building systems for a government body or a public institution. It adds only what is specific to government work. Where it says nothing, follow the project's general build rules.
 
 ## How it switches on
 
@@ -18,7 +18,6 @@ A taste layer for building systems for a government body or a public institution
 
 1. **Official, but modern.** The product looks like a government service people can trust, and as clean as well-known modern software. Use the official logo in the top bar and on the sign-in page, never flipped, recoloured or cropped. Take official colour values as given, use the national or organisational accent sparingly (for the main action, selection and focus), and start with a light theme.
    - "Official" sets the limits: the logo, the official colours, both languages and access. "Modern" sets the ideas: the look itself is open.
-   - The playbook's Feel stage runs here too, with these limits in its brief.
 
    Why: people judge a public service by whether it looks official, and they keep using it when it feels as easy as the apps they know. Limits read as the whole look give a product that looks like every older portal.
 2. **Both languages from the start.** When the service has two languages, such as Arabic and English, build both from the first screen:
@@ -63,7 +62,7 @@ A taste layer for building systems for a government body or a public institution
 10. **Invented data until real data is signed off.** Early stages use invented data shaped like the real sheets. No file content from the organisation goes into a seed or a model. Private material stays on approved machines and never goes to an outside model or service.
 
     Why: real government data in a prototype is a breach, even when nobody sees it.
-11. **No central IT dependency in the first stage.** The first stage runs with a stub sign-in and role grants until the organisation's identity system plugs in. Security, IT and cloud approvals are held items from the start (playbook rule 1.6).
+11. **No central IT dependency in the first stage.** The first stage runs with a stub sign-in and role grants until the organisation's identity system plugs in. Security, IT and cloud approvals are held items from the start.
 
     Why: central approvals take months, and a first stage that waits for them shows nothing.
 12. **Internal codes stay internal.** Process numbers and internal IDs stay out of anything the organisation's staff will read.
@@ -88,5 +87,4 @@ When the owner approves a new government-specific principle:
 
 1. Add it as a numbered rule under its group, with a "Why" line and the date it was approved, for example "(approved 2026-12-01)".
 2. When a newer approval replaces a rule, strike the old text through with `~~` and keep it, then add the new rule right below it with "replaces the rule above" and its date. The newest dated rule wins.
-3. A principle that holds for any client goes in the playbook's `building.md` instead.
-4. Show each change on a review page before it ships, and land it in both the shared template and the local install.
+3. Show each change on a review page before it ships, and land it in both the shared template and the local install.

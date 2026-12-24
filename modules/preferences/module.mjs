@@ -57,12 +57,6 @@ function readTastePreset(ctx) {
   return rules;
 }
 
-// The principle checker the workflow-playbook-6-0-b skill installs, when it is chosen now or already there.
-function checkerPath(ctx) {
-  const file = path.join(claudeDir(ctx), 'skills', 'workflow-playbook-6-0-b', 'principles', 'bin', 'principle-check.mjs');
-  return (ctx.values.SKILLS || []).includes('workflow-playbook-6-0-b') || fs.existsSync(file) ? file : null;
-}
-
 // The vault and what second-brain installs in it, from this run's answers, else from saved
 // answers whose folder exists on disk; null without a vault or when agents are kept out of it.
 function vaultSetup(ctx) {
@@ -111,7 +105,7 @@ function pagePickupPath(ctx) {
   return path.join(ctx.home, '.config', 'ai-workstation-setup', 'page-pickup.mjs');
 }
 
-// The rules check (workflow-playbook-6-0-b rule N2), next to the card template: correction notes no
+// The rules check, next to the card template: correction notes no
 // rule file holds yet, the size of each rule file, and whether the pinned Kun copy is behind.
 function rulesCheckPath(ctx) {
   return path.join(ctx.home, '.config', 'ai-workstation-setup', 'rules-check.mjs');
@@ -341,9 +335,6 @@ export default {
     yes('PREFS_TEST_FIRST', 'Building: build product code test-first at the seams the spec names (not prototypes, docs or config)?', { default: false }),
     yes('PREFS_GLOSSARY_ADR', 'Building: give every project a GLOSSARY.md from its first day, and record hard-to-reverse decisions in docs/adr?', { default: false }),
     yes('PREFS_PROTOTYPE_CHECK', 'Building: check every prototype at your target screen size, then at laptop width (and phone width when review pages are checked on a phone), keep font sizes and column positions the same on every tab, and fix broken layout, unclear labels and dead ends before you see it?', { default: false }),
-    yes('PREFS_PRINCIPLE_CHECKS', 'Building: tell every Firstmate worker to run the principle checker (installed with workflow-playbook-6-0-b) before reporting done on anything with a screen, and to have a fresh reviewer check a page before it reaches you?', {
-      when: (ctx) => ctx.get('PREFS_TARGETS').includes('firstmate'),
-    }),
     yes('PREFS_MODEL_GUIDE', 'Models: when a model is named for a task, read its vendor\'s prompting guide first?'),
     yes('PREFS_OWNERSHIP', 'Building: give agents ownership of the code they build and keep building (the vendor\'s ownership sentence in those briefs, the routine steps that need no go-ahead named), while your own files and other people\'s code stay changed as little as possible?'),
 
@@ -545,8 +536,8 @@ export default {
     if (targets.includes('firstmate') && !ctx.forOs(TARGETS.firstmate.unsupported)) {
       const home = firstmateHome(ctx);
       // config/brief-include.md (Firstmate's docs/configuration.md "Home brief include") is appended
-      // to every worker brief: house style, vault-first line, helper model, build rules, principle checker, taste preset, private lines.
-      const brief = renderBriefInclude((key) => ctx.get(key), { checkerPath: checkerPath(ctx), privateRules, tastePreset, vault: vaultSetup(ctx), kunPath: opts.kunPath });
+      // to every worker brief: house style, vault-first line, helper model, build rules, taste preset, private lines.
+      const brief = renderBriefInclude((key) => ctx.get(key), { privateRules, tastePreset, vault: vaultSetup(ctx), kunPath: opts.kunPath });
       if (brief) await ctx.step('firstmate worker briefs', () => ctx.writeFile(path.join(home, 'config', 'brief-include.md'), brief, { onConflict: 'ask' }));
       // Each second-mate home reads only its own include, so the same lines go there as a marked
       // block around which the home's own lines stay. Homes come from the main home's registry.

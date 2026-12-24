@@ -133,7 +133,7 @@ export const RULE_HOMES = [
 
   // Working with a fleet
   row('A task that takes time goes to a worker or a helper', WORKERS),
-  row('Dispatch: give each worker a brief', WORKERS, ['Give each worker a brief that names the goal', 'separate workers in separate worktrees', 'Every brief names the stage skill']),
+  row('Dispatch: give each worker a brief', WORKERS, ['Give each worker a brief that names the goal', 'separate workers in separate worktrees']),
   row('Supervise: workers report a status line', STATUS, ['Workers report a status line only at phase changes', 'Read the live state (status files, session lists)']),
   row('Before calling any work in progress', STATUS, ['check its live state first', 'After each merge, check the queue', 'Raise any wait longer than 30 minutes']),
   row("When the user must type in an agent's window", WORKERS),
@@ -151,7 +151,6 @@ export const RULE_HOMES = [
   row('At the start of real work', 'core'),
   row('Build product code test-first', WORKERS),
   row('Before building, read GLOSSARY.md', 'core', ['Every project and every onboarding has a `GLOSSARY.md` from its first day']),
-  row('When you coordinate a new goal or stage', 'core'),
   row('Before the user sees a prototype', PAGES),
   row('When a model is named for a task', WORKERS),
   row('In a brief for a long task, name the only stops you want', WORKERS),

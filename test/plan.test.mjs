@@ -503,8 +503,8 @@ test('a --modules run with --save-answers records only its own modules', () => {
 });
 
 // Intent: a friend who uses Infinitary installs the recommended set
-// without Firstmate and gets the four hooks the infinitary-workflow runbook's settings.md names.
-test('the Infinitary preset is the recommended set without Firstmate, with the runbook\'s four hooks', () => {
+// without Firstmate and gets the four hooks Infinitary asks for.
+test('the Infinitary preset is the recommended set without Firstmate, with the four hooks Infinitary asks for', () => {
   const file = path.join(repoRoot, 'answers.infinitary.env');
   const picked = fs.readFileSync(file, 'utf8').match(/^MODULES=(.*)$/m)[1].split(',');
   assert.deepEqual(picked.sort(), recommended.filter((n) => n !== 'firstmate').sort());
