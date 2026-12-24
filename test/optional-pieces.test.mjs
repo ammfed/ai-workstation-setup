@@ -29,7 +29,7 @@ import openrouter, { MODEL_CHOICES, withEnv } from '../modules/openrouter/module
 import dotfiles, { parseLinks } from '../modules/dotfiles/module.mjs';
 import preferences from '../modules/preferences/module.mjs';
 import { renderBriefInclude } from '../modules/preferences/render.mjs';
-import skills from '../modules/skills/module.mjs';
+import skills, { writeBundledSkill } from '../modules/skills/module.mjs';
 import { cursorBlinkMs } from '../modules/terminal/module.mjs';
 import { officeNames } from '../templates/pixel-agents/bin/pixel-office-names.mjs';
 import { taskTitle, titleFor } from '../templates/claude-code/bin/firstmate-session-name.mjs';
@@ -688,6 +688,25 @@ test('the vision skill comes from its own upstream repository', () => {
 });
 
 // Source: the video and image packs are off by default and offered as picks, and only they are.
+test('the bundled shot-prompts and government-build-style skills are written from their templates, and a local edit is kept', async () => {
+  const home = tempHome();
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const dir = path.join(home, '.claude', 'skills');
+    for (const name of ['shot-prompts', 'government-build-style']) {
+      const choice = skills.questions.find((q) => q.key === 'SKILLS').choices.find((c) => c.value === name);
+      assert.ok(choice.install, `${name} is installed from its own template`);
+      await capture(() => choice.install(context(home)));
+      assert.equal(fs.readFileSync(path.join(dir, name, 'SKILL.md'), 'utf8'), fs.readFileSync(path.join(repoRoot, 'templates', 'skills', name, 'SKILL.md'), 'utf8'), `${name} is written`);
+      fs.appendFileSync(path.join(dir, name, 'SKILL.md'), '\nA local rule.\n');
+      assert.match(await capture(() => writeBundledSkill(context(home), name)), /local edit/);
+      assert.match(fs.readFileSync(path.join(dir, name, 'SKILL.md'), 'utf8'), /A local rule\./);
+    }
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  }
+});
+
 test('the default skill set is every skill on offer but the video and image picks, so a fresh clone gets the full set', () => {
   const q = skills.questions.find((x) => x.key === 'SKILLS');
   assert.deepEqual([...q.default].sort(), q.choices.map((c) => c.value).filter((v) => !['higgsfield-skills', 'hyperframes-skills'].includes(v)).sort());
@@ -877,7 +896,7 @@ test('the end of the install lists the skills installed and skipped, then says t
   const { code, out } = skillsDryRun();
   assert.equal(code, 0, out);
   const tail = out.slice(out.indexOf('\nSummary'));
-  assert.match(tail, /would install: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, setup-matt-pocock-skills, triage, diagnosing-bugs, wayfinder, domain-modeling \(for wayfinder\), research \(for wayfinder\), prototype \(for wayfinder\), find-docs, stow, retro, writing-for-agents \(for retro\), ask-matt, matt-code-review, improve-codebase-architecture, implement, pr, wizard, emil-skills, pstack-skills, shot-prompts, motion-designer\n/);
+  assert.match(tail, /would install: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, setup-matt-pocock-skills, triage, diagnosing-bugs, wayfinder, domain-modeling \(for wayfinder\), research \(for wayfinder\), prototype \(for wayfinder\), find-docs, stow, retro, writing-for-agents \(for retro\), ask-matt, matt-code-review, improve-codebase-architecture, implement, pr, wizard, emil-skills, pstack-skills, shot-prompts, government-build-style, motion-designer\n/);
   assert.match(tail, /skipped: no-mistakes: the no-mistakes CLI is not installed/);
   assert.match(tail, /skipped: composio-cli: the composio CLI is not installed/);
   assert.doesNotMatch(tail, /failed:/);

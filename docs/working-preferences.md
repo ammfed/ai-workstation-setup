@@ -350,7 +350,7 @@ section at the end of each file (never in a skill), so edit them in your private
   marked `type: feedback`) newer than the last setup update that no rule file quotes yet, the
   size of each rule file (a file every session loads over 200 lines, a `SKILL.md` over 500), and
   whether the pinned Kun copy is behind upstream, with the compare link. The check
-  runs at the start of each improvement run and every setup update.
+  is run by an agent when it updates the clone (docs/updating.md, step 6).
 - **GitHub check** (`PREFS_ISSUES`): the module writes
   `~/.config/ai-workstation-setup/github-current/github-current.mjs` and its `config.json`. It
   compares the newest deliverable of each second mate (and of each `folder` you list) with the

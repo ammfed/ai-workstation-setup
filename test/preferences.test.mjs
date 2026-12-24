@@ -626,7 +626,8 @@ test('the skills are written only with the claude target', { skip: process.platf
 // Source: the captain's ruling that every skill can be started by the model.
 test('the route lets the agent start wayfinder for an effort over several sessions', async () => {
   const building = sectionOf((await renderHomes({ PREFS_ROUTE: 'yes' }))['running-workers'], 'Building something new');
-  assert.match(building, /If the effort takes more than one session, wayfinder tracks its open decisions as tickets; start it yourself when the work calls for it\./);
+  assert.match(building, /If the effort takes more than one session, start a map of its open decisions without being asked, and show it\./);
+  assert.match(building, /wayfinder tracks the map as tickets; start it yourself when the work calls for it\./);
 });
 
 // Source: the same ruling.
@@ -1736,8 +1737,8 @@ test('no tool updates without asking until the person names it: the list is empt
   assert.match(workers, /Every other tool, and every other change to this computer, still waits for the user's word\./);
 });
 
-// The rules check (templates/preferences/bin/rules-check.mjs), which starts each improvement run
-// and every setup update.
+// The rules check (templates/preferences/bin/rules-check.mjs), which an agent runs when it updates the setup
+// (docs/updating.md, step 6).
 const RULES_CHECK = path.join(repoRoot, 'templates/preferences/bin/rules-check.mjs');
 
 test('the rules check lists correction notes no rule file holds, long rule files, and a pinned Kun behind upstream', async () => {

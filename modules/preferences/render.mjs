@@ -612,7 +612,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     get('PREFS_BUILD_WHOLE_GOAL') && 'Run the full validation pipeline once the first complete pass exists, not on every step.',
     get('PREFS_ROUTE') &&
       'Take a software project (building or changing an app, a tool or a codebase) through six steps, each with its skill when installed: ' +
-        '1 Plan: write the idea down, judge fit and timing, and say so in one line. If the effort takes more than one session, wayfinder tracks its open decisions as tickets; start it yourself when the work calls for it. ' +
+        '1 Plan: write the idea down, judge fit and timing, and say so in one line. If the effort takes more than one session, start a map of its open decisions without being asked, and show it. wayfinder tracks the map as tickets; start it yourself when the work calls for it. ' +
         '2 Decide: settle the open decisions in rounds of questions and record the answers (grilling, with domain-modeling for the glossary and decision records). ' +
         '3 Prototype: write a spec that names the test seams, with a throwaway prototype when the look or flow needs judging, and get it approved before building (prototype, to-spec). Start each yourself when the work calls for it; where the skill tool refuses one, open its skill file and follow it as the procedure. ' +
         `4 Breakdown: cut a spec too big for one change into tickets with their blocking edges (to-tickets), with ${issues ? 'the issues (Tracking work)' : "the fleet's work queue"} as the tracker. ` +

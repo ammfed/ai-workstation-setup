@@ -115,6 +115,11 @@ const SKILLS = [
     label: 'shot-prompts - write cinematic prompts for AI video models (Wan, MiniMax H3, Seedance and others), split a scene into generations and repair a failed one',
     install: (ctx) => writeBundledSkill(ctx, 'shot-prompts'),
   },
+  {
+    value: 'government-build-style',
+    label: 'government-build-style - a build style for digital services built for a government body or public institution, loaded only when you ask for it by name',
+    install: (ctx) => writeBundledSkill(ctx, 'government-build-style'),
+  },
   { value: 'motion-designer', repo: 'dylantarre/animation-principles', label: 'motion-designer - plan and review the motion in any video: timing, easing, staging and follow-through' },
   {
     value: 'composio-cli',
@@ -182,7 +187,7 @@ async function tallied(ctx, tally, label, fn) {
 export default {
   name: 'skills',
   title: 'Agent skills',
-  description: 'Claude Code skills, downloaded from their upstreams: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, setup-matt-pocock-skills, triage, diagnosing-bugs, wayfinder, find-docs, no-mistakes, stow, retro, ask-matt, matt-code-review, improve-codebase-architecture, implement, pr, wizard, the Emil Kowalski and pstack packs, shot-prompts, motion-designer, composio-cli, and on request the Higgsfield and HyperFrames packs',
+  description: 'Claude Code skills, downloaded from their upstreams: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, setup-matt-pocock-skills, triage, diagnosing-bugs, wayfinder, find-docs, no-mistakes, stow, retro, ask-matt, matt-code-review, improve-codebase-architecture, implement, pr, wizard, the Emil Kowalski and pstack packs, shot-prompts, government-build-style, motion-designer, composio-cli, and on request the Higgsfield and HyperFrames packs',
   order: 50,
   group: 'assistant',
   summary: 'skills for planning and test-first coding',
