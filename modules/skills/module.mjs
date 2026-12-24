@@ -1,54 +1,8 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { Skip } from '../../lib/context.mjs';
 import { runComposio } from '../agent-clis/tools.mjs';
-import { allowModelInvocation, claudeDir, installSkill, skillInstalled, skillTracked } from '../../lib/claude.mjs';
+import { allowModelInvocation, claudeDir, installSkill, skillInstalled } from '../../lib/claude.mjs';
 import { PACKS, installPack, installedName } from './packs.mjs';
-
-// The workflow playbook and its companions live in the public workflow repository, and the skills
-// CLI installs them from its skills/workflow-playbook-6-0-b folder, like every other skill here. The
-// principle checker and the stage board script stay in this repo: the workflow repository holds no
-// script for the playbook.
-export const WORKFLOW_REPO = 'ammfed/infinitary-workflow';
-const PLAYBOOK = 'workflow-playbook-6-0-b';
-
-// The pointers this setup writes (rule ids in the preferences, the checker) are for playbook 6.x.
-// The skills CLI installs the repository's default branch, so a later major version must stop here
-// instead of installing rules these pointers no longer match.
-const PLAYBOOK_MAJOR = 6;
-const playbookMajor = (ctx) => {
-  try {
-    const text = fs.readFileSync(path.join(claudeDir(ctx), 'skills', PLAYBOOK, 'SKILL.md'), 'utf8');
-    return Number(text.match(/^# Workflow playbook (\d+)\./m)?.[1]) || null;
-  } catch {
-    return null;
-  }
-};
-
-function checkPlaybookMajor(ctx) {
-  if (ctx.dryRun) return;
-  const major = playbookMajor(ctx);
-  if (major !== PLAYBOOK_MAJOR) throw new Error(`the workflow repository now serves playbook ${major ?? 'of an unknown version'}, and this setup is written for ${PLAYBOOK_MAJOR}.x; update this setup first`);
-}
-
-const filesIn = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesIn(path.join(dir, e.name)) : [path.join(dir, e.name)]));
-
-/**
- * The 6.0.a playbook this setup used to install, left by an earlier run. Every file of it is backed
- * up first. The skills CLI puts a global skill in ~/.agents and links it into Claude Code, so when its
- * lock file tracks the old playbook the CLI removes the copy, the link and the lock entry; a plain
- * folder is removed directly. The CLI runs with the person's home, never the process's own.
- */
-export async function removeOldPlaybook(ctx) {
-  const link = path.join(claudeDir(ctx), 'skills', 'workflow-playbook');
-  const tracked = skillTracked(ctx, 'workflow-playbook');
-  if (!fs.existsSync(link) && !tracked) return;
-  if (ctx.dryRun) return ctx.info(`would back up and remove the old 6.0.a playbook folder; ${PLAYBOOK} replaces it`);
-  if (fs.existsSync(link)) for (const file of filesIn(link)) ctx.backup(file);
-  if (tracked) await ctx.run('npx -y skills remove workflow-playbook -g -a claude-code -y', { env: { HOME: ctx.home, USERPROFILE: ctx.home } });
-  fs.rmSync(link, { recursive: true, force: true });
-  ctx.ok(`removed the old 6.0.a playbook folder; a backup of its files is kept under ~/.config, and ${PLAYBOOK} replaces it`);
-}
 
 /**
  * Write a skill this repo ships in templates/skills/<name> to ~/.claude/skills/<name>.
@@ -57,18 +11,6 @@ export async function removeOldPlaybook(ctx) {
 export async function writeBundledSkill(ctx, name) {
   const dir = path.join(claudeDir(ctx), 'skills', name);
   return ctx.writeFile(path.join(dir, 'SKILL.md'), ctx.template(`skills/${name}/SKILL.md`), { onConflict: 'ask' });
-}
-
-/** The principle checker the playbook's rules run, written into the folder the skills CLI installed. */
-export async function writePrincipleChecker(ctx) {
-  const file = path.join(claudeDir(ctx), 'skills', PLAYBOOK, 'principles', 'bin', 'principle-check.mjs');
-  return ctx.writeFile(file, ctx.template('principles/bin/principle-check.mjs'), { onConflict: 'ask' });
-}
-
-/** The stage board script the playbook's stage-board.md names. It reads the phases from the SKILL.md beside it. */
-export async function writeStageBoard(ctx) {
-  const file = path.join(claudeDir(ctx), 'skills', PLAYBOOK, 'stage-board.sh');
-  return ctx.writeFile(file, ctx.template('stage-board/stage-board.sh'), { onConflict: 'ask', mode: 0o755 });
 }
 
 // Kun is pinned to a reviewed commit, the way no-mistakes is pinned to its tool's tag. The kun
@@ -120,7 +62,6 @@ const SKILLS = [
     repo: 'mattpocock/skills',
     label:
       'wayfinder - tracks open decisions for work that takes more than one session as tickets on a map. ' +
-      'With workflow-playbook-6-0-b, the agent first draws a simple map on its own. ' +
       'Its tracker is local Markdown by default, with no setup skill to install. ' +
       'Also installs its helpers domain-modeling, research and prototype, which can start on their own in any session: ' +
       'research and prototype answer general research and UI-exploration requests, ' +
@@ -158,7 +99,7 @@ const SKILLS = [
   packChoice('emil-skills', PACKS.emil, PACKS.emil.skills,
     "emil-skills - Emil Kowalski's interface and motion skills, ask-emil first; its prototype skill is installed as emil-prototype"),
   packChoice('pstack-skills', PACKS.pstack, PACKS.pstack.skills,
-    'pstack-skills - the pstack engineering skills and principles the workflow playbook uses, poteto-help first; its tdd and teach are installed as pstack-tdd and pstack-teach'),
+    'pstack-skills - the pstack engineering skills and principles, poteto-help first; its tdd and teach are installed as pstack-tdd and pstack-teach'),
   {
     ...packChoice('higgsfield-skills', PACKS.higgsfield, PACKS.higgsfield.skills,
       "higgsfield-skills - Higgsfield's 9 image and video skills; they need a Higgsfield account"),
@@ -170,21 +111,9 @@ const SKILLS = [
     optIn: true,
   },
   {
-    value: PLAYBOOK,
-    repo: WORKFLOW_REPO,
-    label:
-      'workflow-playbook-6-0-b - the working method for long projects run with AI agents, in nine phases (get ready, understand, explore, shape, plan, build, prove, ship, grow). ' +
-      'Also adds government-build-style, an opt-in style that loads only when you ask for it by name, and shot-prompts, for writing prompts for AI video models. ' +
-      'Tracks the newest 6.x release in the public Infinitary workflow repository, github.com/ammfed/infinitary-workflow.',
-    // government-build-style is an opt-in sector style the playbook points to. It ships with the
-    // playbook but loads only when the person asks for it by name, so it needs no question of its own.
-    after: async (ctx) => {
-      checkPlaybookMajor(ctx);
-      await writePrincipleChecker(ctx);
-      await writeStageBoard(ctx);
-      await writeBundledSkill(ctx, 'government-build-style');
-      await writeBundledSkill(ctx, 'shot-prompts');
-    },
+    value: 'shot-prompts',
+    label: 'shot-prompts - write cinematic prompts for AI video models (Wan, MiniMax H3, Seedance and others), split a scene into generations and repair a failed one',
+    install: (ctx) => writeBundledSkill(ctx, 'shot-prompts'),
   },
   { value: 'motion-designer', repo: 'dylantarre/animation-principles', label: 'motion-designer - plan and review the motion in any video: timing, easing, staging and follow-through' },
   {
@@ -200,8 +129,8 @@ const SKILLS = [
 const DEFAULTS = SKILLS.filter((s) => !s.optIn).map((s) => s.value);
 // Choices no longer offered, and the choice that covers each, so a saved answer naming one still runs.
 // grill-me and grill-with-docs only called grilling (and domain-modeling, which wayfinder installs).
-// workflow-playbook was the 6.0.a playbook; 6.0.b is the one playbook this setup installs.
-const RETIRED = { 'grill-me': 'grilling', 'grill-with-docs': 'grilling', 'workflow-playbook': PLAYBOOK };
+// The workflow playbook is no longer installed by this setup, so its choices (6.0.a and 6.0.b) are dropped.
+const RETIRED = { 'grill-me': 'grilling', 'grill-with-docs': 'grilling', 'workflow-playbook': '', 'workflow-playbook-6-0-b': '' };
 
 // Every skill a choice installs, helpers included.
 const skillNames = (s) => (s.repo ? [s.value, ...(s.helpers ?? [])] : []);
@@ -253,7 +182,7 @@ async function tallied(ctx, tally, label, fn) {
 export default {
   name: 'skills',
   title: 'Agent skills',
-  description: 'Claude Code skills, downloaded from their upstreams: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, setup-matt-pocock-skills, triage, diagnosing-bugs, wayfinder, find-docs, no-mistakes, stow, retro, ask-matt, matt-code-review, improve-codebase-architecture, implement, pr, wizard, the Emil Kowalski and pstack packs, workflow-playbook-6-0-b, motion-designer, composio-cli, and on request the Higgsfield and HyperFrames packs',
+  description: 'Claude Code skills, downloaded from their upstreams: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, setup-matt-pocock-skills, triage, diagnosing-bugs, wayfinder, find-docs, no-mistakes, stow, retro, ask-matt, matt-code-review, improve-codebase-architecture, implement, pr, wizard, the Emil Kowalski and pstack packs, shot-prompts, motion-designer, composio-cli, and on request the Higgsfield and HyperFrames packs',
   order: 50,
   group: 'assistant',
   summary: 'skills for planning and test-first coding',
@@ -288,7 +217,6 @@ export default {
   ],
 
   async install(ctx) {
-    await ctx.step('remove the old 6.0.a playbook', () => removeOldPlaybook(ctx));
     const chosen = chosenSkills(ctx);
     if (!chosen.length) ctx.ok('no skills selected');
     const opts = { update: Boolean(ctx.get('SKILLS_UPDATE')) };

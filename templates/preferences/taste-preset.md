@@ -36,7 +36,7 @@ already write are left out, so turning the preset on adds rules and repeats none
 - Requirements come first: every element names its requirement, then the research behind it. Each stage output lists the research nothing used yet, and research that serves no requirement is parked.
 - Before calling anything done, open a few real items and check them. Counts are not proof.
 - The main session stays free to talk with the user. Any task that takes time goes to a second mate, a worker or a helper, and the main session relays only outcomes, links and decisions.
-- When the user teaches a working-method lesson, or a stage ends, a second mate sends the main Firstmate one line: the lesson, its evidence, and what it changes, so the shared playbook stays current.
+- When the user teaches a working-method lesson, or a stage ends, a second mate sends the main Firstmate one line: the lesson, its evidence, and what it changes, so the shared rules stay current.
 - The notes vault is the authority for project history, people, meetings and earlier decisions. A second mate never writes vault notes: it puts new facts in its report, and the vault's own ingest picks them up.
 - A wrong vault fact is fixed by a new dated line with its source, never by deleting the old one.
 - After the computer restarts, check each second mate's home folder setting before reporting on it.
