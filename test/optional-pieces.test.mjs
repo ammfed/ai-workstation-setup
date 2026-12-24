@@ -29,7 +29,7 @@ import openrouter, { MODEL_CHOICES, withEnv } from '../modules/openrouter/module
 import dotfiles, { parseLinks } from '../modules/dotfiles/module.mjs';
 import preferences from '../modules/preferences/module.mjs';
 import { renderBriefInclude } from '../modules/preferences/render.mjs';
-import skills, { writeBundledSkill } from '../modules/skills/module.mjs';
+import skills, { removeRetiredPlaybooks, writeBundledSkill } from '../modules/skills/module.mjs';
 import { cursorBlinkMs } from '../modules/terminal/module.mjs';
 import { officeNames } from '../templates/pixel-agents/bin/pixel-office-names.mjs';
 import { taskTitle, titleFor } from '../templates/claude-code/bin/firstmate-session-name.mjs';
@@ -685,6 +685,78 @@ test('the vision skill comes from its own upstream repository', () => {
   const q = skills.questions.find((x) => x.key === 'SKILLS');
   const vision = q.choices.find((c) => c.value === 'vision');
   assert.equal(vision?.repo, 'kunchenguid/vision');
+});
+
+// Source: the captain's choice (AIWS-90): remove an old playbook copy from computers that have it, on the next run, with a backup.
+test('an old workflow-playbook 6.0.a folder is backed up file by file, removed, and one line says so', async () => {
+  const home = tempHome();
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const dir = path.join(home, '.claude', 'skills', 'workflow-playbook');
+    fs.mkdirSync(path.join(dir, 'principles', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 6.0.a\n');
+    fs.writeFileSync(path.join(dir, 'principles', 'bin', 'principle-check.mjs'), '// the old checker\n');
+    const previewed = await capture(() => removeRetiredPlaybooks(context(home, { dryRun: true })));
+    assert.match(previewed, /would back up and remove the old workflow-playbook folder/);
+    assert.ok(fs.existsSync(path.join(dir, 'SKILL.md')), 'a dry run removes nothing');
+    const out = await capture(() => removeRetiredPlaybooks(context(home)));
+    assert.equal(fs.existsSync(dir), false, 'the folder is gone');
+    assert.match(out, /removed the old workflow-playbook folder; a backup of its files is kept under ~\/\.config/);
+    const backups = fs.readdirSync(path.join(home, '.config'), { recursive: true }).map(String);
+    assert.ok(backups.some((n) => /SKILL\.md\.bak-/.test(n)), 'SKILL.md is backed up');
+    assert.ok(backups.some((n) => /principle-check\.mjs\.bak-/.test(n)), 'the checker is backed up');
+    await capture(() => removeRetiredPlaybooks(context(home)));
+    assert.ok(!fs.existsSync(dir), 'a second run finds nothing to do');
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  }
+});
+
+test('an old workflow-playbook 6.0.b folder with its stage board and checker is backed up and removed on the next run', async () => {
+  const home = tempHome();
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const dir = path.join(home, '.claude', 'skills', 'workflow-playbook-6-0-b');
+    fs.mkdirSync(path.join(dir, 'principles', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '# Workflow playbook 6.0.b\n');
+    fs.writeFileSync(path.join(dir, 'stage-board.sh'), '#!/usr/bin/env bash\n');
+    fs.writeFileSync(path.join(dir, 'principles', 'bin', 'principle-check.mjs'), '// the checker\n');
+    await capture(() => removeRetiredPlaybooks(context(home)));
+    assert.equal(fs.existsSync(dir), false, 'the folder is gone, board and checker with it');
+    const backups = fs.readdirSync(path.join(home, '.config'), { recursive: true }).map(String);
+    for (const name of ['SKILL.md', 'stage-board.sh', 'principle-check.mjs']) {
+      assert.ok(backups.some((n) => new RegExp(`${name.replace('.', '\\.')}\\.bak-`).test(n)), `${name} is backed up`);
+    }
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  }
+});
+
+// The skills CLI installs a global skill into ~/.agents and links it into Claude Code; its lock file tracks it.
+// The CLI call is stubbed here so the test stays offline.
+test('an old 6.0.b playbook the skills CLI installed is backed up and handed to the CLI to remove, with its link', async () => {
+  const home = tempHome();
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const target = path.join(home, '.agents', 'skills', 'workflow-playbook-6-0-b');
+    fs.mkdirSync(target, { recursive: true });
+    fs.writeFileSync(path.join(target, 'SKILL.md'), '# Workflow playbook 6.0.b\n');
+    fs.writeFileSync(path.join(home, '.agents', '.skill-lock.json'), JSON.stringify({ version: 3, skills: { 'workflow-playbook-6-0-b': { source: 'ammfed/infinitary-workflow' } } }));
+    fs.mkdirSync(path.join(home, '.claude', 'skills'), { recursive: true });
+    const link = path.join(home, '.claude', 'skills', 'workflow-playbook-6-0-b');
+    fs.symlinkSync(target, link, 'dir');
+    const ctx = context(home);
+    const calls = [];
+    ctx.run = async (cmd, opts) => calls.push({ cmd, env: opts?.env });
+    await capture(() => removeRetiredPlaybooks(ctx));
+    assert.deepEqual(calls.map((c) => c.cmd), ['npx -y skills remove workflow-playbook-6-0-b -g -a claude-code -y'], 'the CLI removes the tracked skill');
+    assert.equal(calls[0].env.HOME, home, 'the CLI runs with the person home');
+    assert.throws(() => fs.lstatSync(link), /ENOENT/, 'the link is gone');
+    const backups = fs.readdirSync(path.join(home, '.config'), { recursive: true }).map(String);
+    assert.ok(backups.some((n) => /SKILL\.md\.bak-/.test(n)), 'SKILL.md is backed up before the removal');
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  }
 });
 
 test('the bundled shot-prompts and government-build-style skills are written from their templates, and a local edit is kept', async () => {

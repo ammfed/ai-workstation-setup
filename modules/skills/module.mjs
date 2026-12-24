@@ -1,8 +1,35 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { Skip } from '../../lib/context.mjs';
 import { runComposio } from '../agent-clis/tools.mjs';
-import { allowModelInvocation, claudeDir, installSkill, skillInstalled } from '../../lib/claude.mjs';
+import { allowModelInvocation, claudeDir, installSkill, skillInstalled, skillTracked } from '../../lib/claude.mjs';
 import { PACKS, installPack, installedName } from './packs.mjs';
+
+const filesIn = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesIn(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+
+// The workflow playbook is no longer installed. Copies an earlier run left, 6.0.a or 6.0.b, are removed
+// on the next run, and every file of each is backed up first.
+const RETIRED_PLAYBOOKS = ['workflow-playbook', 'workflow-playbook-6-0-b'];
+
+/**
+ * A retired playbook folder under ~/.claude/skills. The skills CLI puts a global skill in ~/.agents and
+ * links it into Claude Code, so when its lock file tracks the copy the CLI removes the copy, the link and
+ * the lock entry; a plain folder is removed directly. The CLI runs with the person's home, never the process's own.
+ */
+export async function removeRetiredPlaybook(ctx, name) {
+  const link = path.join(claudeDir(ctx), 'skills', name);
+  const tracked = skillTracked(ctx, name);
+  if (!fs.existsSync(link) && !tracked) return;
+  if (ctx.dryRun) return ctx.info(`would back up and remove the old ${name} folder`);
+  if (fs.existsSync(link)) for (const file of filesIn(link)) ctx.backup(file);
+  if (tracked) await ctx.run(`npx -y skills remove ${name} -g -a claude-code -y`, { env: { HOME: ctx.home, USERPROFILE: ctx.home } });
+  fs.rmSync(link, { recursive: true, force: true });
+  ctx.ok(`removed the old ${name} folder; a backup of its files is kept under ~/.config`);
+}
+
+export async function removeRetiredPlaybooks(ctx) {
+  for (const name of RETIRED_PLAYBOOKS) await removeRetiredPlaybook(ctx, name);
+}
 
 /**
  * Write a skill this repo ships in templates/skills/<name> to ~/.claude/skills/<name>.
@@ -222,6 +249,7 @@ export default {
   ],
 
   async install(ctx) {
+    await ctx.step('remove the old workflow playbook', () => removeRetiredPlaybooks(ctx));
     const chosen = chosenSkills(ctx);
     if (!chosen.length) ctx.ok('no skills selected');
     const opts = { update: Boolean(ctx.get('SKILLS_UPDATE')) };
