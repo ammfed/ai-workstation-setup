@@ -253,7 +253,7 @@ test('a file the backup held back as a possible secret is named with that reason
  */
 function withDotfiles(name, relink = './bin/links-only.sh') {
   const remote = path.join(tmp, 'remotes', `${name}-dotfiles.git`);
-  return world(name, { repos: [{ name: 'dotfiles', path: '~/repos/dotfiles', relink }] }, (db, write) => {
+  return world(name, { repos: [{ name: 'dotfiles', path: '~/repos/dotfiles', relink }] }, () => {
     const home = path.join(tmp, name, 'home');
     const env = { ...process.env, HOME: home, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: gitconfig, GIT_AUTHOR_NAME: 'tester', GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: 'tester', GIT_COMMITTER_EMAIL: email };
     const sh = (cmd, cwd) => assert.equal(spawnSync('sh', ['-c', cmd], { cwd, env }).status, 0, cmd);
