@@ -62,7 +62,7 @@ async function main() {
   try {
     await import('node:sqlite');
   } catch {
-    throw new Cannot('this needs Node 22.5 or newer, for node:sqlite');
+    throw new Cannot('this needs Node 22.13 or newer, for node:sqlite');
   }
   const database = path.join(dataDir(LIVE), DATABASES[0]);
   if (!fs.existsSync(database)) throw new Cannot(`there is no Infinitary data to compare with: ${database} does not exist`);

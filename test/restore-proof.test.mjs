@@ -3,7 +3,7 @@
 // a scratch home, name every difference from the live Infinitary data and exit non-zero on any,
 // fail when the app database is not in the backup, never print a secret value, never write the
 // live data. The tables are cut from Infinitary 0.8.20's own schema.
-// Needs git, age and node:sqlite (Node 22.5+). Run: node --test test/restore-proof.test.mjs
+// Needs git, age and node:sqlite (Node 22.13+). Run: node --test test/restore-proof.test.mjs
 
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -121,6 +121,10 @@ function world(name, backupConfig = {}, beforeBackup = () => {}) {
   write('.claude/skills/pruning/SKILL.md', '# Pruning\n');
   write('.claude/settings.json', JSON.stringify({ env: { NOTE: MARK } }));
   write('.commandcode/config.json', '{"model":"small"}\n');
+  // A faithful restore of these still matches: a skill link that already leads nowhere, and a file
+  // the backup never takes.
+  fs.symlinkSync(path.join(root, 'retired-skill'), path.join(home, '.claude/skills/retired'));
+  write('.claude/skills/pruning/.DS_Store', 'finder\n');
 
   beforeBackup(db);
   const config = path.join(root, 'config.json');

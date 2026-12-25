@@ -171,7 +171,7 @@ const keepAllPaths = new Set();
 const srcOf = (p) => snapshotSrc.get(p) || path.join(HOME, p);
 
 /** Glob for one name: `*` is any run of characters, a trailing `/` means folders only. */
-function nameMatcher(patterns) {
+export function nameMatcher(patterns) {
   const compiled = patterns.map((p) => {
     const dirOnly = p.endsWith('/');
     const body = dirOnly ? p.slice(0, -1) : p;

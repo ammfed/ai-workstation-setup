@@ -209,7 +209,7 @@ node scripts/restore-proof.mjs --backup ~/.local/share/ai-workstation-setup/back
   --identity <key file> --screenshot ~/restore-proof.png
 ```
 
-It needs Node 22.5 or newer, git and age. It makes a scratch home under
+It needs Node 22.13 or newer, git and age. It makes a scratch home under
 `~/.cache/ai-workstation-setup/` (or `--home <new folder>`), clones your repositories into it and
 runs the records step: no installer, no apt, no sign-ins. A private repository needs a token in
 the environment, such as `GH_TOKEN`. Then it compares that home with yours:
