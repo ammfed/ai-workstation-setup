@@ -994,7 +994,8 @@ function loadCache(config) {
 function ensureStore(config) {
   const { store } = config;
   if (!fs.existsSync(path.join(store, '.git'))) {
-    if (config.remote && run('git', ['ls-remote', config.remote], { timeout: 120_000 }).code === 0 && run('git', ['clone', '-q', config.remote, store], { timeout: 3 * 3600_000 }).code === 0) return;
+    // Depth 1: the repository keeps every version, and a run needs only the newest to push on top of it.
+    if (config.remote && run('git', ['ls-remote', config.remote], { timeout: 120_000 }).code === 0 && run('git', ['clone', '-q', '--depth', '1', config.remote, store], { timeout: 3 * 3600_000 }).code === 0) return;
     fs.mkdirSync(store, { recursive: true });
     git(store, ['init', '-q', '-b', 'main']);
     if (config.remote) git(store, ['remote', 'add', 'origin', config.remote]);
