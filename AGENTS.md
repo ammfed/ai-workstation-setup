@@ -45,10 +45,11 @@ A public, cross-platform installer template. `install.sh` (Linux, macOS, WSL) an
 shellcheck install.sh update.sh restore.sh scripts/*.sh templates/*/*.sh
 for f in lib/*.mjs modules/*/*.mjs scripts/*.mjs templates/*/bin/*.mjs; do node --check "$f"; done
 node --test test/update.test.mjs test/update-check.test.mjs test/answers.test.mjs test/test-home.test.mjs test/tools.test.mjs test/privacy.test.mjs test/daily-sync.test.mjs test/voice-mode.test.mjs test/windows.test.mjs test/news-digest.test.mjs test/refresh.test.mjs test/second-brain.test.mjs test/optional-pieces.test.mjs test/preferences.test.mjs test/github-current.test.mjs test/models.test.mjs test/wsl.test.mjs test/apply-to-machine.test.mjs test/call-only-skills.test.mjs test/prompt.test.mjs test/plan.test.mjs test/signin.test.mjs test/password.test.mjs test/progress.test.mjs test/allset.test.mjs test/retired-firstmate.test.mjs test/start-scripts.test.mjs test/bundled-skills.test.mjs test/backup.test.mjs test/home-paths.test.mjs test/release.test.mjs test/overlay.test.mjs test/backup-infinitary.test.mjs test/backup-tool-path.test.mjs test/infinitary-release.test.mjs test/card-voice.test.mjs test/restore-proof.test.mjs
-for os in linux macos wsl windows; do node lib/installer.mjs --dry-run --yes --modules all --answers answers.example.env --platform "$os"; done
+( set -e; scratch="$(mktemp -d)"; trap 'rm -rf "$scratch"' EXIT; for os in linux macos wsl windows; do env -u CLAUDE_CONFIG_DIR -u CODEX_HOME HOME="$scratch" node lib/installer.mjs --dry-run --yes --modules all --answers answers.example.env --platform "$os"; done )
 scripts/privacy-scan.sh
 ```
 
+- The dry runs use an empty home, as CI does. Your own home would lay your private overlay (`SETUP_OVERLAY`) over the example answers, and an overlay written for your answers fails there. To check your own setup, dry run with your `answers.env`.
 - CI (`.github/workflows/`) runs these, plus real dry runs on Ubuntu, macOS and Windows and a real Linux install inside WSL on a Windows runner.
 
 ## Privacy (this repo is public)
