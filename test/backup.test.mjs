@@ -48,6 +48,8 @@ const write = (rel, text, mode) => {
   if (mode) fs.chmodSync(f, mode);
   return f;
 };
+// https://git.example.invalid/ stands for the bare repositories under tmp/remotes.
+const fakeRemotes = () => fs.writeFileSync(gitconfig, `[url "${path.join(tmp, 'remotes')}/"]\n\tinsteadOf = https://git.example.invalid/\n`);
 const blobCount = () => sh('find store/blobs -name "*.age" | wc -l');
 
 // A stand-in for gitleaks: flags every file whose text says FLAG-ME, in gitleaks' JSON report form.
@@ -69,7 +71,7 @@ fs.writeFileSync(out, JSON.stringify(found));
 );
 
 test('backup, restore and verify, byte for byte, with nothing in plain text', { skip }, () => {
-  fs.writeFileSync(gitconfig, `[url "${path.join(tmp, 'remotes')}/"]\n\tinsteadOf = https://git.example.invalid/\n`);
+  fakeRemotes();
   // The records: text, a binary bigger than one chunk, a link, odd modes and times.
   write('.fm/data/notes.md', 'the captain said hello\n', 0o640);
   sh(`touch -d '2024-02-03 04:05:06' "${path.join(home, '.fm/data/notes.md')}"`);
@@ -290,7 +292,7 @@ test('readIndex reads a shard of 181625 entries, and several shards in order', {
 // refs/infinitary/, unpushed branches) for each backed-up checkout that has a remote, a restore
 // puts them back, and verify names any that is missing.
 test('refs that are on no remote are backed up, put back and verified', { skip }, () => {
-  fs.writeFileSync(gitconfig, `[url "${path.join(tmp, 'remotes')}/"]\n\tinsteadOf = https://git.example.invalid/\n`);
+  fakeRemotes();
   sh('git init -q --bare -b main remotes/work.git && git clone -q https://git.example.invalid/work.git wseed && cd wseed && echo base > a.txt && git add . && git commit -qm base && git push -q origin main && git checkout -qb done && echo done > done.txt && git add . && git commit -qm done && git push -q origin done');
   // `src/work` is found by the walk of a source; `dots` is only a `repos` entry, like a dotfiles clone.
   const work = path.join(home, 'src', 'work');
@@ -391,9 +393,12 @@ test('refs that are on no remote are backed up, put back and verified', { skip }
 
 test('a second backup run started while one is going does nothing', { skip }, () => {
   // Intent: the backup-only runs between daily passes never run over another one.
-  const cfg = path.join(tmp, 'refs-config.json');
+  const cfg = path.join(tmp, 'lock-config.json');
+  const state = path.join(tmp, 'lock-state');
+  fs.writeFileSync(cfg, JSON.stringify({ store: path.join(tmp, 'lock-store'), state, sources: [], recipients: [sh('age-keygen -o lock-holder.txt 2>/dev/null && age-keygen -y lock-holder.txt')], gitleaks: fakeGitleaks, skipMetered: false }));
+  fs.mkdirSync(state);
   const engine = () => spawnSync(process.execPath, [script, 'run', '--verbose', '--config', cfg], { env, encoding: 'utf8' });
-  const lock = path.join(tmp, 'refs-state', 'run.lock');
+  const lock = path.join(state, 'run.lock');
   fs.writeFileSync(lock, String(process.pid));
   const busy = engine();
   assert.equal(busy.status, 0, busy.stderr);
@@ -414,6 +419,7 @@ test('a second backup run started while one is going does nothing', { skip }, ()
 // Intent: restore.sh gives a clone back "the same as this exact moment", also when the commit it had
 // checked out was never pushed.
 test('restore.sh checks out an unpushed commit on another branch, and a detached one', { skip }, () => {
+  fakeRemotes();
   sh('git init -q --bare -b main remotes/notes.git && git clone -q https://git.example.invalid/notes.git nseed && cd nseed && echo base > a.txt && git add . && git commit -qm base && git push -q origin main');
   const branched = path.join(home, 'branched');
   const detached = path.join(home, 'detached');
