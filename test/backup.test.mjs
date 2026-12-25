@@ -447,8 +447,10 @@ test('restore.sh checks out an unpushed commit on another branch, and a detached
   fs.mkdirSync(bin, { recursive: true });
   fs.writeFileSync(path.join(bin, 'pgrep'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   const restore = (step) =>
-    spawnSync('sh', [path.join(repoRoot, 'restore.sh'), '--backup', path.join(tmp, 'head-store'), '--identity', path.join(tmp, 'head-holder.txt'), '--store', path.join(tmp, 'head-copy'), '--step', step], {
+    spawnSync(path.join(repoRoot, 'restore.sh'), ['--backup', path.join(tmp, 'head-store'), '--identity', path.join(tmp, 'head-holder.txt'), '--store', path.join(tmp, 'head-copy'), '--step', step], {
       env: { ...env, HOME: to, PATH: `${bin}${path.delimiter}${env.PATH}` },
+      // As a person runs it from anywhere: the script finds its own files.
+      cwd: tmp,
       encoding: 'utf8',
     });
   fs.mkdirSync(to);
