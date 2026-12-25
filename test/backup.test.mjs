@@ -48,8 +48,9 @@ const write = (rel, text, mode) => {
   if (mode) fs.chmodSync(f, mode);
   return f;
 };
-// https://git.example.invalid/ stands for the bare repositories under tmp/remotes.
-const fakeRemotes = () => fs.writeFileSync(gitconfig, `[url "${path.join(tmp, 'remotes')}/"]\n\tinsteadOf = https://git.example.invalid/\n`);
+// https://git.example.invalid/ stands for the bare repositories under tmp/remotes. The stand-in
+// remotes are local paths, which git refuses to clone a submodule from unless allowed.
+const fakeRemotes = () => fs.writeFileSync(gitconfig, `[url "${path.join(tmp, 'remotes')}/"]\n\tinsteadOf = https://git.example.invalid/\n[protocol "file"]\n\tallow = always\n`);
 const blobCount = () => sh('find store/blobs -name "*.age" | wc -l');
 
 // A stand-in for gitleaks: flags every file whose text says FLAG-ME, in gitleaks' JSON report form.
@@ -138,7 +139,7 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
   // Intent (review choice: also back up a submodule's git data): a submodule with a commit on no
   // remote is copied whole, and its git data in the checkout's .git/modules goes in with it, so
   // the restored submodule holds that commit and its branches.
-  sh(`git -c protocol.file.allow=always submodule add -q https://git.example.invalid/lib.git mod && cd mod && echo sub > sub.txt && git add . && git commit -qm sub && git branch secrets`, path.join(home, '.fm/data/tool'));
+  sh(`git submodule add -q https://git.example.invalid/lib.git mod && cd mod && echo sub > sub.txt && git add . && git commit -qm sub && git branch secrets`, path.join(home, '.fm/data/tool'));
 
   sh(`age-keygen -o holder.txt 2>/dev/null`);
   const holder = sh('age-keygen -y holder.txt');
@@ -443,6 +444,77 @@ test('refs that are on no remote are backed up, put back and verified', { skip }
   assert.match(second.stdout, /refs\/infinitary\/kept\/1a2b3c4d has other work here; the backed-up one is at refs\/restored\/infinitary\/kept\/1a2b3c4d/);
   assert.equal(at('src/work', 'refs/infinitary/kept/1a2b3c4d'), feature);
   assert.equal(at('src/work', 'refs/restored/infinitary/kept/1a2b3c4d'), kept);
+});
+
+test('unchanged submodules of a re-cloned checkout come back at their recorded commits', { skip }, () => {
+  // Intent (a restore brings back a re-cloned checkout's submodules at their recorded commits, not
+  // empty folders): `dep` sits at an older commit than its remote's newest, with its own submodule
+  // `leaf`; `own` is at a commit only this machine has; `other` was never initialized here.
+  // Intent (review finding: a nested submodule's change hidden by its parent's ignore setting is
+  // not taken for an unchanged one): `dep/drift` has moved past the commit dep records, under
+  // ignore = all, and must come back at its own commit; `dep/dirt` has a changed file, under
+  // ignore = dirty, and must come back with it.
+  fakeRemotes();
+  sh('git init -q --bare -b main remotes/leaf.git && git clone -q https://git.example.invalid/leaf.git leafseed && cd leafseed && echo leaf > leaf.txt && git add . && git commit -qm leaf && git push -q origin main');
+  sh('git init -q --bare -b main remotes/dep.git && git clone -q https://git.example.invalid/dep.git depseed && cd depseed && echo one > dep.txt && git submodule add -q https://git.example.invalid/leaf.git leaf && git submodule add -q https://git.example.invalid/leaf.git drift && git config -f .gitmodules submodule.drift.ignore all && git submodule add -q https://git.example.invalid/leaf.git dirt && git config -f .gitmodules submodule.dirt.ignore dirty && git add . && git commit -qm one && git push -q origin main');
+  const pinned = sh('git rev-parse HEAD', path.join(tmp, 'depseed'));
+  sh('cd depseed && echo two > dep.txt && git commit -qam two && git push -q origin main');
+  sh('cd leafseed && echo newer > leaf.txt && git commit -qam newer && git push -q origin main');
+  const leafTip = sh('git rev-parse HEAD', path.join(tmp, 'leafseed'));
+  sh(`git init -q --bare -b main remotes/app.git && git clone -q https://git.example.invalid/app.git appseed && cd appseed && echo app > app.txt && git submodule add -q https://git.example.invalid/dep.git dep && git -C dep checkout -q ${pinned} && git submodule add -q https://git.example.invalid/leaf.git other && git add . && git commit -qm app && git push -q origin main`);
+  const app = path.join(home, 'apps', 'app');
+  sh(`git clone -q https://git.example.invalid/app.git "${app}" && cd "${app}" && git submodule update -q --init --recursive -- dep`);
+  sh('git submodule add -q https://git.example.invalid/leaf.git own && cd own && echo mine > mine.txt && git add . && git commit -qm mine && cd .. && git add . && git commit -qm own && git push -q origin main', app);
+  sh(`git -C dep/drift checkout -q ${leafTip} && echo edited > dep/dirt/leaf.txt`, app);
+  const leafFirst = sh('git rev-parse HEAD', path.join(app, 'dep/dirt'));
+  const leafHead = sh('git rev-parse HEAD', path.join(app, 'dep/leaf'));
+  const ownHead = sh('git rev-parse HEAD', path.join(app, 'own'));
+  assert.equal(sh('git status --porcelain --ignore-submodules=none', app), '');
+
+  sh('age-keygen -o sub-holder.txt 2>/dev/null');
+  const cfg = path.join(tmp, 'sub-config.json');
+  fs.writeFileSync(cfg, JSON.stringify({ store: path.join(tmp, 'sub-store'), state: path.join(tmp, 'sub-state'), sources: ['~/apps'], gitleaks: fakeGitleaks, skipMetered: false }));
+  const engine = (...args) => spawnSync(process.execPath, [script, ...args, '--config', cfg], { env, encoding: 'utf8' });
+  const identity = ['--identity', path.join(tmp, 'sub-holder.txt')];
+  assert.equal(engine('init-key', '--holder', sh('age-keygen -y sub-holder.txt')).status, 0);
+  const ran = engine('run');
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.equal(ran.stdout, '');
+  const plan = JSON.parse(engine('plan', ...identity).stdout);
+  assert.deepEqual(plan.checkouts.map((c) => [c.p, c.head, c.submodules]), [
+    ['apps/app', sh('git rev-parse HEAD', app), [{ p: 'dep', head: pinned }, { p: 'dep/leaf', head: leafHead }]],
+    ['apps/app/dep/dirt', leafFirst, []],
+    ['apps/app/dep/drift', leafTip, []],
+  ]);
+
+  const to = path.join(tmp, 'sub-restored');
+  const restored = engine('restore', ...identity, '--root', to);
+  assert.equal(restored.status, 0, restored.stderr);
+  assert.match(restored.stdout, /3 checkout\(s\) cloned, 2 submodule\(s\)/);
+  const at = (repo) => path.join(to, 'apps/app', repo);
+  assert.equal(sh('git rev-parse HEAD', at('dep')), pinned);
+  assert.equal(fs.readFileSync(at('dep/dep.txt'), 'utf8'), 'one\n');
+  assert.equal(sh('git rev-parse HEAD', at('dep/leaf')), leafHead);
+  assert.equal(fs.readFileSync(at('dep/leaf/leaf.txt'), 'utf8'), 'leaf\n');
+  assert.equal(sh('git rev-parse HEAD', at('dep/drift')), leafTip);
+  assert.equal(fs.readFileSync(at('dep/drift/leaf.txt'), 'utf8'), 'newer\n');
+  assert.equal(sh('git rev-parse HEAD', at('dep/dirt')), leafFirst);
+  assert.equal(fs.readFileSync(at('dep/dirt/leaf.txt'), 'utf8'), 'edited\n');
+  // Copied whole, since its remote cannot give that commit back.
+  assert.equal(sh('git rev-parse "HEAD^{commit}"', at('own')), ownHead);
+  assert.equal(fs.readFileSync(at('own/mine.txt'), 'utf8'), 'mine\n');
+  assert.deepEqual(fs.readdirSync(at('other')), []);
+  const verify = () => engine('verify', ...identity, '--root', to);
+  assert.match(verify().stdout, / 0 difference/);
+
+  // verify names a submodule that is an empty folder again, and the restore run again fetches it.
+  sh('git submodule deinit -q -f leaf', at('dep'));
+  const missing = verify();
+  assert.equal(missing.status, 1);
+  assert.match(missing.stdout, /apps\/app\/dep\/leaf: submodule missing/);
+  assert.match(engine('restore', ...identity, '--root', to).stdout, /0 checkout\(s\) cloned, 1 submodule\(s\)/);
+  assert.equal(sh('git rev-parse HEAD', at('dep/leaf')), leafHead);
+  assert.match(verify().stdout, / 0 difference/);
 });
 
 test('a second backup run started while one is going does nothing', { skip }, () => {

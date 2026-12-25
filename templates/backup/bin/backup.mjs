@@ -27,7 +27,9 @@
 // are recorded, plus its changed and untracked files, so a restore clones it again at the same
 // commit. A checkout whose commit is on no remote branch is copied whole, .git included. A
 // repository inside a checkout that git lists as one folder (untracked, or a changed submodule)
-// is treated the same way on its own.
+// is treated the same way on its own. An unchanged submodule is recorded with its commit, and a
+// restore fetches it again at the commit its checkout records; one whose commit no remote has is
+// copied whole with its git data instead.
 //
 // A clone brings back only what the remote has. So for each checkout and `repos` entry with a
 // remote, the git refs that are only here (unpushed branches and tags, the stash, and any other
@@ -380,10 +382,10 @@ function walk(config, log) {
         return;
       }
       if (names.includes('.git') && config.checkouts === 'reclone') {
-        const co = checkoutOf(abs, r);
-        if (co) {
-          checkouts.push(co);
-          only = changedTree(co.changed);
+        const found = checkoutOf(abs, r);
+        if (found) {
+          checkouts.push(found.co);
+          only = changedTree([...found.co.changed, ...found.alone]);
           names = [...only.keys()];
         } else {
           // Copied whole, but a submodule's .git is a pointer file: its git data sits in the outer
@@ -482,15 +484,17 @@ function changedTree(files) {
 
 /**
  * A git checkout that can be cloned again: it has a remote URL and its commit is on a remote
- * branch. Returns null for one that cannot, so it is copied whole.
+ * branch. Returns { co, alone }: the checkout's record, and the paths of unchanged submodules the
+ * walk must copy whole (see unchangedSubmodules). Returns null for one that cannot, so it is copied whole.
  */
 function checkoutOf(abs, r) {
-  const url = git(abs, ['config', '--get', 'remote.origin.url']).out.trim();
   const head = git(abs, ['rev-parse', '--verify', '-q', 'HEAD']).out.trim();
-  if (!url || !head || /^(\/|\.|file:)/.test(url)) return null;
-  if (!onRemote(abs, head)) return null;
+  const url = cloneUrl(abs, head);
+  if (!url) return null;
   const branch = git(abs, ['symbolic-ref', '--short', '-q', 'HEAD']).out.trim();
-  const st = run('git', ['-C', abs, 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames']);
+  // A submodule.<name>.ignore setting would hide a changed submodule, which would then be taken
+  // for an unchanged one and restored at the older commit the checkout records.
+  const st = run('git', ['-C', abs, 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames', '--ignore-submodules=none']);
   if (st.code !== 0) return null;
   const changed = [];
   const deleted = [];
@@ -500,7 +504,53 @@ function checkoutOf(abs, r) {
     if (code.includes('D')) deleted.push(file);
     else changed.push(file);
   }
-  return { p: r, url, head, branch, changed, deleted };
+  const { submodules, alone } = unchangedSubmodules(abs, r, changed);
+  return { co: { p: r, url, head, branch, changed, deleted, submodules }, alone };
+}
+
+/** The remote URL a fresh clone of the repository at `abs` can come from with `head`, or null. */
+function cloneUrl(abs, head) {
+  const url = git(abs, ['config', '--get', 'remote.origin.url']).out.trim();
+  if (!url || !head || /^(\/|\.|file:)/.test(url)) return null;
+  return onRemote(abs, head) ? url : null;
+}
+
+/**
+ * The initialized submodules of a checkout that are unchanged, nested ones included: a clone
+ * brings them back only as empty folders. Each one whose commit its remote has goes in
+ * `submodules` ({ p, head }, p relative to the checkout, parents before children), for the restore
+ * to fetch again. One whose commit is on no remote, or that git status missed as changed, goes in
+ * `alone`, for the walk to clone again or copy whole like a changed one. Submodules never
+ * initialized here are left as they are.
+ */
+function unchangedSubmodules(abs, r, changed) {
+  const submodules = [];
+  const alone = [];
+  if (!fs.existsSync(path.join(abs, '.gitmodules'))) return { submodules, alone };
+  // foreach visits only checked-out submodules, and lists a submodule before the ones inside it.
+  // $sha1 is the commit its parent records.
+  const list = git(abs, ['submodule', 'foreach', '--quiet', '--recursive', 'printf "%s\\0%s\\0%s\\0" "$displaypath" "$sha1" "$(git rev-parse HEAD)"']);
+  if (list.code !== 0) {
+    console.log(`backup: ${r}: could not list its submodules, so a restore brings them back empty: ${list.err.trim().split('\n').at(-1)}`);
+    return { submodules, alone };
+  }
+  const fields = list.out.split('\0');
+  const listed = changed.map((f) => f.replace(/\/$/, ''));
+  const under = (p, dirs) => dirs.some((d) => p === d || p.startsWith(`${d}/`));
+  for (let i = 0; i + 2 < fields.length; i += 3) {
+    const [p, recorded, head] = [fields[i], fields[i + 1], fields[i + 2]];
+    // A changed submodule, and anything inside it or inside one copied whole, is the walk's.
+    if (!p || under(p, listed) || under(p, alone)) continue;
+    // The checkout's status reads its own submodules whatever their ignore setting, but a nested
+    // one is read by its parent's status, which keeps the parent's setting. So each submodule is
+    // checked here: one moved off its recorded commit, or with changed files, is the walk's too.
+    const sub = path.join(abs, p);
+    const own = run('git', ['-C', sub, 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=all']);
+    if (head !== recorded || own.code !== 0 || own.out) alone.push(p);
+    else if (cloneUrl(sub, head)) submodules.push({ p, head });
+    else alone.push(p);
+  }
+  return { submodules, alone };
 }
 
 // ---------------------------------------------------------------- blobs
@@ -1188,7 +1238,7 @@ async function backupRun() {
       for (const p of held) console.log(`held back (secret pattern): ${p}`);
       for (const p of excluded.secretName) console.log(`left out (secret name): ${p}`);
       for (const t of excluded.tooLarge) console.log(`left out (${(t.size / MB).toFixed(0)} MB): ${t.p}`);
-      for (const c of checkouts) console.log(`re-clone: ${c.p} ${c.url} ${c.head.slice(0, 12)} (${c.changed.length} changed, ${c.deleted.length} deleted)`);
+      for (const c of checkouts) console.log(`re-clone: ${c.p} ${c.url} ${c.head.slice(0, 12)} (${c.changed.length} changed, ${c.deleted.length} deleted, ${c.submodules.length} unchanged submodule(s) to fetch)`);
       for (const p of new Set(cloned)) for (const r of localRefs(path.join(HOME, p)).refs) console.log(`ref only here: ${p} ${r.name} ${r.sha.slice(0, 12)}`);
       // Where the new bytes are: by folder (index shard) and by file kind.
       const byShard = new Map();
@@ -1443,7 +1493,7 @@ async function restore() {
   const target = (p) => path.join(root, p);
   const inScope = (p) => !only || p === only || p.startsWith(`${only.replace(/\/$/, '')}/`);
   const aside = path.join(config.state, 'set-aside', new Date().toISOString().replace(/[:.]/g, '-'));
-  const counts = { written: 0, same: 0, setAside: 0, links: 0, cloned: 0, refs: 0 };
+  const counts = { written: 0, same: 0, setAside: 0, links: 0, cloned: 0, submodules: 0, refs: 0 };
   // Inside a checkout cloned just now, a file from the backup replaces the clone's own copy.
   const cloned = [];
   const inClone = (abs) => cloned.some((d) => abs.startsWith(d + path.sep));
@@ -1452,12 +1502,14 @@ async function restore() {
   for (const c of index.checkouts.filter((c) => inScope(c.p))) {
     const dir = target(c.p);
     if (fs.existsSync(path.join(dir, '.git'))) {
-      if (git(dir, ['rev-parse', 'HEAD']).out.trim() === c.head) continue;
-      console.log(`checkout ${c.p}: already there at another commit; left as it is`);
+      // At its commit already, as after a restore whose submodule fetch failed: fetch what is still missing.
+      if (git(dir, ['rev-parse', 'HEAD']).out.trim() === c.head) restoreSubmodules(dir, c, counts);
+      else console.log(`checkout ${c.p}: already there at another commit; left as it is`);
       continue;
     }
     if (dryRun) {
       console.log(`would clone ${c.url} into ${c.p} at ${c.head.slice(0, 12)}`);
+      restoreSubmodules(dir, c, counts);
       continue;
     }
     if (fs.existsSync(dir) && fs.readdirSync(dir).length) setAside(dir, aside), (counts.setAside += 1);
@@ -1470,6 +1522,7 @@ async function restore() {
     const co = c.branch ? git(dir, ['checkout', '-q', '-B', c.branch, c.head]) : git(dir, ['checkout', '-q', '--detach', c.head]);
     if (co.code !== 0) console.log(`checkout ${c.p}: could not check out ${c.head.slice(0, 12)}: ${co.err.trim()}`);
     if (c.branch) git(dir, ['branch', '-q', '--set-upstream-to', `origin/${c.branch}`, c.branch]);
+    if (co.code === 0) restoreSubmodules(dir, c, counts);
     for (const f of c.deleted) fs.rmSync(path.join(dir, f), { force: true });
     cloned.push(dir);
     counts.cloned += 1;
@@ -1551,10 +1604,33 @@ async function restore() {
     fs.writeFileSync(path.join(config.state, 'cache.json'), JSON.stringify(cache));
   }
   console.log(
-    `${dryRun ? 'would restore' : 'restored'}: ${counts.written} file(s) written, ${counts.same} already the same, ${counts.links} link(s), ${counts.cloned} checkout(s) cloned, ${counts.refs} ref(s) put back` +
+    `${dryRun ? 'would restore' : 'restored'}: ${counts.written} file(s) written, ${counts.same} already the same, ${counts.links} link(s), ${counts.cloned} checkout(s) cloned, ${counts.submodules} submodule(s), ${counts.refs} ref(s) put back` +
       (counts.setAside ? `, ${counts.setAside} older file(s) set aside in ${tilde(aside)}` : ''),
   );
   if (index.held.length) console.log(`not in the backup (held back as possible secrets): ${index.held.length} file(s); run \`plan\` to list them`);
+}
+
+/**
+ * Fetch and check out the unchanged submodules the backup recorded for checkout `c`, cloned at
+ * `dir`, each at the commit its parent records; one already there is left as it is. A parent
+ * comes before the submodules inside it, so each is set up from its own parent's .gitmodules.
+ */
+function restoreSubmodules(dir, c, counts) {
+  for (const s of c.submodules || []) {
+    if (fs.existsSync(path.join(dir, s.p, '.git'))) continue;
+    if (dryRun) {
+      console.log(`would fetch submodule ${c.p}/${s.p} at ${s.head.slice(0, 12)}`);
+      continue;
+    }
+    const parent = c.submodules.map((x) => x.p).filter((q) => s.p.startsWith(`${q}/`)).sort((a, b) => b.length - a.length)[0];
+    const top = parent ? path.join(dir, parent) : dir;
+    // Its parent's failed fetch is named already; in an empty folder git would act on the checkout around it.
+    if (!fs.existsSync(path.join(top, '.git'))) continue;
+    // --checkout overrides an `update = none` in .gitmodules: the submodule was checked out here.
+    const r = git(top, ['submodule', 'update', '--init', '--checkout', '-q', '--', parent ? s.p.slice(parent.length + 1) : s.p], { timeout: 3600_000 });
+    if (r.code === 0) counts.submodules += 1;
+    else console.log(`checkout ${c.p}: submodule ${s.p} could not be fetched: ${r.err.trim().split('\n').at(-1)}; run the restore again once it can be`);
+  }
 }
 
 const isLink = (abs) => {
@@ -1612,6 +1688,12 @@ async function verify() {
   for (const c of index.checkouts) {
     const head = git(path.join(root, c.p), ['rev-parse', 'HEAD']).out.trim();
     if (head !== c.head) say(c.p, head ? `checkout at ${head.slice(0, 12)}, was ${c.head.slice(0, 12)}` : 'checkout missing');
+    for (const s of c.submodules || []) {
+      const dir = path.join(root, c.p, s.p);
+      // Without its own .git, git would answer for the checkout around it.
+      const now = fs.existsSync(path.join(dir, '.git')) ? git(dir, ['rev-parse', 'HEAD']).out.trim() : '';
+      if (now !== s.head) say(`${c.p}/${s.p}`, now ? `submodule at ${now.slice(0, 12)}, was ${s.head.slice(0, 12)}` : 'submodule missing');
+    }
   }
   let refs = 0;
   for (const b of index.refs || []) {
@@ -1714,7 +1796,7 @@ async function main() {
       // --paths names only the files the restore asks about: every path of a large backup is tens of MB.
       const under = argv.flatMap((a, i) => (a === '--paths' ? [`${argv[i + 1]}/`] : []));
       const paths = under.length ? entries.filter((e) => e.t === 'f' && under.some((d) => e.p.startsWith(d))).map((e) => e.p) : undefined;
-      console.log(JSON.stringify({ ...rest, paths, infinitary: index.manifest?.infinitary || null, files: entries.filter((e) => e.t === 'f').length, checkouts: index.checkouts.map((c) => ({ p: c.p, url: c.url, head: c.head })) }, null, 2));
+      console.log(JSON.stringify({ ...rest, paths, infinitary: index.manifest?.infinitary || null, files: entries.filter((e) => e.t === 'f').length, checkouts: index.checkouts.map((c) => ({ p: c.p, url: c.url, head: c.head, submodules: c.submodules || [] })) }, null, 2));
       return 0;
     }
     case 'init-key':
