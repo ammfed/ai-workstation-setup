@@ -164,7 +164,8 @@ even file names stay private. A file that did not change keeps its blob, so a da
 only what changed.
 
 The repository keeps every version in its git history, so it grows with each change. A restore
-downloads only the newest version, and later daily backups push from that shallow clone as usual.
+downloads only the newest version, and so does a daily backup that finds no copy of the
+repository in its `store` folder. Later daily backups push from that shallow clone as usual.
 
 ## Keys
 

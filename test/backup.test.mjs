@@ -467,7 +467,7 @@ test('restore.sh checks out an unpushed commit on another branch, and a detached
 
 // Intent: the backup repository keeps every version, a restore fetches only the newest, and
 // backups still push from that shallow copy.
-test('restore.sh fetches only the newest backup version, and later backups still push', { skip }, () => {
+test('restore.sh and a backup with no copy fetch only the newest backup version, and later backups still push', { skip }, () => {
   fakeRemotes();
   sh('git init -q --bare -b main remotes/versions.git');
   // file:// goes through git's transfer protocol; a plain path would ignore the depth.
@@ -507,7 +507,7 @@ test('restore.sh fetches only the newest backup version, and later backups still
       cwd: tmp,
       encoding: 'utf8',
     });
-  const has = (object) => spawnSync('git', ['-C', copy, 'cat-file', '-e', object], { env }).status === 0;
+  const has = (object, dir = copy) => spawnSync('git', ['-C', dir, 'cat-file', '-e', object], { env }).status === 0;
   const tip = () => sh('git rev-parse main', path.join(tmp, 'remotes', 'versions.git'));
 
   const restored = restore('records');
@@ -546,6 +546,16 @@ test('restore.sh fetches only the newest backup version, and later backups still
   assert.notEqual(diverged.status, 0);
   assert.match(diverged.stdout, /holds a backup that was never pushed/);
   assert.equal(sh('git rev-parse HEAD', copy), unpushed);
+
+  // The daily backup whose own copy is gone takes only the newest version too, and keeps pushing.
+  fs.rmSync(config.store, { recursive: true });
+  const before = Number(sh(`git --git-dir remotes/versions.git rev-list --count main`));
+  version('sixth\n');
+  assert.equal(sh('git rev-list --count HEAD', config.store), '2');
+  assert.equal(has(fourth, config.store), false);
+  version('seventh\n');
+  assert.equal(sh(`git --git-dir remotes/versions.git rev-list --count main`), String(before + 2));
+  assert.equal(sh('git rev-parse HEAD', config.store), tip());
 });
 
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
