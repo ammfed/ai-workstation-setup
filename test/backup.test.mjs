@@ -348,6 +348,12 @@ test('refs that are on no remote are backed up, put back and verified', { skip }
   assert.equal(again.stdout, '', again.stderr);
   assert.equal(blobs(), before);
 
+  // A held-back ref stays held back, and named, under a new name.
+  sh('git branch -m flagged renamed', work);
+  assert.match(engine('run').stdout, /add what looks like a secret: src\/work refs\/heads\/renamed /);
+  const held = JSON.parse(engine('plan', ...identity).stdout).refs.find((b) => b.p === 'src/work');
+  assert.ok(!held.refs.some((r) => r.name === 'refs/heads/renamed'), 'its commits are not in the backup');
+
   // A restore elsewhere: restore.sh clones the `repos` entries first, then the records step.
   const to = path.join(tmp, 'refs-restored');
   sh(`git clone -q https://git.example.invalid/work.git "${path.join(to, 'dots')}"`);
@@ -398,6 +404,53 @@ test('a second backup run started while one is going does nothing', { skip }, ()
   const taken = engine();
   assert.ok(!/another backup run/.test(taken.stderr), taken.stderr);
   assert.ok(!fs.existsSync(lock), 'the lock goes when the run ends');
+  // So is an old lock whose process number now belongs to another user's process (number 1).
+  fs.writeFileSync(lock, '1');
+  fs.utimesSync(lock, new Date(Date.now() - 7 * 3600_000), new Date(Date.now() - 7 * 3600_000));
+  const reused = engine();
+  assert.ok(!/another backup run/.test(reused.stderr), reused.stderr);
+});
+
+// Intent: restore.sh gives a clone back "the same as this exact moment", also when the commit it had
+// checked out was never pushed.
+test('restore.sh checks out an unpushed commit on another branch, and a detached one', { skip }, () => {
+  sh('git init -q --bare -b main remotes/notes.git && git clone -q https://git.example.invalid/notes.git nseed && cd nseed && echo base > a.txt && git add . && git commit -qm base && git push -q origin main');
+  const branched = path.join(home, 'branched');
+  const detached = path.join(home, 'detached');
+  sh(`git clone -q https://git.example.invalid/notes.git "${branched}" && git clone -q https://git.example.invalid/notes.git "${detached}"`);
+  sh('git checkout -qb draft && echo draft > draft.txt && git add . && git commit -qm draft', branched);
+  sh('git checkout -q --detach && echo loose > loose.txt && git add . && git commit -qm loose', detached);
+  const draft = sh('git rev-parse HEAD', branched);
+  const loose = sh('git rev-parse HEAD', detached);
+
+  const cfg = path.join(tmp, 'head-config.json');
+  fs.writeFileSync(cfg, JSON.stringify({ store: path.join(tmp, 'head-store'), state: path.join(tmp, 'head-state'), sources: [], repos: [{ name: 'branched', path: '~/branched' }, { name: 'detached', path: '~/detached' }], gitleaks: fakeGitleaks, skipMetered: false }));
+  sh('age-keygen -o head-holder.txt 2>/dev/null');
+  const engine = (...args) => spawnSync(process.execPath, [script, ...args, '--config', cfg], { env, encoding: 'utf8' });
+  assert.equal(engine('init-key', '--holder', sh('age-keygen -y head-holder.txt')).status, 0);
+  const ran = engine('run');
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.ok(!/is on no remote branch/.test(ran.stdout), ran.stdout);
+
+  const to = path.join(tmp, 'head-restored');
+  // The records step refuses while the app runs; this machine's own processes must not decide that.
+  const bin = path.join(tmp, 'no-app-bin');
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(path.join(bin, 'pgrep'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const restore = (step) =>
+    spawnSync('sh', [path.join(repoRoot, 'restore.sh'), '--backup', path.join(tmp, 'head-store'), '--identity', path.join(tmp, 'head-holder.txt'), '--store', path.join(tmp, 'head-copy'), '--step', step], {
+      env: { ...env, HOME: to, PATH: `${bin}${path.delimiter}${env.PATH}` },
+      encoding: 'utf8',
+    });
+  fs.mkdirSync(to);
+  assert.equal(restore('vault').status, 0);
+  const records = restore('records');
+  assert.equal(records.status, 0, records.stdout + records.stderr);
+  const at = (repo) => [sh(`git -C "${path.join(to, repo)}" rev-parse HEAD`), sh(`git -C "${path.join(to, repo)}" rev-parse --abbrev-ref HEAD`)];
+  assert.deepEqual(at('branched'), [draft, 'draft']);
+  assert.deepEqual(at('detached'), [loose, 'HEAD']);
+  assert.equal(fs.readFileSync(path.join(to, 'detached', 'loose.txt'), 'utf8'), 'loose\n');
+  assert.match(records.stdout, /branched: checked out .* on draft\. Its setup command and copied files ran on an older commit/);
 });
 
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));

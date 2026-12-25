@@ -652,6 +652,10 @@ export function localRefs(dir) {
     if (name.startsWith('refs/heads/') && known(name)) haves.add(known(name));
     if (name.startsWith('refs/tags/') && hasObject(dir, remote.get(name))) haves.add(remote.get(name));
   }
+  // A detached HEAD the remote lacks may be on no ref at all, so it is saved under one of its own.
+  const head = git(dir, ['rev-parse', '--verify', '-q', 'HEAD']).out.trim();
+  const headRef = `refs/restored/HEAD-${head.slice(0, 12)}`;
+  if (head && git(dir, ['symbolic-ref', '-q', 'HEAD']).code !== 0 && !local.some((r) => r.name === headRef) && revList(dir, [head], [...haves]).length) local.push({ name: headRef, sha: head });
   const refs = local.filter(({ name, sha }) => {
     // Only branches and tags come with a clone; every other namespace is kept even if pushed.
     if (name.startsWith('refs/heads/')) return !(remote.has(name) && known(name) && isAncestor(dir, sha, known(name)));
@@ -718,7 +722,8 @@ function refBundles(config, paths, log) {
       const wants = refs.map((r) => r.sha);
       // Commits and tag objects: with the wanted refs, they say what the pack has to hold.
       const missing = [...revList(repo, wants, haves), ...wants.filter((w) => git(repo, ['cat-file', '-t', w]).out.trim() === 'tag')].sort();
-      const key = crypto.createHash('sha256').update(JSON.stringify([p, [...wants].sort(), missing])).digest('hex');
+      const named = refs.map((r) => `${r.name} ${r.sha}`).sort();
+      const key = crypto.createHash('sha256').update(JSON.stringify([p, named, missing])).digest('hex');
       const pack = path.join(dir, `${key}.pack`);
       const note = path.join(dir, `${key}.json`);
       let done;
@@ -1022,6 +1027,20 @@ function commitAndPush(config, message) {
 // A run still going after this long is taken as stuck (or its process number as reused).
 const LOCK_STALE_MS = 6 * 3600_000;
 
+/** Whether the run that wrote `lock` may still be going: written since the last boot, not too long ago, by a process that is there. */
+function lockHeld(lock) {
+  try {
+    const at = fs.statSync(lock).mtimeMs;
+    // A minute of slack: the boot time is worked out from a clock that network time may still move.
+    if (at < Date.now() - os.uptime() * 1000 - 60_000 || Date.now() - at >= LOCK_STALE_MS) return false;
+    process.kill(Number(fs.readFileSync(lock, 'utf8')), 0);
+    return true;
+  } catch (err) {
+    // Another user's process: it is there.
+    return err.code === 'EPERM';
+  }
+}
+
 /** Two runs would rewrite each other's snapshots and store; the lock goes when the process ends. */
 function takeRunLock(config) {
   const lock = path.join(config.state, 'run.lock');
@@ -1033,12 +1052,7 @@ function takeRunLock(config) {
     } catch (err) {
       if (err.code !== 'EEXIST') throw err;
     }
-    try {
-      process.kill(Number(fs.readFileSync(lock, 'utf8')), 0);
-      if (Date.now() - fs.statSync(lock).mtimeMs < LOCK_STALE_MS) return false;
-    } catch (err) {
-      if (err.code === 'EPERM') return false;
-    }
+    if (lockHeld(lock)) return false;
     fs.rmSync(lock, { force: true });
   }
   return false;
