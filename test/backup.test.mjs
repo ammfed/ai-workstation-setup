@@ -49,8 +49,11 @@ const write = (rel, text, mode) => {
   return f;
 };
 // https://git.example.invalid/ stands for the bare repositories under tmp/remotes. The stand-in
-// remotes are local paths, which git refuses to clone a submodule from unless allowed.
-const fakeRemotes = () => fs.writeFileSync(gitconfig, `[url "${path.join(tmp, 'remotes')}/"]\n\tinsteadOf = https://git.example.invalid/\n[protocol "file"]\n\tallow = always\n`);
+// remotes are local paths, which git refuses to clone a submodule from unless allowed. The
+// initial branch is main, as many people set it, and the branch the fixtures use: a restore's
+// git init then starts on a branch the backup also holds (review finding: such a folder was taken
+// for one already checked out).
+const fakeRemotes = () => fs.writeFileSync(gitconfig, `[url "${path.join(tmp, 'remotes')}/"]\n\tinsteadOf = https://git.example.invalid/\n[protocol "file"]\n\tallow = always\n[init]\n\tdefaultBranch = main\n`);
 const blobCount = () => sh('find store/blobs -name "*.age" | wc -l');
 
 // A stand-in for gitleaks: flags every file whose text says FLAG-ME, in gitleaks' JSON report form.
@@ -526,6 +529,9 @@ test('a linked worktree or submodule copied whole comes back as a working reposi
   // Each must come back at its commit and branch, with the same changes, into another root.
   // Intent (a restored checkout does not keep listing a worktree that came back as its own
   // repository): `code/solo` has no remote, so it is copied whole, with `code/solo-wt` beside it.
+  // Intent (review finding: a rebuilt worktree carries only its own branch, and one whose remote
+  // is a local path, which a new machine lacks, carries its whole history): `code/near-wt` is a
+  // worktree of a clone of a local path.
   fakeRemotes();
   sh('git init -q --bare -b main remotes/wapp.git && git clone -q https://git.example.invalid/wapp.git wappseed && cd wappseed && echo app > app.txt && git add . && git commit -qm app && git push -q origin main');
   const app = path.join(home, 'code/app');
@@ -534,6 +540,9 @@ test('a linked worktree or submodule copied whole comes back as a working reposi
   sh('echo feature > feature.txt && git add . && git commit -qm feature && echo changed >> app.txt && echo scratch > scratch.md', feature);
   const solo = path.join(home, 'code/solo');
   sh(`git init -q -b main "${solo}" && cd "${solo}" && echo solo > solo.txt && git add . && git commit -qm solo && git worktree add -q -b side ../solo-wt && cd ../solo-wt && echo side > side.txt && git add . && git commit -qm side`);
+  sh('git init -q --bare -b main remotes/near.git && git clone -q https://git.example.invalid/near.git nearseed && cd nearseed && echo near > near.txt && git add . && git commit -qm near && git push -q origin main');
+  const near = path.join(home, 'code/near');
+  sh(`git clone -q "${path.join(tmp, 'remotes/near.git')}" "${near}" && git -C "${near}" worktree add -q -b topic ../near-wt && cd "${near}-wt" && echo topic > topic.txt && git add . && git commit -qm topic`);
   const lib = path.join(home, 'hidden/lib');
   const loose = path.join(home, 'wt/loose');
   sh(`git init -q -b main "${lib}" && cd "${lib}" && echo one > lib.txt && git add . && git commit -qm one && echo two > lib.txt && git commit -qam two && git worktree add -q --detach "${loose}" && cd "${loose}" && echo three > lib.txt && git commit -qam three`);
@@ -541,7 +550,7 @@ test('a linked worktree or submodule copied whole comes back as a working reposi
   sh('git init -q --bare -b main remotes/wouter.git && git clone -q https://git.example.invalid/wouter.git wouterseed && cd wouterseed && echo outer > outer.txt && git submodule add -q https://git.example.invalid/wlib.git vendor/mod && git commit -qm outer && git push -q origin main');
   const mod = path.join(home, 'sub/proj/vendor/mod');
   sh(`git clone -q --recurse-submodules https://git.example.invalid/wouter.git "${path.join(home, 'sub/proj')}" && cd "${mod}" && git checkout -q main && echo mine > mod.txt && git commit -qam mine`);
-  const repos = { 'code/app-feature': feature, 'code/solo-wt': path.join(home, 'code/solo-wt'), 'wt/loose': loose, 'sub/proj/vendor/mod': mod };
+  const repos = { 'code/app-feature': feature, 'code/solo-wt': path.join(home, 'code/solo-wt'), 'code/near-wt': path.join(home, 'code/near-wt'), 'wt/loose': loose, 'sub/proj/vendor/mod': mod };
   const was = Object.fromEntries(
     Object.entries(repos).map(([p, dir]) => [p, { head: sh('git rev-parse HEAD', dir), branch: spawnSync('git', ['-C', dir, 'symbolic-ref', '--short', '-q', 'HEAD'], { env, encoding: 'utf8' }).stdout.trim(), status: sh('git status --porcelain', dir), log: sh('git log --format=%H', dir) }]),
   );
@@ -563,6 +572,7 @@ test('a linked worktree or submodule copied whole comes back as a working reposi
     plan.rebuilt.map((r) => [r.p, r.url, r.head, r.branch]).sort(),
     [
       ['code/app-feature', 'https://git.example.invalid/wapp.git', was['code/app-feature'].head, 'feature'],
+      ['code/near-wt', '', was['code/near-wt'].head, 'topic'],
       ['code/solo-wt', '', was['code/solo-wt'].head, 'side'],
       ['sub/proj/vendor/mod', 'https://git.example.invalid/wlib.git', was['sub/proj/vendor/mod'].head, 'main'],
       ['wt/loose', '', was['wt/loose'].head, ''],
@@ -578,7 +588,7 @@ test('a linked worktree or submodule copied whole comes back as a working reposi
   assert.equal(offline.status, 0, offline.stderr);
   assert.match(offline.stdout, /sub\/proj\/vendor\/mod: fetch from https:\/\/git\.example\.invalid\/wlib\.git failed/);
   assert.match(offline.stdout, /sub\/proj\/vendor\/mod: no commit checked out/);
-  assert.match(offline.stdout, /1 checkout\(s\) cloned, .* 3 git folder\(s\) made anew/);
+  assert.match(offline.stdout, /1 checkout\(s\) cloned, .* 4 git folder\(s\) made anew/);
   const restored = engine('restore', ...identity, '--root', to);
   assert.equal(restored.status, 0, restored.stderr);
   assert.match(restored.stdout, /0 checkout\(s\) cloned, .* 1 git folder\(s\) made anew/);
@@ -595,6 +605,7 @@ test('a linked worktree or submodule copied whole comes back as a working reposi
   assert.equal(fs.readFileSync(path.join(to, 'wt/loose/lib.txt'), 'utf8'), 'three\n');
   assert.equal(fs.readFileSync(path.join(to, 'sub/proj/vendor/mod/mod.txt'), 'utf8'), 'mine\n');
   assert.equal(sh('git config --get remote.origin.url', path.join(to, 'sub/proj/vendor/mod')), 'https://git.example.invalid/wlib.git');
+  assert.equal(sh('git for-each-ref --format="%(refname)" refs/heads', path.join(to, 'code/solo-wt')), 'refs/heads/side');
   const verify = () => engine('verify', ...identity, '--root', to);
   assert.match(verify().stdout, / 0 difference/);
   // The checkout copied whole lists only itself, so the worktree's branch can be checked out there.

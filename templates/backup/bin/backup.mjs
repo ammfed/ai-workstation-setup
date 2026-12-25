@@ -338,8 +338,10 @@ function snapshotDatabases(config, log) {
 // ---------------------------------------------------------------- the walk
 
 /**
- * Walk the sources: returns { entries, checkouts, excluded } where entries are files, links and
- * folders relative to home. Checkouts with a remote are recorded instead of copied.
+ * Walk the sources: returns { entries, checkouts, rebuilt, excluded, roots } where entries are
+ * files, links and folders relative to home. Checkouts with a remote are recorded instead of
+ * copied; `rebuilt` lists the folders copied whole whose git folder a restore makes anew; `roots`
+ * are the sources' paths.
  */
 function walk(config, log) {
   const nameFilter = secretNameTest();
@@ -496,10 +498,9 @@ function gitDirBehind(abs, root) {
  * worktree, whose branches are those of another checkout) is for the refs step only.
  */
 function rebuildOf(abs, r, own) {
-  const url = git(abs, ['config', '--get', 'remote.origin.url']).out.trim();
   return {
     p: r,
-    url: url && !/^(\/|\.|file:)/.test(url) ? url : '',
+    url: remoteUrl(abs),
     head: git(abs, ['rev-parse', '--verify', '-q', 'HEAD']).out.trim(),
     branch: git(abs, ['symbolic-ref', '--short', '-q', 'HEAD']).out.trim(),
     own,
@@ -550,10 +551,16 @@ function checkoutOf(abs, r) {
   return { co: { p: r, url, head, branch, changed, deleted, submodules }, alone };
 }
 
+/** The origin URL of the repository at `abs`, or '' when it has none or a local path, which a new machine would not have. */
+function remoteUrl(abs) {
+  const url = git(abs, ['config', '--get', 'remote.origin.url']).out.trim();
+  return url && !/^(\/|\.|file:)/.test(url) ? url : '';
+}
+
 /** The remote URL a fresh clone of the repository at `abs` can come from with `head`, or null. */
 function cloneUrl(abs, head) {
-  const url = git(abs, ['config', '--get', 'remote.origin.url']).out.trim();
-  if (!url || !head || /^(\/|\.|file:)/.test(url)) return null;
+  const url = remoteUrl(abs);
+  if (!url || !head) return null;
   return onRemote(abs, head) ? url : null;
 }
 
@@ -1586,8 +1593,8 @@ async function restore() {
   for (const r of rebuilt) {
     const dir = target(r.p);
     const made = fs.existsSync(path.join(dir, '.git'));
-    // One with a commit checked out is done; one without is from a restore whose fetch failed.
-    if (made && git(dir, ['rev-parse', '--verify', '-q', 'HEAD']).code === 0) continue;
+    // One with an index is done; one without is from a restore whose fetch failed.
+    if (made && hasIndex(dir)) continue;
     if (dryRun) {
       console.log(`would make a git folder in ${r.p} at ${r.head.slice(0, 12) || 'no commit'}${r.url ? ` from ${r.url}` : ''}`);
       counts.rebuilt += 1;
@@ -1721,14 +1728,26 @@ function restoreSubmodules(dir, c, counts) {
 }
 
 /**
+ * Whether the git folder at `dir` has an index: a folder made anew gets one only once its commit
+ * is checked out. HEAD alone cannot tell, since the refs step may set the branch git init
+ * started on (master, or init.defaultBranch).
+ */
+function hasIndex(dir) {
+  const r = git(dir, ['rev-parse', '--git-path', 'index']);
+  return r.code === 0 && Boolean(r.out.trim()) && fs.existsSync(path.resolve(dir, r.out.trim()));
+}
+
+/**
  * Point the HEAD of a git folder made anew at its backed-up commit and branch, and fill its index
- * from that commit, leaving the files as the backup restores them. One whose HEAD is set already
- * (a restore run again) is left as it is. Returns a line when it could not.
+ * from that commit, leaving the files as the backup restores them. One with an index already (a
+ * restore run again, or a live checkout) is left as it is. Returns a line when it could not.
  */
 function checkOutRebuilt(dir, r, counts) {
   if (!fs.existsSync(path.join(dir, '.git'))) return null;
-  const now = git(dir, ['rev-parse', '--verify', '-q', 'HEAD']).out.trim();
-  if (now) return now === r.head ? null : `already a git folder at ${now.slice(0, 12)}; left as it is`;
+  if (hasIndex(dir)) {
+    const now = git(dir, ['rev-parse', '--verify', '-q', 'HEAD']).out.trim();
+    return !now || now === r.head ? null : `already a git folder at ${now.slice(0, 12)}; left as it is`;
+  }
   const ref = r.branch && `refs/heads/${r.branch}`;
   if (!r.head) return ref && git(dir, ['symbolic-ref', 'HEAD', ref]).code !== 0 ? `branch ${r.branch} could not be set` : null;
   // HEAD must not name a history with holes: git would fail on it later.
