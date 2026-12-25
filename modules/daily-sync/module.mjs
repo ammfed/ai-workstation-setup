@@ -3,6 +3,7 @@ import path from 'node:path';
 import { Skip, withoutPath } from '../../lib/context.mjs';
 import { placeMarker, setHook } from '../../lib/claude.mjs';
 import { GITLEAKS } from '../claude-code/module.mjs';
+import { versionCheck } from '../agent-clis/tools.mjs';
 
 // One scheduled pass a day that keeps what you depend on current: fast-forward clean repos,
 // report watched repos that are behind, run the vault's own ingest on new raw files (and fail
@@ -42,6 +43,27 @@ const AGE = {
   name: 'age',
   install: { unix: { pkg: { apt: 'age', dnf: 'age', pacman: 'age', zypper: 'age', apk: 'age', brew: 'age' } } },
   check: { about: 'reports its version', cmd: 'age --version', expect: /\d+\.\d+/ },
+};
+// The official TickTick CLI (npm @ticktick/ticktick-cli, by TickTeam) installs two commands,
+// `ticktick` and its alias `ticktick-cli`; the checks only ever call `ticktick-cli`. The
+// unofficial `ticktick-cli` npm package also installs a `ticktick` command, so npm refuses the
+// official one beside it. Then the official CLI goes into its own folder and only
+// `ticktick-cli` is linked into ~/.local/bin: nothing that calls `ticktick` changes.
+function installTickTickCli(ctx) {
+  const pkg = '@ticktick/ticktick-cli';
+  if (!ctx.has('ticktick')) return ctx.npmGlobal(pkg);
+  const prefix = path.join(ctx.home, '.local', 'share', 'ai-workstation-setup', 'ticktick-cli');
+  const bin = path.join(ctx.home, '.local', 'bin');
+  ctx.npmGlobal(pkg, { prefix });
+  ctx.run(`mkdir -p "${bin}" && ln -sfn "${path.join(prefix, 'bin', 'ticktick-cli')}" "${path.join(bin, 'ticktick-cli')}"`);
+  ctx.info('another package (the unofficial TickTick CLI) owns the `ticktick` command: the official CLI goes into its own folder, only `ticktick-cli` is linked, and `ticktick` stays as it is. Remove that package once nothing calls `ticktick`');
+}
+// Installed when the TickTick check is picked: the check and voice mode's tasks read call it.
+const TICKTICK_CLI = {
+  name: 'ticktick-cli',
+  install: { default: installTickTickCli },
+  pathHints: ['~/.local/bin'],
+  check: versionCheck('ticktick-cli'),
 };
 // The first upload can take hours; later runs send only what changed.
 const BACKUP_TIMEOUT_SEC = 3 * 3600 - 600;
@@ -481,6 +503,7 @@ export default {
       });
     }
     if (surfaces.includes('ticktick')) {
+      await ctx.step('ticktick-cli', () => ctx.ensureTool(TICKTICK_CLI));
       await ctx.step('ticktick', () => {
         const bin = ctx.get('DAILY_SYNC_TICKTICK_COMMAND').split(/\s+/)[0];
         if (!ctx.dryRun && bin && !ctx.has(bin)) ctx.todo(`install and sign in to \`${bin}\`, or change ticktick.command in ${configFile}; until then every run reports the check as failed`);
