@@ -199,6 +199,42 @@ YubiKey the same way and keep it apart from the first: with only one, losing it 
 A YubiKey identity file is not secret (the key stays on the YubiKey), so keep a copy with your
 restore notes. No file is encrypted again when holders change.
 
+## Prove it
+
+`scripts/restore-proof.mjs` tests a backup on the machine it came from, without touching what is
+there. Run it right after a backup, because it compares with your data as it is now:
+
+```sh
+node scripts/restore-proof.mjs --backup ~/.local/share/ai-workstation-setup/backup-store \
+  --identity <key file> --screenshot ~/restore-proof.png
+```
+
+It needs Node 22.5 or newer, git and age. It makes a scratch home under
+`~/.cache/ai-workstation-setup/` (or `--home <new folder>`), clones your repositories into it and
+runs the records step: no installer, no apt, no sign-ins. A private repository needs a token in
+the environment, such as `GH_TOKEN`. Then it compares that home with yours:
+
+- projects and their settings and tags, automations, app settings, which runbooks are on, panels
+  and directions, row by row;
+- how many knowledge entries, sources, revisions, assessments and relations there are;
+- the personal workspace, installed runbooks and panels, the skills folders, and the Claude and
+  Command Code config files, byte for byte;
+- each project checkout's commit and refs.
+
+It prints each difference by name, never a value from a file or a database, and exits 1 when there
+is one, 0 when there is none and 2 when it could not run. A backup without Infinitary's app
+database (`firstmate.db`) always fails, with the reason the backup recorded. Work done since the
+backup shows as a difference, and so does a file the backup leaves out. It reads your files,
+copies the two databases before it opens them, and never reads `secrets/` or the keyring. The
+scratch home holds your restored data, so it is deleted at the end; `--keep` keeps it.
+
+`--screenshot` also opens the installed app on the restored home and saves a picture of its
+window (Linux only; it needs `xvfb-run`, `dbus-run-session`, `unshare`, `setpriv` and `ip`, and
+a system that allows unprivileged user namespaces). The app runs with the restored home mounted
+over yours, with no network but loopback, under its own D-Bus session, so nothing in it can reach
+your data, your keyring or the internet. `--app <command>` names the app when it is not
+`/usr/bin/infinitary`.
+
 ## Check it
 
 - `node ~/.config/ai-workstation-setup/backup/backup.mjs verify --identity <key file>` compares
@@ -206,4 +242,5 @@ restore notes. No file is encrypted again when holders change.
 - The daily report asks you for a new Secrets backup when `backup/infinitary-export/` holds no
   `*.infinitary-recovery` file, or one older than the last change to your Secrets. After a restore
   it asks too, because restoring your Secrets writes them anew.
-- Do one test restore into a throwaway virtual machine before you need it for real.
+- Do one test restore into a throwaway virtual machine before you need it for real; `restore-proof` does
+  not run the dotfiles setup, the installer or the sign-ins.
