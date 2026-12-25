@@ -111,8 +111,9 @@ const SECRET_WORD = /(^|[^a-z0-9])(credentials?|secrets?|tokens?|passwords?)([^a
 // the archive.
 export const EXPORT_DIR = '.config/ai-workstation-setup/backup/infinitary-export';
 export const EXPORT_KEPT = '*.infinitary-recovery';
-// Branch names are file and folder names under .git/refs; a branch called "secrets" is not a secret.
-const GIT_REFS = /(^|\/)\.git\/(refs\/|logs\/refs\/|packed-refs$)/;
+// Branch names are file and folder names under .git/refs (a submodule's under .git/modules/<name>/refs);
+// a branch called "secrets" is not a secret.
+const GIT_REFS = /(^|\/)\.git\/(modules\/.+\/)?(refs\/|logs\/refs\/|packed-refs$)/;
 // A SQLite database's side files; backed up only through its snapshot.
 const SQLITE_SIDE = /-(wal|shm|journal)$/;
 
@@ -384,6 +385,13 @@ function walk(config, log) {
           checkouts.push(co);
           only = changedTree(co.changed);
           names = [...only.keys()];
+        } else {
+          // Copied whole, but a submodule's .git is a pointer file: its git data sits in the outer
+          // checkout's .git/modules, which is cloned again and not copied. Walk that folder too, or
+          // a restore brings back the pointer without the commits. Only inside the source, so the
+          // walk never reaches past it.
+          const gitdir = gitDirBehind(abs, src.abs);
+          if (gitdir && !entries.has(rel(gitdir))) visit(gitdir, src, fs.lstatSync(gitdir), inWordFolder);
         }
       }
     }
@@ -434,6 +442,24 @@ function onRemote(abs, head) {
     if (git(abs, ['cat-file', '-e', `${tip}^{commit}`]).code !== 0) return true;
     return git(abs, ['merge-base', '--is-ancestor', head, tip]).code === 0;
   });
+}
+
+/**
+ * The git folder a .git pointer file in `abs` leads to, as a path under `root`, or null when .git
+ * is a folder or the pointer leads outside `root` or nowhere. git answers with the real path, so
+ * both sides are compared as real paths.
+ */
+function gitDirBehind(abs, root) {
+  try {
+    if (!fs.lstatSync(path.join(abs, '.git')).isFile()) return null;
+  } catch {
+    return null;
+  }
+  const dir = git(abs, ['rev-parse', '--absolute-git-dir']).out.trim();
+  if (!dir || !fs.existsSync(dir)) return null;
+  const realRoot = fs.realpathSync(root);
+  const inside = path.relative(realRoot, fs.realpathSync(dir));
+  return inside && !inside.startsWith('..') && !path.isAbsolute(inside) ? path.join(root, inside) : null;
 }
 
 /** Paths relative to a checkout as a tree: folder name to the names under it, null for a listed file or folder. */

@@ -135,6 +135,10 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
   sh(`git clone -q https://git.example.invalid/lib.git "${path.join(home, '.fm/data/tool/vendor/lib')}"`);
   write('.fm/data/tool/vendor/lib/local.txt', 'only here\n');
   write('.fm/data/tool/vendor/README.md', '# Vendor\n');
+  // Intent (review choice: also back up a submodule's git data): a submodule with a commit on no
+  // remote is copied whole, and its git data in the checkout's .git/modules goes in with it, so
+  // the restored submodule holds that commit and its branches.
+  sh(`git -c protocol.file.allow=always submodule add -q https://git.example.invalid/lib.git mod && cd mod && echo sub > sub.txt && git add . && git commit -qm sub && git branch secrets`, path.join(home, '.fm/data/tool'));
 
   sh(`age-keygen -o holder.txt 2>/dev/null`);
   const holder = sh('age-keygen -y holder.txt');
@@ -244,8 +248,10 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
   for (const gone of ['.env', 'api-token.txt', 'leak.md', 'flagged.md', 'node_modules', 'huge.bin', 'archive-old', 'design/tokens/github', 'token.json', 'client_secret.json', 'auth/session.json', 'secrets/passwords.md']) assert.ok(!fs.existsSync(path.join(to, '.fm/data', gone)), gone);
   for (const gone of ['auth/session.json', '.ssh', 'secrets/keys.json']) assert.ok(!fs.existsSync(path.join(to, '.fm/data/tool', gone)), gone);
   for (const gone of ['notes/.env', 'notes/auth/session.json']) assert.ok(!fs.existsSync(path.join(to, '.fm/data/tool', gone)), gone);
-  for (const repo of ['tool/notes', 'tool/vendor/lib']) assert.equal(sh('git rev-parse HEAD', path.join(to, '.fm/data', repo)), sh('git rev-parse HEAD', path.join(home, '.fm/data', repo)), repo);
-  for (const kept of ['tool/notes/kept.md', 'tool/notes/draft.md', 'tool/vendor/lib/local.txt', 'tool/vendor/README.md', 'tool/auth/login.js', 'tool/docs/guide.md','design/tokens/colors.css', 'design/tokens.css', 'design/components/secrets/SecretsTab.prompt.md']) assert.deepEqual(fs.readFileSync(path.join(to, '.fm/data', kept)), fs.readFileSync(path.join(home, '.fm/data', kept)), kept);
+  for (const repo of ['tool/notes', 'tool/vendor/lib', 'tool/mod']) assert.equal(sh('git rev-parse "HEAD^{commit}"', path.join(to, '.fm/data', repo)), sh('git rev-parse HEAD', path.join(home, '.fm/data', repo)), repo);
+  // A submodule's branch named like a secret is a branch name, not a secret.
+  assert.equal(sh('git rev-parse --verify -q secrets', path.join(to, '.fm/data/tool/mod')), sh('git rev-parse HEAD', path.join(home, '.fm/data/tool/mod')));
+  for (const kept of ['tool/mod/sub.txt', 'tool/notes/kept.md', 'tool/notes/draft.md', 'tool/vendor/lib/local.txt', 'tool/vendor/README.md', 'tool/auth/login.js', 'tool/docs/guide.md', 'design/tokens/colors.css', 'design/tokens.css', 'design/components/secrets/SecretsTab.prompt.md']) assert.deepEqual(fs.readFileSync(path.join(to, '.fm/data', kept)), fs.readFileSync(path.join(home, '.fm/data', kept)), kept);
 
   // A changed file shows up in verify, and the next run stores only it.
   write('.fm/data/notes.md', 'changed\n', 0o640);
