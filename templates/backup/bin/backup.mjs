@@ -1585,20 +1585,24 @@ async function restore() {
   const rebuilt = (index.rebuilt || []).filter((r) => inScope(r.p));
   for (const r of rebuilt) {
     const dir = target(r.p);
-    if (fs.existsSync(path.join(dir, '.git'))) continue;
+    const made = fs.existsSync(path.join(dir, '.git'));
+    // One with a commit checked out is done; one without is from a restore whose fetch failed.
+    if (made && git(dir, ['rev-parse', '--verify', '-q', 'HEAD']).code === 0) continue;
     if (dryRun) {
       console.log(`would make a git folder in ${r.p} at ${r.head.slice(0, 12) || 'no commit'}${r.url ? ` from ${r.url}` : ''}`);
       counts.rebuilt += 1;
       continue;
     }
-    fs.mkdirSync(dir, { recursive: true });
-    const init = git(dir, ['init', '-q']);
-    if (init.code !== 0) {
-      console.log(`${r.p}: no git folder made: ${init.err.trim().split('\n').at(-1)}`);
-      continue;
+    if (!made) {
+      fs.mkdirSync(dir, { recursive: true });
+      const init = git(dir, ['init', '-q']);
+      if (init.code !== 0) {
+        console.log(`${r.p}: no git folder made: ${init.err.trim().split('\n').at(-1)}`);
+        continue;
+      }
+      if (r.url) git(dir, ['remote', 'add', 'origin', r.url]);
     }
     if (r.url) {
-      git(dir, ['remote', 'add', 'origin', r.url]);
       const f = git(dir, ['fetch', '-q', 'origin'], { timeout: 3600_000 });
       if (f.code !== 0) console.log(`${r.p}: fetch from ${r.url} failed: ${f.err.trim().split('\n').at(-1)}; run the restore again once it can be`);
     }

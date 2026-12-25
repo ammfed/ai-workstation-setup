@@ -569,10 +569,19 @@ test('a linked worktree or submodule copied whole comes back as a working reposi
     ],
   );
 
+  // Intent (a restore run again finishes a git folder whose fetch failed): the submodule's remote
+  // is away during the first restore.
   const to = path.join(tmp, 'wt-restored');
+  fs.renameSync(path.join(tmp, 'remotes/wlib.git'), path.join(tmp, 'wlib-away.git'));
+  const offline = engine('restore', ...identity, '--root', to);
+  fs.renameSync(path.join(tmp, 'wlib-away.git'), path.join(tmp, 'remotes/wlib.git'));
+  assert.equal(offline.status, 0, offline.stderr);
+  assert.match(offline.stdout, /sub\/proj\/vendor\/mod: fetch from https:\/\/git\.example\.invalid\/wlib\.git failed/);
+  assert.match(offline.stdout, /sub\/proj\/vendor\/mod: no commit checked out/);
+  assert.match(offline.stdout, /1 checkout\(s\) cloned, .* 3 git folder\(s\) made anew/);
   const restored = engine('restore', ...identity, '--root', to);
   assert.equal(restored.status, 0, restored.stderr);
-  assert.match(restored.stdout, /1 checkout\(s\) cloned, .* 4 git folder\(s\) made anew/);
+  assert.match(restored.stdout, /0 checkout\(s\) cloned, .* 1 git folder\(s\) made anew/);
   for (const [p, w] of Object.entries(was)) {
     const dir = path.join(to, p);
     assert.ok(fs.lstatSync(path.join(dir, '.git')).isDirectory(), `${p}/.git is a folder`);
