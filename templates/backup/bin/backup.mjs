@@ -15,8 +15,8 @@
 // data key's public half, so it never asks for a YubiKey; a restore opens the data key once.
 //
 // What never goes in, encrypted or not: files whose names say they hold keys, tokens or sign-ins
-// (SECRET_NAMES below, which config.json cannot switch off), and any file that gitleaks or the
-// built-in patterns flag. A flagged file is held back and only its path is reported.
+// (SECRET_NAMES and SECRET_WORDS below, which config.json cannot switch off), and any file that
+// gitleaks or the built-in patterns flag. A flagged file is held back and only its path is reported.
 //
 // A database an app writes while this runs (SQLite in WAL mode: a copy of the file alone misses
 // what still sits in its -wal file) is listed in config.json `databases`. Each run first makes a
@@ -83,11 +83,24 @@ const MB = 1024 * 1024;
 // Never backed up, whatever config.json says: keys, tokens, sign-in and session files.
 export const SECRET_NAMES = [
   '.env', '.env.*', '*.env', '*.pem', '*.key', '*.p12', '*.pfx', '*.jks', '*.kdbx', '*.gpg', '*.asc',
-  'id_rsa*', 'id_dsa*', 'id_ecdsa*', 'id_ed25519*', '*credential*', '*secret*', '*token*', '*password*',
+  'id_rsa*', 'id_dsa*', 'id_ecdsa*', 'id_ed25519*',
   '.netrc', '.npmrc', '.pypirc', '.git-credentials', '.claude.json', '.claude.json.*', '.credentials.json',
   'auth.json', 'hosts.yml', 'Cookies', 'Cookies-journal', 'Login Data*', 'Web Data*', 'Local State',
-  'auth/', 'secure-keys/', '.ssh/', '.gnupg/', 'keyrings/', '.aws/', '.azure/', '.kube/', '.password-store/',
+  'secure-keys/', '.ssh/', '.gnupg/', 'keyrings/', '.aws/', '.azure/', '.kube/', '.password-store/',
 ];
+// Names that say a file may hold a secret, but that ordinary source files and design systems use
+// too: a design system's tokens/ folder, a SecretsTab component, a PasswordField. A data file
+// (token.json, credentials, api-token.txt) with one of these words anywhere in its name is left out,
+// and so is every data file in a folder named with one. Source code, markup and documents
+// (READABLE) are left out only when the word stands alone in their own name (secrets.md,
+// api-token.js), never for their folder. Stylesheets (STYLESHEET) are never left out for these
+// words: a design system names them tokens.css. The content scan still reads every file that goes in.
+export const SECRET_WORDS = ['*credential*', '*secret*', '*token*', '*password*', 'auth/'];
+const STYLESHEET = /\.(css|scss|sass|less)$/i;
+const READABLE = /\.(md|mdx|markdown|rst|adoc|html?|svg|jsx?|mjs|cjs|tsx?|mts|cts|vue|svelte|astro|py|rb|go|rs|java|kt|swift|c|h|cc|cpp|hpp|cs|php|sh|bash|zsh|ps1)$/i;
+// A word stands alone between the name's start or end and a character that is not a letter or
+// digit, so SecretsTab.prompt.md and tokenizer.py are not caught.
+const SECRET_WORD = /(^|[^a-z0-9])(credentials?|secrets?|tokens?|passwords?)([^a-z0-9]|$)/i;
 // Where the Secrets backup file of Infinitary is saved (docs/restore.md), relative to home. The
 // app names it Secrets.infinitary-recovery, which the name filter above would drop ("secrets").
 // In this one folder, top level only, the only files kept are *.infinitary-recovery: the archive
@@ -185,17 +198,25 @@ export function nameMatcher(patterns) {
 }
 
 /**
- * Whether a path is left out for its name: SECRET_NAMES, except in the Infinitary export folder
- * (EXPORT_DIR), where a top-level file is left out unless it matches EXPORT_KEPT.
+ * The name filter. `leftOut(rel, name, isDir, inWordFolder)`: whether a path is left out for its
+ * name, a folder with all it holds. `inWordFolder` says a folder above it in the walk is a
+ * `wordFolder`. `wordFolder(name)`: a folder named with a SECRET_WORDS word, which is walked, not
+ * left out, so its source files can go in. In the Infinitary export folder (EXPORT_DIR) a top-level
+ * file is left out unless it matches EXPORT_KEPT.
  */
 export function secretNameTest() {
   const secret = nameMatcher(SECRET_NAMES);
+  const word = nameMatcher(SECRET_WORDS);
   const kept = nameMatcher([EXPORT_KEPT]);
-  return (rel, name, isDir) => {
+  const leftOut = (rel, name, isDir, inWordFolder = false) => {
     if (rel === EXPORT_DIR) return false;
     if (path.posix.dirname(rel) === EXPORT_DIR) return isDir || !kept(rel, name, false);
-    return secret(rel, name, isDir);
+    if (secret(rel, name, isDir)) return true;
+    if (isDir || STYLESHEET.test(name)) return false;
+    if (READABLE.test(name)) return SECRET_WORD.test(name);
+    return inWordFolder || word(rel, name, false);
   };
+  return { leftOut, wordFolder: (name) => word(name, name, true) };
 }
 
 /** Expand `*` in path segments (`~/.claude/projects/*\/memory`). */
@@ -304,7 +325,7 @@ function snapshotDatabases(config, log) {
  * folders relative to home. Checkouts with a remote are recorded instead of copied.
  */
 function walk(config, log) {
-  const isSecretName = secretNameTest();
+  const nameFilter = secretNameTest();
   keepAllPaths.clear();
   const isBulk = nameMatcher(config.exclude);
   const entries = new Map();
@@ -320,13 +341,13 @@ function walk(config, log) {
     }
   };
 
-  const visit = (abs, src, st) => {
+  const visit = (abs, src, st, inWordFolder = false) => {
     const r = rel(abs);
     const name = path.basename(abs);
     const isDir = st.isDirectory();
     const inSrc = path.relative(src.abs, abs).split(path.sep).join('/');
     if (!isDir && SQLITE_SIDE.test(name) && snapshotSrc.has(r.replace(SQLITE_SIDE, ''))) return (excluded.other += 1);
-    if (!src.keepAll && !(!isDir && PLAIN_NAMES.includes(name)) && !GIT_REFS.test(r) && isSecretName(r, name, isDir)) return excluded.secretName.push(r);
+    if (!src.keepAll && !(!isDir && PLAIN_NAMES.includes(name)) && !GIT_REFS.test(r) && nameFilter.leftOut(r, name, isDir, inWordFolder)) return excluded.secretName.push(r);
     if (inSrc && (isBulk(inSrc, name, isDir) || nameMatcher(src.exclude)(inSrc, name, isDir))) return (excluded.other += 1);
     if (st.isSymbolicLink()) {
       entries.set(r, { p: r, t: 'l', l: fs.readlinkSync(abs), mt: Math.floor(st.mtimeMs) });
@@ -340,6 +361,7 @@ function walk(config, log) {
     }
     if (!isDir) return; // sockets, pipes, devices
     entries.set(r, { p: r, t: 'd', m: st.mode & 0o7777, mt: Math.floor(st.mtimeMs) });
+    const nextInWordFolder = inWordFolder || nameFilter.wordFolder(name);
     let names;
     try {
       names = fs.readdirSync(abs);
@@ -361,7 +383,7 @@ function walk(config, log) {
           }
           if (fst.isDirectory()) continue;
           addDirChain(path.dirname(fabs));
-          visit(fabs, src, fst);
+          visit(fabs, src, fst, nextInWordFolder);
         }
         return;
       }
@@ -373,7 +395,7 @@ function walk(config, log) {
       } catch {
         continue; // removed while walking
       }
-      visit(path.join(abs, n), src, cst);
+      visit(path.join(abs, n), src, cst, nextInWordFolder);
     }
   };
 
@@ -591,17 +613,15 @@ function secretScan(config, files, log) {
 
 // ---------------------------------------------------------------- refs that are only here
 
-// The name filter for committed files: the SECRET_NAMES that can only be a key or sign-in file.
-// The word patterns (*secret*, *token*, *password*, *credential*, auth/) also match ordinary source
-// files, and holding a ref back for one would lose the work; the content scan still reads them all.
-export const COMMITTED_SECRET_NAMES = SECRET_NAMES.filter((p) => !/^\*[a-z]+\*$/.test(p) && p !== 'auth/');
-
 // Committed on purpose, to be filled in elsewhere: `.env.example`, `prod.env.sample`, and the
 // installer's answers files (`answers.<name>.env`). Judged by their content alone.
 const TEMPLATE_NAME = /(^|\.)(example|sample|template|dist)(\.|$)|^answers(\.[a-z0-9_-]+)?\.env$/i;
 
+// The name filter for committed files is SECRET_NAMES alone: SECRET_WORDS also match ordinary
+// source files, and holding a ref back for one would lose the work; the content scan still reads
+// them all.
 const committedSecretName = (file) => {
-  const match = nameMatcher(COMMITTED_SECRET_NAMES);
+  const match = nameMatcher(SECRET_NAMES);
   const parts = file.split('/');
   return parts.some((name, i) => !TEMPLATE_NAME.test(name) && match(name, name, i < parts.length - 1));
 };

@@ -126,7 +126,7 @@ function world(name, backupConfig = {}, beforeBackup = () => {}) {
   fs.symlinkSync(path.join(root, 'retired-skill'), path.join(home, '.claude/skills/retired'));
   write('.claude/skills/pruning/.DS_Store', 'finder\n');
 
-  beforeBackup(db);
+  beforeBackup(db, write);
   const config = path.join(root, 'config.json');
   const store = path.join(root, 'store');
   fs.writeFileSync(
@@ -189,8 +189,8 @@ test('a restore that matches passes, and each later change to the live home is n
   });
   w.write('.config/infinitary/fleet/personal/runbooks/watering/SKILL.md', '# Watering, twice\n');
   w.write('.claude/skills/grafting/SKILL.md', '# Grafting\n');
-  // The backup leaves out a folder whose name looks like it holds a secret, whatever is in it.
-  w.write('.claude/skills/pruning/tokens/colors.css', ':root {}\n');
+  // The backup leaves out a data file in a folder named like a secret.
+  w.write('.claude/skills/pruning/tokens/github', 'nothing\n');
   fs.rmSync(path.join(w.home, '.commandcode', 'config.json'));
   w.write('.claude/settings.json', JSON.stringify({ env: { NOTE: `${MARK}-new` } }));
   w.sh('git commit -q --allow-empty -m "add compost" && git branch seedlings', w.garden);
@@ -212,7 +212,7 @@ test('a restore that matches passes, and each later change to the live home is n
     'knowledge: active findings 2 live, 1 in the restore',
     'personal workspace (runbooks, panels, skills): ~/.config/infinitary/fleet/personal/runbooks/watering/SKILL.md differs',
     'skills: ~/.claude/skills/grafting/SKILL.md missing from the restore',
-    'skills: ~/.claude/skills/pruning/tokens/colors.css missing from the restore (the backup leaves out files with secret-looking names)',
+    'skills: ~/.claude/skills/pruning/tokens/github missing from the restore (the backup leaves out files with secret-looking names)',
     'Command Code config: ~/.commandcode/config.json only in the restore',
     'Claude config: ~/.claude/settings.json differs',
     `checkouts: garden commit ${short(now)} live, ${short(w.head)} in the restore`,
@@ -234,6 +234,16 @@ test('a backup that does not hold the app database fails, with the backup\'s rea
   const r = w.prove();
   assert.equal(r.status, 1, `${r.stdout}${r.stderr}`);
   assert.match(r.stdout, /^ {2}database: firstmate\.db is not in the backup: the backup left it out for its size, 2 MB$/m);
+});
+
+test('a file the backup held back as a possible secret is named with that reason', { skip }, () => {
+  // Intent: the proof says why a file is missing, as for the SettingsScreen.jsx of the design skill
+  // the Infinitary app ships, which gitleaks holds back for its sample key. Here the backup's own
+  // pattern holds it back.
+  const w = world('held', {}, (db, write) => write('.claude/skills/pruning/SettingsScreen.jsx', `const sample = 'ghp_${'A1b2C3d4'.repeat(5)}';\n`));
+  const r = w.prove();
+  assert.equal(r.status, 1, `${r.stdout}${r.stderr}`);
+  assert.match(r.stdout, /^ {2}skills: ~\/\.claude\/skills\/pruning\/SettingsScreen\.jsx missing from the restore \(the backup held it back as a possible secret\)$/m);
 });
 
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
