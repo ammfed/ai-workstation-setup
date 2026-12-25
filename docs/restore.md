@@ -135,7 +135,8 @@ backed-up one goes to `refs/restored/<name>` and the step says so. `plan` lists 
 
 The secret scan reads the files those commits add. A ref that adds a secret-named key or sign-in
 file (`.env`, `*.pem`, `id_*` and the like) or content the scan flags is left out, and the run
-names it. Commit messages are not scanned. Only the newest stash is a ref; older stash entries are
+names it. A template such as `.env.example` or an `answers.<name>.env` file is judged by its
+content alone. Commit messages are not scanned. Only the newest stash is a ref; older stash entries are
 not kept, and neither are commits no ref points at.
 
 It always leaves out:

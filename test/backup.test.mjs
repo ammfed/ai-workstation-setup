@@ -305,6 +305,9 @@ test('refs that are on no remote are backed up, put back and verified', { skip }
   const kept = commit(work, 'tmp-kept', 'task.md', 'work a task saved');
   sh(`git update-ref refs/infinitary/kept/1a2b3c4d ${kept} && git branch -qD tmp-kept`, work);
   const feature = commit(work, 'feature', 'lib/password.mjs', 'export const askPassword = () => {};');
+  // Source files and filled-in-elsewhere templates are not held back for their names.
+  sh('git checkout -q feature && echo "MODULES=core" > answers.full-workflow.env && echo "API_URL=" > .env.example && git add -f . && git commit -qm templates && git checkout -q main', work);
+  const featureTip = sh('git rev-parse feature', work);
   commit(work, 'env-file', '.env', 'X=1');
   commit(work, 'flagged', 'notes.md', 'FLAG-ME');
   sh('git tag -a -m release v1 main', work);
@@ -353,7 +356,7 @@ test('refs that are on no remote are backed up, put back and verified', { skip }
   assert.match(restored.stdout, /5 ref\(s\) put back/);
   const at = (repo, ref) => sh(`git -C "${path.join(to, repo)}" rev-parse ${ref}`);
   assert.equal(at('src/work', 'refs/infinitary/kept/1a2b3c4d'), kept);
-  assert.equal(at('src/work', 'refs/heads/feature'), feature);
+  assert.equal(at('src/work', 'refs/heads/feature'), featureTip);
   assert.equal(at('src/work', 'refs/tags/v1'), tag);
   assert.equal(at('src/work', 'refs/stash'), stash);
   assert.match(sh(`git -C "${path.join(to, 'src/work')}" stash list`), /^stash@\{0\}/);

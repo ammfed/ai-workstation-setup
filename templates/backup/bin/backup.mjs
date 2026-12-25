@@ -611,11 +611,14 @@ function secretScan(config, files, log) {
 // files, and holding a ref back for one would lose the work; the content scan still reads them all.
 export const COMMITTED_SECRET_NAMES = SECRET_NAMES.filter((p) => !/^\*[a-z]+\*$/.test(p) && p !== 'auth/');
 
+// Committed on purpose, to be filled in elsewhere: `.env.example`, `prod.env.sample`, and the
+// installer's answers files (`answers.<name>.env`). Judged by their content alone.
+const TEMPLATE_NAME = /(^|\.)(example|sample|template|dist)(\.|$)|^answers(\.[a-z0-9_-]+)?\.env$/i;
+
 const committedSecretName = (file) => {
   const match = nameMatcher(COMMITTED_SECRET_NAMES);
   const parts = file.split('/');
-  if (PLAIN_NAMES.includes(parts.at(-1))) return false;
-  return parts.some((name, i) => match(name, name, i < parts.length - 1));
+  return parts.some((name, i) => !TEMPLATE_NAME.test(name) && match(name, name, i < parts.length - 1));
 };
 
 const isAncestor = (dir, a, b) => git(dir, ['merge-base', '--is-ancestor', a, b]).code === 0;
