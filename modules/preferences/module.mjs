@@ -5,10 +5,9 @@ import { Skip } from '../../lib/context.mjs';
 import { claudeDir, placeMarker, setHook } from '../../lib/claude.mjs';
 import { scheduleEvery } from '../../lib/schedule.mjs';
 import { PRIVATE_HEADINGS, PRIVATE_RULES_DEFAULT, parsePrivateRules } from './private-rules.mjs';
-import { pickHomes, registeredHomes } from '../../lib/firstmate-homes.mjs';
 import { setupHomeRepo } from './home-repo.mjs';
 import { kunDir } from '../skills/module.mjs';
-import { briefCopies, mergeBriefBlock, renderBriefInclude, renderCaptain, renderCaptainShared, renderPreferenceSkills, renderPreferences } from './render.mjs';
+import { renderPreferenceSkills, renderPreferences } from './render.mjs';
 
 // Writes how you want your agents to work (status format, tone, decisions, review
 // pages, building, ideas, away mode, merges, research, quota) as a short rules file every session
@@ -57,19 +56,6 @@ function readTastePreset(ctx) {
   return rules;
 }
 
-// The vault and what second-brain installs in it, from this run's answers, else from saved
-// answers whose folder exists on disk; null without a vault or when agents are kept out of it.
-function vaultSetup(ctx) {
-  const now = 'VAULT_PATH' in ctx.values;
-  const answer = (key) => (now ? ctx.values[key] : ctx.answers.get(key));
-  const dir = answer('VAULT_PATH') && ctx.path(answer('VAULT_PATH'));
-  const on = (key) => /^(y|yes|true|1)$/i.test(String(answer(key) ?? true));
-  if (!dir || (!now && !fs.existsSync(dir)) || !on('VAULT_AGENT_ACCESS')) return null;
-  const scripts = on('VAULT_SCRIPTS');
-  const tools = scripts ? String(answer('VAULT_TOOLS') ?? '').split(',').map((s) => s.trim()) : [];
-  return { path: dir, scripts, search: tools.includes('search') };
-}
-
 // Kun's pinned copy, which the skills module keeps when kun is chosen now, or is already there.
 function kunPath(ctx) {
   const dir = kunDir(ctx);
@@ -99,12 +85,6 @@ function reviewCheckPath(ctx) {
 // Its place under any home, as setHook's marker: a hook running another review-pages.mjs is kept.
 const reviewCheckPlace = placeMarker('.config', 'ai-workstation-setup', 'review-pages.mjs');
 
-// The page pickup (PREFS_PAGE_PICKUP), next to the answered-pages check it imports: every few
-// minutes it wakes the Firstmate home that made a review page the user answered.
-function pagePickupPath(ctx) {
-  return path.join(ctx.home, '.config', 'ai-workstation-setup', 'page-pickup.mjs');
-}
-
 // The rules check, next to the card template: correction notes no
 // rule file holds yet, the size of each rule file, and whether the pinned Kun copy is behind.
 function rulesCheckPath(ctx) {
@@ -121,12 +101,10 @@ const otherRepos = (ctx) => String(ctx.get('PREFS_OTHER_REPOS') ?? '').split(','
 
 // The config holds what the answers know. Which project has which repo or label is the person's
 // own map: they edit the file, or keep the map in their private overlay.
-async function installGithubCheck(ctx, firstmate) {
-  const home = firstmate ? firstmateHome(ctx) : '';
+async function installGithubCheck(ctx) {
   const config = {
-    firstmateHome: home,
     homeRepo: ctx.get('PREFS_HOME_REPO') || '',
-    clones: [...(home ? [path.join(home, 'projects')] : []), ...otherRepos(ctx)],
+    clones: otherRepos(ctx),
     projects: {},
     localOnly: {},
   };
@@ -135,46 +113,11 @@ async function installGithubCheck(ctx, firstmate) {
   await ctx.writeFile(path.join(path.dirname(script), 'config.json'), `${JSON.stringify(config, null, 2)}\n`, { onConflict: 'ask' });
 }
 
-// The Firstmate home: this run's answer when the firstmate module runs too, else the saved one,
-// so `--modules preferences` alone still writes into the home Firstmate reads, not ~/firstmate.
-const firstmateHome = (ctx) =>
-  ctx.path(['FIRSTMATE_HOME', 'FIRSTMATE_DIR'].map((key) => ctx.get(key) ?? ctx.answers.get(key)).find(Boolean) || '~/firstmate');
-
-const PICKUP_MINUTES = 5;
-
-// The page pickup: its script, its config (which Firstmate inbox command and main home) and a
-// timer. Firstmate runs only on Linux, macOS and WSL, and its inbox command must be there.
-async function installPagePickup(ctx) {
-  if (ctx.os === 'windows') throw new Skip('Firstmate runs in WSL; .\\install.ps1 --modules wsl sets the page pickup up there');
-  const clone = ctx.path(ctx.get('FIRSTMATE_DIR') ?? ctx.answers.get('FIRSTMATE_DIR') ?? '~/firstmate');
-  const inbox = path.join(clone, 'bin', 'fm-inbox.sh');
-  if (!ctx.dryRun && !fs.existsSync(inbox)) throw new Skip(`no Firstmate inbox command at ${inbox}; install the firstmate module first`);
-  const script = pagePickupPath(ctx);
-  const config = { inbox, home: firstmateHome(ctx), days: 14 };
-  await ctx.writeFile(script, ctx.template('preferences/bin/page-pickup.mjs'), { onConflict: 'ask' });
-  await ctx.writeFile(path.join(ctx.home, '.config', 'ai-workstation-setup', 'page-pickup', 'config.json'), `${JSON.stringify(config, null, 2)}\n`, { onConflict: 'ask' });
-  await scheduleEvery(ctx, {
-    name: 'page-pickup',
-    tag: 'ai-workstation-setup page-pickup',
-    what: 'Wake the agent that made an answered review page',
-    label: 'local.ai-workstation-setup.page-pickup',
-    script,
-    minutes: PICKUP_MINUTES,
-  });
-  ctx.info(`try it: node "${script}" --dry-run`);
-}
-
 const TARGETS = {
   claude: {
     label: 'claude - a Claude Code user rules file (~/.claude/rules/working-preferences.md), loaded in every session, and five skills loaded when needed',
     file: (ctx) => path.join(claudeDir(ctx), 'rules', 'working-preferences.md'),
     render: renderPreferences,
-  },
-  firstmate: {
-    label: "firstmate - seed firstmate's local preferences file (data/captain.md in your Firstmate home)",
-    file: (ctx) => path.join(firstmateHome(ctx), 'data', 'captain.md'),
-    render: renderCaptain,
-    unsupported: { windows: 'firstmate runs in WSL; .\\install.ps1 --modules wsl sets it up there with this target' },
   },
 };
 
@@ -185,7 +128,6 @@ export default {
   name: 'preferences',
   title: 'Working preferences',
   description: 'How your agents work: language and tone, reporting, decisions, review pages, building, ideas, model use, research, safety',
-  // After firstmate, so its clone directory is known and exists.
   order: 65,
   group: 'assistant',
   summary: 'your working preferences in every session',
@@ -196,8 +138,10 @@ export default {
       key: 'PREFS_TARGETS',
       type: 'multi',
       message: 'Where to write your working preferences',
-      default: (ctx) => ['claude', ...((ctx.values.MODULES || []).includes('firstmate') ? ['firstmate'] : [])],
+      default: () => ['claude'],
       choices: Object.entries(TARGETS).map(([value, t]) => ({ value, label: t.label })),
+      // firstmate was a target before the Firstmate module was removed; a saved choice of it is dropped.
+      retired: { firstmate: '' },
     },
     {
       key: 'PREFS_REVIEW_EACH',
@@ -318,13 +262,8 @@ export default {
     yes('PREFS_PAGE_PHONE', 'Review pages: also read well on a phone (390 px wide), checked by a phone-size screenshot before the link is sent (the prototype check follows this answer)?'),
     yes('PREFS_PAGE_WIDE_HEADER', 'Review pages: a large title and intro spread across the full page width?'),
     yes('PREFS_PAGE_CHECK_BEFORE_SEND', 'Review pages: check the page by screenshot before its link is sent, and always send the link?'),
-    yes('PREFS_PAGE_PICKUP', `Review pages: every ${PICKUP_MINUTES} minutes, wake the Firstmate home that made a review page you answered, so the answer is collected without you passing it on (needs Firstmate; adds a timer)?`, {
-      default: false,
-      when: cardsOn,
-    }),
     yes('PREFS_PAGE_FIRST', 'Review pages: when a decision waits on a page, build and check the page first, send the link, then stand by until you answer?'),
     yes('PREFS_PAGES_TOGETHER', 'Review pages: hold page links until all open work is done, then send the checked set together?'),
-
     // Working with a fleet
     yes('PREFS_FLEET_WORKFLOW', 'Workflow: dispatch, supervise and land work the way a supervising agent should (briefs, status lines, pull requests, what gets a review page)?'),
 
@@ -477,7 +416,7 @@ export default {
       type: 'text',
       path: true,
       message:
-        'Private rules: a Markdown file outside this clone with your own extra rules under the headings Everywhere, Sessions, Workers, Second mates and Reviewer, read when it exists (empty for none)',
+        'Private rules: a Markdown file outside this clone with your own extra rules under the headings Everywhere, Sessions and Reviewer, read when it exists (empty for none)',
       default: PRIVATE_RULES_DEFAULT,
     },
     {
@@ -504,7 +443,6 @@ export default {
       if (targets.includes('claude')) {
         await ctx.step('review-pages count at session start', () => setHook(ctx, 'SessionStart', reviewCheckPlace, `node "${reviewCheckPath(ctx)}" --count`));
       }
-      if (ctx.get('PREFS_PAGE_PICKUP')) await ctx.step('page pickup', () => installPagePickup(ctx));
     }
 
     if (targets.includes('claude')) {
@@ -512,7 +450,7 @@ export default {
     }
 
     const issues = ctx.get('PREFS_ISSUES');
-    if (issues) await ctx.step('GitHub check', () => installGithubCheck(ctx, targets.includes('firstmate') && !ctx.forOs(TARGETS.firstmate.unsupported)));
+    if (issues) await ctx.step('GitHub check', () => installGithubCheck(ctx));
 
     const log = ctx.get('PREFS_DECISIONS_LOG');
     const privateRules = readPrivateRules(ctx);
@@ -532,32 +470,6 @@ export default {
       for (const [name, text] of Object.entries(renderPreferenceSkills(get, opts))) {
         await ctx.step(`skill ${name}`, () => ctx.writeFile(path.join(claudeDir(ctx), 'skills', name, 'SKILL.md'), text, { onConflict: 'ask' }));
       }
-    }
-    if (targets.includes('firstmate') && !ctx.forOs(TARGETS.firstmate.unsupported)) {
-      const home = firstmateHome(ctx);
-      // config/brief-include.md (Firstmate's docs/configuration.md "Home brief include") is appended
-      // to every worker brief: house style, vault-first line, helper model, build rules, taste preset, private lines.
-      const brief = renderBriefInclude((key) => ctx.get(key), { privateRules, tastePreset, vault: vaultSetup(ctx), kunPath: opts.kunPath });
-      if (brief) await ctx.step('firstmate worker briefs', () => ctx.writeFile(path.join(home, 'config', 'brief-include.md'), brief, { onConflict: 'ask' }));
-      // Each second-mate home reads only its own include, so the same lines go there as a marked
-      // block around which the home's own lines stay. Homes come from the main home's registry.
-      // Only the homes the person chose in the firstmate module (FIRSTMATE_MATE_HOMES); the rest stay untouched.
-      const { chosen: mates, left } = pickHomes(registeredHomes(home), ctx.get('FIRSTMATE_MATE_HOMES') ?? ctx.answers.get('FIRSTMATE_MATE_HOMES'));
-      for (const mate of brief ? left : []) ctx.skip(`${mate} is not in FIRSTMATE_MATE_HOMES; its worker brief was left untouched`);
-      for (const mate of brief ? mates : []) {
-        await ctx.step(`firstmate worker briefs ${path.basename(mate)}`, () => {
-          if (!fs.existsSync(path.join(mate, '.fm-secondmate-home'))) throw new Skip(`${mate} is not a second-mate home (no .fm-secondmate-home)`);
-          const file = path.join(mate, 'config', 'brief-include.md');
-          const current = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-          for (const heading of briefCopies(current, brief)) {
-            ctx.info(`${file}: "${heading.slice(3)}" repeats a generated section, so the generated one replaces it (a backup is kept)`);
-          }
-          return ctx.writeFile(file, mergeBriefBlock(current, brief), { onConflict: 'replace' });
-        });
-      }
-      // data/captain-shared.md in the main home is copied read-only into every second-mate home.
-      const shared = renderCaptainShared(privateRules);
-      if (shared) await ctx.step('firstmate second mates', () => ctx.writeFile(path.join(home, 'data', 'captain-shared.md'), shared, { onConflict: 'ask' }));
     }
     const home = issues && ctx.get('PREFS_HOME_REPO');
     if (home) {

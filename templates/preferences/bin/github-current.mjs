@@ -3,10 +3,8 @@
 //
 // Finished work that never left the computer looks finished and is one disk failure from gone.
 // This compares the newest deliverable in each project's folder with the project's GitHub record:
-// the last push to its repo, or the newest update of its Home Repo issue. Projects are the second
-// mates in the Firstmate home's registry (each one's data/ folder), checked from the day they are
-// registered, plus any entry in "projects" that names a "folder". It also looks at every clone in
-// the "clones" folders.
+// the last push to its repo, or the newest update of its Home Repo issue. Projects are the entries
+// in "projects" that name a "folder". It also looks at every clone in the "clones" folders.
 //
 // One line per project. These need action:
 //   BEHIND      the work here is more than a day newer than its GitHub record
@@ -19,13 +17,12 @@
 //   --config <file>  default ~/.config/ai-workstation-setup/github-current/config.json
 // The config (every key optional; `~` is your home folder):
 //   {
-//     "firstmateHome": "~/firstmate",          whose data/secondmates.md lists the second mates
 //     "homeRepo": "you/home-repo",             or the local folder of its clone
 //     "clones": ["~/repos"],                   folders that hold clones, or clones themselves
 //     "projects": {
 //       "website": { "repo": "you/website" },            a project with its own repo
 //       "course": { "label": "project:learning" },       its issue's label, when not project:<name>
-//       "garden": { "folder": "~/garden" },              a project that is not a second mate
+//       "garden": { "folder": "~/garden" },              a project whose work sits in a folder
 //       "tools": { "repo": "you/tools", "label": "project:tools" }   either record counts
 //     },
 //     "localOnly": { "scratch": "kept on this computer on purpose" }
@@ -74,16 +71,6 @@ export function newestDeliverable(root) {
   };
   walk(root, true);
   return best;
-}
-
-/** The second mates a Firstmate registry lists on this computer, as { name, folder }. */
-export function registeredMates(registry) {
-  return String(registry || '')
-    .split('\n')
-    .filter((line) => !/\(host:/.test(line))
-    .map((line) => /^- (\S+) .*?\(home: ([^;)]+)[;)]/.exec(line))
-    .filter(Boolean)
-    .map(([, name, home]) => ({ name, folder: path.join(expand(home.trim()), 'data') }));
 }
 
 const githubRepos = (text) => [...new Set([...text.matchAll(/github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?(?=\s|$)/g)].map((m) => m[1]))];
@@ -145,10 +132,8 @@ export function inspect(config, { gh = (...args) => run('gh', args) } = {}) {
     if (ahead.out !== '0') add('UNPUSHED', name, `${ahead.out} commit(s)`);
   };
 
-  const home = config.firstmateHome && path.join(expand(config.firstmateHome), 'data', 'secondmates.md');
-  const mates = home && fs.existsSync(home) ? registeredMates(fs.readFileSync(home, 'utf8')) : [];
   const others = Object.entries(projects).filter(([, p]) => p?.folder).map(([name, p]) => ({ name, folder: expand(p.folder) }));
-  for (const { name, folder } of [...mates, ...others]) project(name, folder);
+  for (const { name, folder } of others) project(name, folder);
 
   const isClone = (dir) => fs.existsSync(path.join(dir, '.git'));
   const dirs = clones.map(expand).filter((dir) => fs.existsSync(dir))

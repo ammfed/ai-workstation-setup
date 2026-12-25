@@ -104,8 +104,7 @@ restore:
 
 The daily backup (the daily-sync module, `DAILY_SYNC_BACKUP`) keeps what GitHub does not
 already hold: Infinitary's data folder (on Linux `~/.config/infinitary`, on macOS `~/Library/Application Support/infinitary`; without its sign-in, forge token, browser profile, key and Secrets folders, its models, its caches and the working folders of tasks), with `firstmate.db` and `knowledge.db` taken from a consistent snapshot, the
-Secrets backup file in `backup/infinitary-export/`, Firstmate's `data/`, `state/` and `config/` in its home and in every second-mate
-home its registry lists, Claude Code's memory folders, this setup's saved answers and state in
+Secrets backup file in `backup/infinitary-export/`, Claude Code's memory folders, this setup's saved answers and state in
 `~/.config/ai-workstation-setup`, and the folders and files you add to `sources` in
 `~/.config/ai-workstation-setup/backup/config.json`. It also records the manifest of every tool
 version on the machine.

@@ -27,7 +27,7 @@ if (-not $chosen -and [Console]::IsInputRedirected) {
 }
 if (-not $chosen) {
     Write-Host 'How should this machine be set up?'
-    Write-Host '  1) Linux inside Windows (recommended): installs WSL and Ubuntu, then everything inside it, firstmate included'
+    Write-Host '  1) Linux inside Windows (recommended): installs WSL and Ubuntu, then everything inside it'
     Write-Host '  2) Windows only: Claude Code (command line and desktop app) and every tool that runs on Windows'
     Write-Host '  3) Let me pick modules and answer each question'
     Write-Host '  q) Stop'

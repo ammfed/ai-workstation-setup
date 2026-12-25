@@ -13,9 +13,9 @@ Every step is plain scripting, in this order:
 | Step | What it does | Never |
 | --- | --- | --- |
 | `pull` | Fetches each repo and fast-forwards it when it is on its default branch, clean and strictly behind. Dirty, diverged or off-branch repos are reported; a diverged one also says which files both sides change and whether `git merge-tree` finds a conflict, and names the merge command when it does not. | force, stash, reset, merge commit, rebase |
-| `watch` | Repos another tool updates (for example a Firstmate clone): reported when their remote has moved on, with read-only probes. | fetch, pull or any other change |
+| `watch` | Repos another tool updates (for example a clone another tool keeps current): reported when their remote has moved on, with read-only probes. | fetch, pull or any other change |
 | `vault` | Checks the raw folder exists and holds files, runs the vault's ingest in dry-run mode, and when there are new raw files runs the vault's command (the ingest, or its daily script) on at most `limit` of them a day (50 by default). A missing or empty raw folder is a failure, not "nothing new". | ingest into a vault with uncommitted changes (`requireClean`) |
-| `commands` | Runs each command (such as Firstmate's tool-update check) and reports what it prints. The `sync` choice adds the ledger's task sync check (`sync.mjs check`), which fixes settled drift between linked items and prints one line ([task sync](ledger.md#the-task-sync)). `DAILY_SYNC_BACKUP` adds the encrypted backup (`backup.mjs run`), silent when all is well ([restore](restore.md#what-is-in-the-backup)). | install anything |
+| `commands` | Runs each command (such as a version check) and reports what it prints. `DAILY_SYNC_BACKUP` adds the encrypted backup (`backup.mjs run`), silent when all is well ([restore](restore.md#what-is-in-the-backup)). | install anything |
 | `secretsBackup` | With `DAILY_SYNC_BACKUP`: lists under "Needs you" a missing Infinitary Secrets backup file, or one older than the last added, replaced or removed secret ([restore](restore.md#infinitary-on-the-new-laptop)). Reads file names and times only. | open a secret |
 | `versions` | Compares the version you have on record (a note, a lock file) with the folder or command that holds the thing itself. | change either side |
 | `clickup` | Reads a space's active lists with `clickup-axi` and compares them with the lists you expect. | write to ClickUp |
@@ -54,21 +54,8 @@ answer away from the agent that made the page. Set `reviewPages` to `null` in `c
 turn the line off, `reviewPages.days` to look further back, or `reviewPages.run` to use another
 list command.
 
-It also lists under "Needs you" every open item in a Firstmate backlog whose hold date has
-passed, such as the standing weekly improvement item (`backlog: weekly-improvement in ... was
-held until 2026-01-05, a date that has passed`). A held item comes back only by its date, and
-nothing runs it when that date passes unnoticed. `backlogs` in `config.json` lists the backlog
-files; the installer fills it with the Firstmate home and each second-mate home in its
-registry. It only reads them.
-
-A registered second-mate home with no `config/brief-include.md` is listed too, with the path,
-because its workers miss the standing rules. A home created after your last install starts
-without that file. The sync reads the registry beside each listed backlog on every run, so it
-finds a new home without a re-install. It writes nothing: re-run
-`./install.sh --modules preferences` with the home in `FIRSTMATE_MATE_HOMES` (or `all`).
-
 When something changed, something new needs you, or anything failed, the same report is
-piped to your `notify` command (for example Firstmate's inbox: `fm-inbox.sh note -`). Drift
+piped to your `notify` command (for example a script that posts to your inbox). Drift
 that was already reported is listed as `(still)` and sent again only every `remindDays`.
 
 A report starts with `FAILED` when a step failed or when the previous run never finished. The
@@ -159,10 +146,10 @@ Paths may start with `~`.
   "staleHours": 26,
   "keepReports": 30,
   "remindDays": 7,
-  "notify": "~/firstmate/bin/fm-inbox.sh note -",
+  "notify": "~/bin/notify-me.sh",
   "model": { "command": "claude -p --model haiku ...", "maxCalls": 3, "timeoutSec": 180 },
   "pull": ["~/dotfiles", { "path": "~/notes", "ignoreDirty": [".obsidian/"] }],
-  "watch": ["~/firstmate"],
+  "watch": [],
   "vault": {
     "path": "~/second-brain",
     "rawDir": "~/raw-sources",
@@ -173,7 +160,7 @@ Paths may start with `~`.
     "ignoreDirty": [".obsidian/"],
     "timeoutMin": 120
   },
-  "commands": [{ "name": "tool updates", "run": "bin/fm-tool-update-check.sh check", "cwd": "~/firstmate", "env": {}, "timeoutSec": 180 }],
+  "commands": [],
   "versions": [
     {
       "name": "design system",

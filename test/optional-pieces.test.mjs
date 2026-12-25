@@ -1,5 +1,5 @@
 // Tests for the optional pieces: the Pixel Agents settings and office-names patch, the
-// office-names helper, the stow reminder, the Firstmate session names, the merge permission, the link-open guard, the
+// office-names helper, the stow reminder, the merge permission, the link-open guard, the
 // lavish-axi wrapper, skill updates, OpenWhispr AppImage detection, and the value checks
 // behind their questions, and the clone folders of the backpass gate. Invented values and
 // invented program text only; a temporary folder stands in for the home.
@@ -24,15 +24,12 @@ import { GIT_HOOK_NAMES, GITLEAKS, PR_MERGE_RULES, registerContextReminder, remi
 import backpass, { scheduledCrontab } from '../modules/backpass/module.mjs';
 import { cloneRootDirs, listCloneRoots } from '../templates/backpass/bin/backpass-gate.mjs';
 import { MARKITDOWN_SPEC, findOpenWhisprAppImage, installMarkitdown, openGuardSeconds } from '../modules/extras/module.mjs';
-import firstmate, { WEEKLY_ITEM, hasWeeklyItem, isLinkedWorktree, nextMonday, stowTokens } from '../modules/firstmate/module.mjs';
 import openrouter, { MODEL_CHOICES, withEnv } from '../modules/openrouter/module.mjs';
 import dotfiles, { parseLinks } from '../modules/dotfiles/module.mjs';
 import preferences from '../modules/preferences/module.mjs';
-import { renderBriefInclude } from '../modules/preferences/render.mjs';
 import skills, { removeRetiredPlaybooks, writeBundledSkill } from '../modules/skills/module.mjs';
 import { cursorBlinkMs } from '../modules/terminal/module.mjs';
 import { officeNames } from '../templates/pixel-agents/bin/pixel-office-names.mjs';
-import { taskTitle, titleFor } from '../templates/claude-code/bin/firstmate-session-name.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const unix = process.platform !== 'win32';
@@ -407,22 +404,6 @@ test('writeFile replace keeps a backup and writes without asking', async () => {
   assert.equal(fs.readFileSync(file, 'utf8'), 'new');
 });
 
-test('question values are checked', () => {
-  assert.equal(stowTokens('350000'), 350000);
-  assert.equal(stowTokens('auto'), 'auto');
-  assert.throws(() => stowTokens('35%'), /FIRSTMATE_STOW_REMINDER_TOKENS/);
-  assert.throws(() => stowTokens('1000'), /50000/);
-  assert.equal(cswapThreshold(''), null);
-  assert.equal(cswapThreshold('85'), 85);
-  assert.throws(() => cswapThreshold('20'), /CSWAP_AUTO_THRESHOLD/);
-  assert.equal(researchBrowserPort('9444'), 9444);
-  assert.throws(() => researchBrowserPort('80'), /RESEARCH_BROWSER_PORT/);
-  assert.equal(openGuardSeconds('7'), 7);
-  assert.throws(() => openGuardSeconds('0'), /OPEN_GUARD_SECONDS/);
-  assert.equal(cursorBlinkMs('0'), 0);
-  assert.throws(() => cursorBlinkMs('fast'), /TERMINAL_CURSOR_BLINK_MS/);
-});
-
 function capture(fn) {
   const lines = [];
   const log = console.log;
@@ -670,15 +651,6 @@ test('preferences ask where to write, whether to go through each one and whether
   for (const q of qs.slice(3)) assert.equal(q.useDefault?.(ctx), true, q.key);
   const each = { get: (k) => ({ PREFS_REVIEW_EACH: true })[k] };
   for (const q of qs.slice(3)) assert.equal(q.useDefault(each), false, q.key);
-});
-
-test('the Firstmate brief include carries the house style to workers only when it is chosen', () => {
-  assert.equal(renderBriefInclude((k) => ({ PREFS_WRITING_STYLE: 'plain' })[k]), '');
-  const text = renderBriefInclude((k) => ({ PREFS_WRITING_STYLE: 'ste' })[k]);
-  assert.match(text, /^## Writing style/);
-  assert.match(text, /status lines, reports, questions and notes for firstmate/);
-  assert.match(text, /ASD-STE100/);
-  assert.doesNotMatch(text, /Delivery contract: mode=/);
 });
 
 test('the vision skill comes from its own upstream repository', () => {
@@ -995,364 +967,8 @@ test('a skill whose download fails is reported as failed, and the others still i
   }
 });
 
-// ---- firstmate: FM_HOME is never pinned on the clone or exported from the shell startup file
-
-const gitq = (cwd, ...args) => {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
-  assert.equal(r.status, 0, r.stderr);
-};
-
-// A temporary home with a firstmate clone, a separate operational home, and two second-mate
-// homes in the registry: one standalone folder, one linked git worktree of the clone.
-function firstmateFixture() {
-  const home = tempHome();
-  const dir = path.join(home, 'fm-clone');
-  const ops = path.join(home, 'fm-ops');
-  fs.mkdirSync(dir, { recursive: true });
-  gitq(dir, 'init', '-q');
-  gitq(dir, '-c', 'user.name=t', '-c', `user.email=${['t', 'example.invalid'].join('@')}`, '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'seed');
-  const standalone = path.join(home, 'mate-standalone');
-  const linked = path.join(home, 'mate-linked');
-  fs.mkdirSync(standalone, { recursive: true });
-  gitq(dir, 'worktree', 'add', '-q', '-b', 'mate', linked);
-  for (const m of [standalone, linked]) fs.writeFileSync(path.join(m, '.fm-secondmate-home'), '');
-  fs.mkdirSync(path.join(ops, 'data'), { recursive: true });
-  fs.writeFileSync(path.join(ops, 'data', 'secondmates.md'), [`- standalone (home: ${standalone}; role: a)`, `- linked (home: ${linked}; role: b)`, ''].join('\n'));
-  return { home, dir, ops, standalone, linked };
-}
-
-async function runFirstmate(f, extra = {}) {
-  const answers = {
-    FIRSTMATE_DIR: f.dir,
-    FIRSTMATE_HOME: f.ops,
-    FIRSTMATE_PIN_HOME: 'yes',
-    FIRSTMATE_DISPATCH: 'none',
-    FIRSTMATE_STOW_REMINDER: 'no',
-    FIRSTMATE_WATCH_UPDATES: 'no',
-    ...extra,
-  };
-  const ctx = new Context({
-    platform: { ...detectPlatform(), os: 'linux', shell: 'bash', home: f.home },
-    dryRun: false,
-    interactive: false,
-    answers: new Map(Object.entries(answers)),
-    prompter: null,
-    repoRoot,
-  });
-  ctx.beginModule('firstmate');
-  ctx.ensureTool = async () => {};
-  // CI runners have no tasks-axi; the weekly item step only needs it on PATH.
-  const has = ctx.has.bind(ctx);
-  ctx.has = (tool) => tool === 'tasks-axi' || has(tool);
-  ctx.ran = [];
-  ctx.run = (cmd) => ctx.ran.push(cmd);
-  for (const q of firstmate.questions) if (!q.when || q.when(ctx)) await ctx.ask(q);
-  await capture(() => firstmate.install(ctx));
-  return ctx;
-}
-
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
-const settingsOf = (where) => path.join(where, '.claude', 'settings.local.json');
 
-test('the firstmate module writes only into the second-mate homes FIRSTMATE_MATE_HOMES names, and never touches one left out', { skip: !unix }, async () => {
-  const f = firstmateFixture();
-  const ctx = await runFirstmate(f, { FIRSTMATE_MATE_HOMES: 'mate-linked', FIRSTMATE_STOW_REMINDER: 'yes', FIRSTMATE_WEEKLY_ITEM: 'yes' });
-  assert.deepEqual(ctx.record.failures, []);
-  assert.deepEqual(fs.readdirSync(f.standalone), ['.fm-secondmate-home'], 'the home left out gets no settings, backlog or anything else');
-  assert.ok(ctx.record.skips.some((s) => s.includes(`${f.standalone} is not in FIRSTMATE_MATE_HOMES`)));
-  assert.ok(fs.existsSync(settingsOf(f.linked)), 'the chosen home gets its stow reminder');
-  assert.ok(ctx.ran.some((cmd) => cmd.includes('tasks-axi add') && cmd.includes(f.linked)), 'and its weekly item');
-  assert.ok(!ctx.ran.some((cmd) => cmd.includes(f.standalone)), 'no command names the home left out');
-  // "all", the default, keeps every registered home; "none" touches none.
-  assert.equal((await runFirstmate(firstmateFixture())).get('FIRSTMATE_MATE_HOMES'), 'all');
-  const g = firstmateFixture();
-  const none = await runFirstmate(g, { FIRSTMATE_MATE_HOMES: 'none', FIRSTMATE_WEEKLY_ITEM: 'yes' });
-  for (const m of [g.standalone, g.linked]) assert.ok(!none.ran.some((cmd) => cmd.includes(m)), m);
-});
-
-test('a retired file that a settings file of any home still registers as a hook is kept, as the stow gate was', { skip: !unix }, async () => {
-  const f = firstmateFixture();
-  const claude = path.join(f.home, '.claude');
-  const saved = process.env.CLAUDE_CONFIG_DIR;
-  process.env.CLAUDE_CONFIG_DIR = claude;
-  try {
-    const ctx = new Context({
-      platform: { ...detectPlatform(), os: 'linux', shell: 'bash', home: f.home },
-      dryRun: false,
-      interactive: false,
-      answers: new Map(Object.entries({ FIRSTMATE_DIR: f.dir, FIRSTMATE_HOME: f.ops })),
-      prompter: null,
-      repoRoot,
-    });
-    ctx.beginModule('claude-code');
-    const gate = path.join(claude, 'hooks', 'stow-gate.mjs');
-    await capture(() => ctx.writeFile(gate, '// the stow gate\n'));
-    // Only a second-mate home, not the user's own settings, still registers it (the 30 Nov case).
-    fs.mkdirSync(path.join(f.standalone, '.claude'), { recursive: true });
-    const hook = { hooks: { PreToolUse: [{ hooks: [{ type: 'command', command: `node "${gate}" 150000` }] }] } };
-    fs.writeFileSync(settingsOf(f.standalone), JSON.stringify(hook));
-    let removed;
-    await capture(() => (removed = ctx.removeShipped(gate, 'retired')));
-    assert.equal(removed, false);
-    assert.ok(fs.existsSync(gate), 'a registered hook file stays');
-    assert.ok(ctx.record.todos.some((t) => t.includes('still a hook in') && t.includes(settingsOf(f.standalone))));
-    // The same file with no registration left goes, as before.
-    fs.writeFileSync(settingsOf(f.standalone), JSON.stringify({ hooks: {} }));
-    await capture(() => (removed = ctx.removeShipped(gate, 'retired')));
-    assert.equal(removed, true);
-    assert.ok(!fs.existsSync(gate));
-  } finally {
-    if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR;
-    else process.env.CLAUDE_CONFIG_DIR = saved;
-  }
-});
-
-test('isLinkedWorktree tells a git worktree from a main checkout and a plain folder', { skip: !unix }, () => {
-  const f = firstmateFixture();
-  assert.equal(isLinkedWorktree(f.linked), true);
-  assert.equal(isLinkedWorktree(f.dir), false);
-  assert.equal(isLinkedWorktree(f.standalone), false);
-});
-
-test('a fresh firstmate run pins no FM_HOME on the clone or a worktree home, and exports none', { skip: !unix }, async () => {
-  const f = firstmateFixture();
-  const ctx = await runFirstmate(f);
-  assert.deepEqual(ctx.record.failures, []);
-  assert.equal(fs.existsSync(settingsOf(f.dir)), false);
-  assert.equal(fs.existsSync(settingsOf(f.linked)), false);
-  assert.equal(readJson(settingsOf(f.standalone)).env.FM_HOME, f.standalone);
-  const rc = fs.readFileSync(path.join(f.home, '.bashrc'), 'utf8');
-  assert.doesNotMatch(rc, /export FM_HOME/);
-  assert.match(rc, new RegExp(`^: "\\$\\{FM_HOME:=${f.ops}\\}"  # ai-workstation-setup$`, 'm'));
-  // A second run changes nothing.
-  const before = fs.readFileSync(path.join(f.home, '.bashrc'), 'utf8');
-  await runFirstmate(f);
-  assert.equal(fs.readFileSync(path.join(f.home, '.bashrc'), 'utf8'), before);
-});
-
-test('the FM_HOME default never overrides an FM_HOME set earlier in the shell', { skip: !unix }, async () => {
-  const f = firstmateFixture();
-  await runFirstmate(f);
-  const rc = path.join(f.home, '.bashrc');
-  const run = (pre) => spawnSync('bash', ['-c', `${pre}\n. "${rc}"\nprintf %s "$FM_HOME"`], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: f.home } }).stdout;
-  assert.equal(run(''), f.ops);
-  assert.equal(run('export FM_HOME=/per/directory/home'), '/per/directory/home');
-});
-
-test('a re-run over an older install removes the clone pin and the rc export, and keeps everything else', { skip: !unix }, async () => {
-  const f = firstmateFixture();
-  fs.mkdirSync(path.join(f.dir, '.claude'), { recursive: true });
-  fs.writeFileSync(settingsOf(f.dir), JSON.stringify({ env: { FM_HOME: f.ops, KEEP: '1' }, permissions: { allow: ['Bash(ls)'] } }));
-  const rc = path.join(f.home, '.bashrc');
-  fs.writeFileSync(rc, ['alias ll="ls -l"', `export FM_HOME="${f.ops}"  # ai-workstation-setup`, 'export OTHER=1  # ai-workstation-setup', 'export FM_HOME_NOTE=mine', ''].join('\n'));
-  await runFirstmate(f);
-  assert.deepEqual(readJson(settingsOf(f.dir)), { env: { KEEP: '1' }, permissions: { allow: ['Bash(ls)'] } });
-  assert.ok(backupsOf(f.home, settingsOf(f.dir).replace(/settings\.json$/, 'settings.local.json')).length > 0);
-  const text = fs.readFileSync(rc, 'utf8');
-  assert.doesNotMatch(text, /^export FM_HOME=/m);
-  assert.match(text, /alias ll="ls -l"/);
-  assert.match(text, /export OTHER=1/);
-  assert.match(text, /export FM_HOME_NOTE=mine/);
-  assert.ok(backupsOf(f.home, rc).length > 0);
-
-  // A pin that was the only setting leaves no empty env behind.
-  fs.writeFileSync(settingsOf(f.dir), JSON.stringify({ env: { FM_HOME: f.ops } }));
-  await runFirstmate(f);
-  assert.deepEqual(readJson(settingsOf(f.dir)), {});
-});
-
-test('without an operational home the firstmate run removes an older export and adds none', { skip: !unix }, async () => {
-  const f = firstmateFixture();
-  const rc = path.join(f.home, '.bashrc');
-  fs.writeFileSync(rc, `export FM_HOME="${f.dir}"  # ai-workstation-setup\nexport FM_HOME=/mine\n`);
-  const ctx = new Context({
-    platform: { ...detectPlatform(), os: 'linux', shell: 'bash', home: f.home },
-    dryRun: false,
-    interactive: false,
-    answers: new Map(Object.entries({ FIRSTMATE_DIR: f.dir, FIRSTMATE_HOME: '', FIRSTMATE_DISPATCH: 'none', FIRSTMATE_STOW_REMINDER: 'no', FIRSTMATE_WATCH_UPDATES: 'no' })),
-    prompter: null,
-    repoRoot,
-  });
-  ctx.beginModule('firstmate');
-  ctx.ensureTool = async () => {};
-  ctx.run = () => {};
-  for (const q of firstmate.questions) if (!q.when || q.when(ctx)) await ctx.ask(q);
-  await capture(() => firstmate.install(ctx));
-  assert.equal(fs.readFileSync(rc, 'utf8'), 'export FM_HOME=/mine\n');
-});
-
-test('the weekly improvement item comes up from the next Monday, and a backlog that has it, open or closed, is left alone', () => {
-  assert.equal(nextMonday(new Date('2026-11-24T10:00:00Z')), '2026-11-30');
-  assert.equal(nextMonday(new Date('2026-11-29T23:00:00Z')), '2026-11-30');
-  assert.equal(nextMonday(new Date('2026-11-30T08:00:00Z')), '2026-12-07');
-  assert.equal(hasWeeklyItem(''), false);
-  assert.equal(hasWeeklyItem('## Queued\n- [ ] weekly-improvement-2 - Something else (kind: task)\n'), false);
-  assert.equal(hasWeeklyItem(`## Queued\n- [ ] ${WEEKLY_ITEM.id} - x (kind: task) (hold-kind: future)\n`), true);
-  assert.equal(hasWeeklyItem(`## Done\n- [x] ${WEEKLY_ITEM.id} - x (kind: task)\n`), true);
-  // No timer: the item is a backlog row, and nothing in it schedules a run.
-  assert.doesNotMatch(JSON.stringify(WEEKLY_ITEM), /cron|systemd|launchd|schedule/i);
-});
-
-test('each home backlog gets one weekly improvement item through tasks-axi, held until next Monday, and a re-run adds none', { skip: !unix }, async () => {
-  const f = firstmateFixture();
-  const run = async (extra = {}) => {
-    const ctx = new Context({
-      platform: { ...detectPlatform(), os: 'linux', shell: 'bash', home: f.home },
-      dryRun: false,
-      interactive: false,
-      answers: new Map(Object.entries({ FIRSTMATE_DIR: f.dir, FIRSTMATE_HOME: f.ops, FIRSTMATE_DISPATCH: 'none', FIRSTMATE_STOW_REMINDER: 'no', FIRSTMATE_WATCH_UPDATES: 'no', ...extra })),
-      prompter: null,
-      repoRoot,
-    });
-    ctx.beginModule('firstmate');
-    ctx.ensureTool = async () => {};
-    const commands = [];
-    ctx.run = (cmd) => commands.push(cmd);
-    ctx.has = (bin) => bin === 'tasks-axi';
-    for (const q of firstmate.questions) if (!q.when || q.when(ctx)) await ctx.ask(q);
-    await capture(() => firstmate.install(ctx));
-    assert.deepEqual(ctx.record.failures, []);
-    return commands.filter((c) => c.startsWith('tasks-axi '));
-  };
-  const first = await run();
-  // The main home and both second-mate homes, each an add then a dated future hold on its own backlog.
-  assert.equal(first.length, 6, first.join('\n'));
-  for (const home of [f.ops, f.standalone, f.linked]) {
-    const file = `'${path.join(home, 'data', 'backlog.md')}'`;
-    const mine = first.filter((c) => c.endsWith(`--file ${file}`));
-    assert.match(mine[0], new RegExp(`^tasks-axi add ${WEEKLY_ITEM.id} '.*\\(recurring, weekly\\)' --kind task --queue --body '`));
-    assert.match(mine[1], new RegExp(`^tasks-axi hold ${WEEKLY_ITEM.id} --reason '[^()]+' --kind future --until \\d{4}-\\d{2}-\\d{2} `));
-  }
-  // A home whose backlog already has it gets nothing; FIRSTMATE_WEEKLY_ITEM=no adds none anywhere.
-  for (const home of [f.ops, f.standalone, f.linked]) {
-    fs.mkdirSync(path.join(home, 'data'), { recursive: true });
-    fs.writeFileSync(path.join(home, 'data', 'backlog.md'), `## Queued\n- [ ] ${WEEKLY_ITEM.id} - x (kind: task)\n`);
-  }
-  assert.deepEqual(await run(), []);
-  fs.rmSync(path.join(f.standalone, 'data', 'backlog.md'));
-  assert.deepEqual(await run({ FIRSTMATE_WEEKLY_ITEM: 'no' }), []);
-});
-
-// The openrouter module with invented answers; a temporary folder stands in for the Firstmate home.
-async function runOpenrouter(home, fmHome, answers, { dryRun = false } = {}) {
-  const ctx = new Context({
-    platform: { ...detectPlatform(), home },
-    dryRun,
-    interactive: false,
-    answers: new Map(Object.entries({ OPENROUTER_FIRSTMATE_HOME: fmHome, OPENROUTER_MODEL: 'typesafe/jev-1.13', ...answers })),
-    prompter: null,
-    repoRoot,
-  });
-  ctx.beginModule('openrouter');
-  const key = process.env.OPENROUTER_API_KEY;
-  delete process.env.OPENROUTER_API_KEY;
-  try {
-    for (const q of openrouter.questions) if (!q.when || q.when(ctx)) await ctx.ask(q);
-    const out = await capture(() => openrouter.install(ctx));
-    return { out };
-  } finally {
-    if (key !== undefined) process.env.OPENROUTER_API_KEY = key;
-  }
-}
-
-const HOME_ENV = ['# my settings', 'TYPESAFE_API_KEY=ts-invented', 'OPENROUTER_API_KEY=or-invented', 'FMX_DRY_RUN=1', ''].join('\n');
-
-test('opting in adds the two dispatch lines to a Firstmate .env and keeps its other lines', { skip: !unix }, async () => {
-  const home = tempHome();
-  const fmHome = path.join(home, 'fm');
-  fs.mkdirSync(fmHome);
-  const env = path.join(fmHome, '.env');
-  fs.writeFileSync(env, HOME_ENV, { mode: 0o640 });
-  const { out } = await runOpenrouter(home, fmHome, { OPENROUTER_FIRSTMATE: 'yes' });
-  assert.equal(fs.readFileSync(env, 'utf8'), `${HOME_ENV}FM_DISPATCH_PROVIDER=openrouter\nFM_DISPATCH_MODEL=typesafe/jev-1.13\n`);
-  assert.equal(fs.statSync(env).mode & 0o777, 0o640);
-  assert.doesNotMatch(out, /or-invented|ts-invented/);
-  assert.doesNotMatch(out, /OPENROUTER_API_KEY in/);
-
-  // A re-run changes nothing and makes no second backup.
-  const backups = () => backupsOf(home, env).length;
-  assert.equal(backups(), 1);
-  const again = await runOpenrouter(home, fmHome, { OPENROUTER_FIRSTMATE: 'yes' });
-  assert.equal(fs.readFileSync(env, 'utf8'), `${HOME_ENV}FM_DISPATCH_PROVIDER=openrouter\nFM_DISPATCH_MODEL=typesafe/jev-1.13\n`);
-  assert.match(again.out, /already routes Firstmate dispatch through OpenRouter/);
-  assert.equal(backups(), 1);
-});
-
-test('the dispatch lines are updated in place, and a dry run or an opt-out writes nothing', { skip: !unix }, async () => {
-  assert.equal(
-    withEnv('A=1\nFM_DISPATCH_MODEL=old/model\nB=2\n', { FM_DISPATCH_PROVIDER: 'openrouter', FM_DISPATCH_MODEL: 'typesafe/jev-1.13' }),
-    'A=1\nFM_DISPATCH_MODEL=typesafe/jev-1.13\nB=2\nFM_DISPATCH_PROVIDER=openrouter\n',
-  );
-  const home = tempHome();
-  const fmHome = path.join(home, 'fm');
-  fs.mkdirSync(fmHome);
-  const env = path.join(fmHome, '.env');
-  fs.writeFileSync(env, HOME_ENV);
-  const dry = await runOpenrouter(home, fmHome, { OPENROUTER_FIRSTMATE: 'yes' }, { dryRun: true });
-  assert.match(dry.out, /would set FM_DISPATCH_PROVIDER=openrouter and FM_DISPATCH_MODEL=typesafe\/jev-1.13/);
-  const off = await runOpenrouter(home, fmHome, { OPENROUTER_FIRSTMATE: 'no' });
-  assert.equal(fs.readFileSync(env, 'utf8'), HOME_ENV);
-  assert.deepEqual(fs.readdirSync(fmHome), ['.env']);
-  assert.match(off.out, /answer yes to OPENROUTER_FIRSTMATE/);
-
-  // With no .env yet, the opt-out still creates none.
-  const empty = path.join(home, 'fm-empty');
-  await runOpenrouter(home, empty, { OPENROUTER_FIRSTMATE: 'no' });
-  assert.equal(fs.existsSync(empty), false);
-});
-
-test('a new Firstmate .env is private, and a missing key becomes a to-do', { skip: !unix }, async () => {
-  const home = tempHome();
-  const fmHome = path.join(home, 'fm');
-  fs.mkdirSync(fmHome);
-  const { out } = await runOpenrouter(home, fmHome, { OPENROUTER_FIRSTMATE: 'yes' });
-  const env = path.join(fmHome, '.env');
-  assert.equal(fs.readFileSync(env, 'utf8'), 'FM_DISPATCH_PROVIDER=openrouter\nFM_DISPATCH_MODEL=typesafe/jev-1.13\n');
-  assert.equal(fs.statSync(env).mode & 0o777, 0o600);
-  assert.match(out, /OPENROUTER_API_KEY in .*fm\/\.env or your environment/);
-});
-
-test('an openrouter-only run writes into the saved Firstmate clone, not another folder', { skip: !unix }, async () => {
-  const home = tempHome();
-  const clone = path.join(home, 'my-firstmate');
-  fs.mkdirSync(clone);
-  const fmHome = process.env.FM_HOME;
-  process.env.FM_HOME = path.join(home, 'stale-fm-home');
-  try {
-    await runOpenrouter(home, '', { OPENROUTER_FIRSTMATE: 'yes', FIRSTMATE_DIR: clone, FIRSTMATE_HOME: '' });
-  } finally {
-    if (fmHome === undefined) delete process.env.FM_HOME;
-    else process.env.FM_HOME = fmHome;
-  }
-  assert.equal(fs.readFileSync(path.join(clone, '.env'), 'utf8'), 'FM_DISPATCH_PROVIDER=openrouter\nFM_DISPATCH_MODEL=typesafe/jev-1.13\n');
-  assert.equal(fs.existsSync(path.join(home, 'stale-fm-home')), false);
-  assert.equal(fs.existsSync(path.join(home, '.firstmate')), false);
-});
-
-test('a missing Firstmate home is skipped, not created, so a later clone is not blocked', { skip: !unix }, async () => {
-  const home = tempHome();
-  const fmHome = path.join(home, 'firstmate');
-  const { out } = await runOpenrouter(home, fmHome, { OPENROUTER_FIRSTMATE: 'yes' });
-  assert.match(out, /skipped: Firstmate dispatch: .*firstmate does not exist/);
-  assert.equal(fs.existsSync(fmHome), false);
-});
-
-test('with no OpenRouter model answer, nothing is picked: the model steps are skipped and a to-do is listed', { skip: !unix }, async () => {
-  const home = tempHome();
-  const fmHome = path.join(home, 'fm');
-  fs.mkdirSync(fmHome);
-  const { out } = await runOpenrouter(home, fmHome, { OPENROUTER_MODEL: '', OPENROUTER_FIRSTMATE: 'yes' });
-  assert.deepEqual(fs.readdirSync(fmHome), []);
-  assert.match(out, /to do: choose an OpenRouter model/);
-  assert.match(out, /skipped: Firstmate dispatch: no OpenRouter model chosen/);
-  assert.doesNotMatch(out, /set FM_DISPATCH/);
-  // The key file is still handled.
-  assert.equal(fs.existsSync(path.join(home, '.config', 'ai-workstation-setup', 'openrouter', '.env')), true);
-  // A question with no saved answer in a non-interactive run stays empty too.
-  const bare = await runOpenrouter(home, fmHome, { OPENROUTER_MODEL: undefined, OPENROUTER_FIRSTMATE: 'yes' });
-  assert.match(bare.out, /to do: choose an OpenRouter model/);
-  assert.deepEqual(fs.readdirSync(fmHome), []);
-});
 
 // The openrouter model question asked through the real prompter, with typed input stood in.
 async function askModel(typed) {
@@ -1389,15 +1005,6 @@ test('the model question lists Jev with no default, and takes a list pick or a t
   assert.match(alias.shown, /Not valid/);
   const skip = await askModel(['']);
   assert.equal(skip.value, '');
-});
-
-test('a typed custom id reaches the Firstmate dispatch line, and a bad id in an answers file is refused', { skip: !unix }, async () => {
-  const home = tempHome();
-  const fmHome = path.join(home, 'fm');
-  fs.mkdirSync(fmHome);
-  await runOpenrouter(home, fmHome, { OPENROUTER_MODEL: 'acme/some-model-2.1', OPENROUTER_FIRSTMATE: 'yes' });
-  assert.match(fs.readFileSync(path.join(fmHome, '.env'), 'utf8'), /^FM_DISPATCH_MODEL=acme\/some-model-2\.1$/m);
-  await assert.rejects(runOpenrouter(home, fmHome, { OPENROUTER_MODEL: 'acme/some-model-latest' }), /not one of/);
 });
 
 test('the backpass gate lists the clone folders its config names in the backpass user config, and keeps what is there', () => {
@@ -1510,66 +1117,6 @@ test('dotfiles leaves a ~/.dotfiles that points elsewhere and refuses paths outs
   ctx.values.DOTFILES_LINKS = '../outside';
   assert.match(await capture(() => dotfiles.install(ctx)), /must be a path inside your dotfiles clone/);
   assert.deepEqual(parseLinks(' .bashrc, ,.config/x.toml '), ['.bashrc', '.config/x.toml']);
-});
-
-// An invented launch record in an operational-inbox folder, and the doorbell line naming it.
-function launchRecord(body) {
-  const dir = path.join(tempHome(), 'state', 'operational-inbox');
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, '1-test.msg');
-  fs.writeFileSync(file, body);
-  return { file, prompt: `: Firstmate operational input waiting: read '${file}' and handle its contents as Firstmate operational input.` };
-}
-
-test('a task id becomes a session name in full words', () => {
-  assert.equal(taskTitle('ai-workstation-mate'), 'AI workstation mate');
-  assert.equal(taskTitle('session-names'), 'Session names');
-  assert.equal(taskTitle('aws-followup-findings'), 'AWS followup findings');
-  assert.equal(taskTitle('daily_sync.stall'), 'Daily sync stall');
-});
-
-test('the session-name hook names a session only from a Firstmate launch brief', () => {
-  const brief = '\u2063FIRSTMATE_OP: v1 launch-brief: # Task\nReport to: echo x >> /srv/fm/state/ai-workstation-mate.status\n';
-  const { file, prompt } = launchRecord(brief);
-  assert.equal(titleFor({ prompt }), 'AI workstation mate');
-  // A session that already has a name keeps it.
-  assert.equal(titleFor({ prompt, session_title: 'mine' }), '');
-  // Any other prompt, or a doorbell for something that is not a launch brief, stays quiet.
-  assert.equal(titleFor({ prompt: 'hello' }), '');
-  fs.writeFileSync(file, '\u2063FIRSTMATE_OP: v1 from-firstmate: see /srv/fm/state/other-task.status');
-  assert.equal(titleFor({ prompt }), '');
-  // A missing record, or a record outside an operational-inbox folder, stays quiet.
-  fs.rmSync(file);
-  assert.equal(titleFor({ prompt }), '');
-  const stray = path.join(tempHome(), 'x.msg');
-  fs.writeFileSync(stray, brief);
-  assert.equal(titleFor({ prompt: `: Firstmate operational input waiting: read '${stray}' and handle it.` }), '');
-});
-
-test('the session-name hook prints the sessionTitle Claude Code reads, and nothing for other prompts', () => {
-  const script = path.join(repoRoot, 'templates', 'claude-code', 'bin', 'firstmate-session-name.mjs');
-  const { prompt } = launchRecord('\u2063FIRSTMATE_OP: v1 launch-brief: status in /h/state/session-names.status\n');
-  const run = (input) => spawnSync(process.execPath, [script], { input, encoding: 'utf8' });
-  const named = run(JSON.stringify({ prompt, session_id: 's' }));
-  assert.equal(named.status, 0);
-  assert.deepEqual(JSON.parse(named.stdout), { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', sessionTitle: 'Session names' } });
-  for (const input of [JSON.stringify({ prompt: 'hello' }), 'not json', '']) {
-    const r = run(input);
-    assert.equal(r.status, 0);
-    assert.equal(r.stdout, '');
-  }
-});
-
-test('the firstmate run adds the session-name hook by default and removes it on no', { skip: !unix }, async () => {
-  const f = firstmateFixture();
-  await runFirstmate(f);
-  const settings = path.join(f.home, '.claude', 'settings.json');
-  const hooks = () => (readJson(settings).hooks?.UserPromptSubmit || []).flatMap((m) => m.hooks.map((h) => h.command));
-  const script = path.join(f.home, '.claude', 'hooks', 'firstmate-session-name.mjs');
-  assert.deepEqual(hooks(), [`node "${script}"`]);
-  assert.ok(fs.existsSync(script));
-  await runFirstmate(f, { FIRSTMATE_SESSION_NAMES: 'no' });
-  assert.deepEqual(hooks(), []);
 });
 
 // Runs the shipped stow gate once, as Claude Code would before a tool call, for a session whose
@@ -1939,4 +1486,89 @@ test("the pstack pack sets every helper role to the session's model and keeps a 
   } finally {
     delete process.env.CLAUDE_CONFIG_DIR;
   }
+});
+
+test('question values are checked', () => {
+  assert.equal(reminderTokens('350000', 'CLAUDE_CONTEXT_REMINDER_TOKENS'), 350000);
+  assert.equal(reminderTokens('auto', 'CLAUDE_CONTEXT_REMINDER_TOKENS'), 'auto');
+  assert.throws(() => reminderTokens('35%', 'CLAUDE_CONTEXT_REMINDER_TOKENS'), /CLAUDE_CONTEXT_REMINDER_TOKENS/);
+  assert.throws(() => reminderTokens('1000', 'CLAUDE_CONTEXT_REMINDER_TOKENS'), /50000/);
+  assert.equal(cswapThreshold(''), null);
+  assert.equal(cswapThreshold('85'), 85);
+  assert.throws(() => cswapThreshold('20'), /CSWAP_AUTO_THRESHOLD/);
+  assert.equal(researchBrowserPort('9444'), 9444);
+  assert.throws(() => researchBrowserPort('80'), /RESEARCH_BROWSER_PORT/);
+  assert.equal(openGuardSeconds('7'), 7);
+  assert.throws(() => openGuardSeconds('0'), /OPEN_GUARD_SECONDS/);
+  assert.equal(cursorBlinkMs('0'), 0);
+  assert.throws(() => cursorBlinkMs('fast'), /TERMINAL_CURSOR_BLINK_MS/);
+});
+
+test('a retired file that a settings file still registers as a hook is kept, and goes once none does', { skip: !unix }, async () => {
+  const home = tempHome();
+  const claude = path.join(home, '.claude');
+  const saved = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = claude;
+  try {
+    const ctx = new Context({
+      platform: { ...detectPlatform(), os: 'linux', shell: 'bash', home },
+      dryRun: false,
+      interactive: false,
+      answers: new Map(),
+      prompter: null,
+      repoRoot,
+    });
+    ctx.beginModule('claude-code');
+    const gate = path.join(claude, 'hooks', 'stow-gate.mjs');
+    await capture(() => ctx.writeFile(gate, '// the stow gate\n'));
+    const settings = path.join(claude, 'settings.json');
+    const hook = { hooks: { PreToolUse: [{ hooks: [{ type: 'command', command: `node "${gate}" 150000` }] }] } };
+    fs.writeFileSync(settings, JSON.stringify(hook));
+    let removed;
+    await capture(() => (removed = ctx.removeShipped(gate, 'retired')));
+    assert.equal(removed, false);
+    assert.ok(fs.existsSync(gate), 'a registered hook file stays');
+    assert.ok(ctx.record.todos.some((t) => t.includes('still a hook in') && t.includes(settings)));
+    fs.writeFileSync(settings, JSON.stringify({ hooks: {} }));
+    await capture(() => (removed = ctx.removeShipped(gate, 'retired')));
+    assert.equal(removed, true);
+    assert.ok(!fs.existsSync(gate));
+  } finally {
+    if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = saved;
+  }
+});
+
+// The openrouter module with invented answers; a temporary folder stands in for the home.
+async function runOpenrouter(home, answers) {
+  const ctx = new Context({
+    platform: { ...detectPlatform(), home },
+    dryRun: false,
+    interactive: false,
+    answers: new Map(Object.entries({ OPENROUTER_MODEL: 'typesafe/jev-1.13', ...answers })),
+    prompter: null,
+    repoRoot,
+  });
+  ctx.beginModule('openrouter');
+  const key = process.env.OPENROUTER_API_KEY;
+  delete process.env.OPENROUTER_API_KEY;
+  try {
+    for (const q of openrouter.questions) if (!q.when || q.when(ctx)) await ctx.ask(q);
+    return { out: await capture(() => openrouter.install(ctx)) };
+  } finally {
+    if (key !== undefined) process.env.OPENROUTER_API_KEY = key;
+  }
+}
+
+test('with no OpenRouter model answer, nothing is picked: a to-do is listed and the key file is still handled', { skip: !unix }, async () => {
+  const home = tempHome();
+  const { out } = await runOpenrouter(home, { OPENROUTER_MODEL: '' });
+  assert.match(out, /to do: choose an OpenRouter model/);
+  assert.equal(fs.existsSync(path.join(home, '.config', 'ai-workstation-setup', 'openrouter', '.env')), true);
+});
+
+test('a typed custom OpenRouter id is accepted, and a bad id in an answers file is refused', { skip: !unix }, async () => {
+  const home = tempHome();
+  await runOpenrouter(home, { OPENROUTER_MODEL: 'acme/some-model-2.1' });
+  await assert.rejects(runOpenrouter(home, { OPENROUTER_MODEL: 'acme/some-model-latest' }), /not one of/);
 });

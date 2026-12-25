@@ -52,55 +52,18 @@ it lives.
 
    It reads Lavish's own state file and marks each page `answered` (your answer is waiting to
    be collected), `answered-collected` (the agent that made the page already took it) or
-   `waiting`. It only reads, so a page that a worker or second mate made keeps its answer for
+   `waiting`. It only reads, so a page that another agent made keeps its answer for
    that agent. `lavish-axi` on its own is not enough: its list leaves out ended pages, so an
    answer sent with Send & End does not show, and a page whose answer was collected looks the
    same as a page nobody touched. An agent polls only the pages it made, because a poll takes
    the answer away from the agent that made the page. Each Claude Code session starts with the
    check's one count line (`--count`), not with lavish-axi's list of every open page.
-   With `PREFS_PAGE_PICKUP` on, you do not have to tell anyone that you answered: see
-   [Automatic pickup](#automatic-pickup).
 6. **Record and link.** Each answer is recorded where your decisions live (see
    `PREFS_DECISIONS_LOG`), and the finished result is linked.
 7. **Respect an ended page.** If you end the session from the browser, the agent does not
    reopen it unless you ask for another review. A page that reads "ended" does not mean the
    answers were lost: the agent runs the answered-pages check, and collects the answers of a
    page it made, before saying a page is open, answered or unanswered.
-
-## Automatic pickup
-
-An answer waits in Lavish until the agent that made the page collects it. If that agent is busy
-or asleep, nobody hears about the answer until you say so. With `PREFS_PAGE_PICKUP=yes` (off by
-default, needs Firstmate) the `preferences` module adds a small check that does it for you:
-
-- **What runs.** `~/.config/ai-workstation-setup/page-pickup.mjs`, every 5 minutes, from a
-  systemd user timer (a launchd agent on macOS, a crontab line when there is no systemd). It
-  survives a reboot. It reads the pages through the answered-pages check above, so it sees the
-  same states.
-- **Who it wakes.** The Firstmate home that made the page, found from where the page's file is:
-  inside a task's worktree or its `data/<task>` folder, that task's home, and the note names the
-  task; inside a second-mate home, that home; anywhere else, your main home, marked "owner not
-  recorded". It writes one note per home with Firstmate's own inbox command
-  (`fm-inbox.sh note`), which wakes that home's agent. That agent routes the answer, and the
-  agent that made the page collects it with `lavish-axi poll`.
-- **What the note holds.** For each page: its id, its title, its file and the task that made
-  it. Never the answer itself, and nothing goes to an outside service.
-- **Once per answer.** It keeps a small record of what it announced
-  (`~/.config/ai-workstation-setup/page-pickup/notified.json`). A page is announced once for each
-  new answer, not on every run, and drops out of the record once it is collected. A note that
-  fails is sent again on the next run, and Firstmate's request id makes a repeat land once.
-- **Only recent pages.** It looks at pages changed in the last 14 days (`days` in
-  `~/.config/ai-workstation-setup/page-pickup/config.json`), so turning it on does not wake every
-  home about months-old pages.
-
-Try it without sending anything:
-
-```sh
-node ~/.config/ai-workstation-setup/page-pickup.mjs --dry-run
-```
-
-Turn it off with `systemctl --user disable --now page-pickup.timer` (the installer prints the
-macOS and cron equivalents).
 
 ## Card fields
 

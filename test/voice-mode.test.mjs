@@ -1697,192 +1697,13 @@ test('instructions: the browser rule is there only with browser control on', () 
 });
 
 
-// ------------------------------------------------------------------ lookout, computer, tasks, notes, exclude
+// ------------------------------------------------------------------ computer, tasks, notes, exclude
 
-const { Lookout, boardEvents, lookoutLine, readBoard, loopback, SAY } = await import(path.join(bin, 'lookout.mjs'));
 const { parsePmset, parseDf, parseMeminfo, parseVmStat, topApps, parseNmcli, gather, summary, linuxBattery } = await import(path.join(bin, 'pc.mjs'));
 const { dueToday, tasksSummary, readTasks, parseDue } = await import(path.join(bin, 'tasks.mjs'));
 const { wrapPrompt, agyArgv, askNotes, busyReason, disabledFile, vaultState, vaultChanges, spokenText, agyMayRead, BUSY_ANSWER, TIMEOUT_ANSWER, CHANGED_ANSWER, DENIED_ANSWER } = await import(path.join(bin, 'notes.mjs'));
 const { excluded } = await import(path.join(bin, 'config.mjs'));
 const { documentFolders } = await import(path.join(bin, 'desk.mjs'));
-
-// An invented board, shaped like the ledger's /api/board.
-function board({ needs = [], rows = [] } = {}) {
-  return { generated_at: '2026-01-05T09:00:00.000Z', counts: {}, lanes: [], parked: [], landed: [{ lane: 'main', task: 'shipped-thing', name: 'Shipped thing', verb: 'merged' }], needs, rows };
-}
-const row = (task, over = {}) => ({ id: `main/${task}`, lane: 'main', task, name: task, project: 'demo-app', dot: 'idle', state: 'working', word: 'Working', text: 'building it', time: '2026-01-05T08:00:00.000Z', asks: null, ...over });
-const need = (task, question, since = '2026-01-05T07:00:00.000Z') => ({ lane: 'main', task, name: task, question, since });
-
-test('lookout: what waits on you and workers that stopped or failed; a question that is also a hold is said once; nothing else', () => {
-  const b = board({
-    needs: [need('blue-header', 'Blue logo or grey?')],
-    rows: [
-      row('blue-header', { state: 'needs-decision', asks: 'Blue logo or grey?' }),
-      row('docs-update', { state: 'needs-decision', asks: 'Which page first?' }),
-      row('parser-fix', { state: 'failed', text: 'tests failing on the parser' }),
-      row('import-job', { dot: 'stopped', state: 'working', text: 'halfway through the import' }),
-      row('quiet-one', { dot: 'stopped', state: 'done' }),
-      row('pr-ready', { state: 'done', text: 'PR https://github.com/example/demo/pull/7 ready' }),
-    ],
-  });
-  const prev = { 'main/import-job': { dot: 'working' }, 'main/quiet-one': { dot: 'working' } };
-  const ev = boardEvents(b, prev);
-  assert.deepEqual(ev.map((e) => e.kind).sort(), ['asks', 'failed', 'needs', 'stopped']);
-  // The plain sentence names the project and the work, never the task's name.
-  assert.equal(ev.find((e) => e.kind === 'needs').text, 'In demo app, a piece of work is waiting on you: Blue logo or grey?');
-  assert.equal(ev.find((e) => e.kind === 'asks').text, 'In demo app, a piece of work has a question for you: Which page first?');
-  assert.equal(ev.find((e) => e.kind === 'failed').text, 'In demo app, a piece of work failed: tests failing on the parser');
-  assert.equal(ev.find((e) => e.kind === 'stopped').text, 'In demo app, a piece of work stopped before finishing: halfway through the import');
-  assert.deepEqual(ev.find((e) => e.kind === 'needs'), { key: 'needs:main/blue-header:2026-01-05T07:00:00.000Z', kind: 'needs', live: true, project: 'demo app', topic: null, task: 'blue-header', detail: 'Blue logo or grey?', text: 'In demo app, a piece of work is waiting on you: Blue logo or grey?' });
-  // Without having seen it working, a stopped worker is not news.
-  assert.ok(!boardEvents(b, {}).some((e) => e.kind === 'stopped'));
-  // No pull-request-ready or landed lines.
-  assert.ok(!ev.some((e) => /pull|merged|Shipped/.test(e.text)));
-  assert.equal(
-    lookoutLine(ev, 2),
-    [
-      'What is new on the board:',
-      '- Project: demo app. Work: no title on the board, so describe it in a few words from what was said. What happened: it is waiting on the user for a decision. What was said: "Blue logo or grey?". What the user needs to do: make the call.',
-      '- Project: demo app. Work: no title on the board, so describe it in a few words from what was said. What happened: the worker on it asked the user a question. What was said: "Which page first?". What the user needs to do: answer the question.',
-      'And 2 more things on the board; say that in a few words at the end.',
-      SAY,
-    ].join('\n'),
-  );
-});
-
-test('lookout: every kind of event reaches the voice by project and topic, with no task name, id or lane in it', () => {
-  const titled = (task, name, over) => row(task, { name, project: 'demo-app', ...over });
-  const b = board({
-    needs: [{ ...need('blue-header', 'fm-hold-v1:' + Buffer.from('Blue logo or grey?').toString('base64')), name: 'Header colour (small)' }],
-    rows: [
-      titled('blue-header', 'Header colour (small)', { state: 'needs-decision' }),
-      titled('docs-update', 'Docs for the new search', { asks: 'Which page first? See https://example.com/docs/plan' }),
-      titled('parser-fix', 'Faster parser', { state: 'failed', text: 'failed [at=1792742085]: tests failing in src/parser.test.mjs' }),
-      titled('cache-move', 'Move the cache', { state: 'blocked', text: 'needs the staging password' }),
-      titled('import-job', 'Nightly import', { dot: 'stopped', text: 'halfway through the import' }),
-    ],
-  });
-  const ev = boardEvents(b, { 'main/import-job': { dot: 'working' } });
-  assert.deepEqual(ev.map((e) => e.kind), ['needs', 'asks', 'failed', 'blocked', 'stopped']);
-  const line = lookoutLine(ev, 5);
-  const slug = /blue.header|docs.update|parser.fix|cache.move|import.job|main\/|fm-hold|https?:|\.mjs|\[at=|Name to tell/;
-  for (const said of [line, ...ev.map((e) => e.text)]) assert.doesNotMatch(said, slug);
-  assert.equal(ev[0].text, 'In demo app, the work on Header colour is waiting on you: Blue logo or grey?');
-  assert.equal(
-    line,
-    [
-      'What is new on the board:',
-      '- Project: demo app. Work: Header colour. What happened: it is waiting on the user for a decision. What was said: "Blue logo or grey?". What the user needs to do: make the call.',
-      '- Project: demo app. Work: Docs for the new search. What happened: the worker on it asked the user a question. What was said: "Which page first? See a link". What the user needs to do: answer the question.',
-      '- Project: demo app. Work: Faster parser. What happened: the work failed. What was said: "failed: tests failing in a file". What the user needs to do: look at what went wrong when they can.',
-      '- Project: demo app. Work: Move the cache. What happened: the worker on it is stuck. What was said: "needs the staging password". What the user needs to do: help it get unstuck.',
-      '- Project: demo app. Work: Nightly import. What happened: the worker on it stopped before finishing. What was said: "halfway through the import". What the user needs to do: check whether it should be picked up again.',
-      SAY,
-    ].join('\n'),
-  );
-});
-
-test('lookout: two items with the same title in one line are told apart by name; the same title in another project is not', () => {
-  const b = board({
-    rows: [
-      row('parser-a', { name: 'Parser rewrite', state: 'failed', text: 'tests failing' }),
-      row('parser-b', { name: 'Parser rewrite', asks: 'Keep the old flags?' }),
-      row('parser-c', { name: 'Parser rewrite', project: 'other-app', state: 'blocked', text: 'waiting on review' }),
-    ],
-  });
-  const line = lookoutLine(boardEvents(b));
-  assert.match(line, /Work: Parser rewrite\. Name to tell it apart: parser a\. What happened: the work failed/);
-  assert.match(line, /Work: Parser rewrite\. Name to tell it apart: parser b\. What happened: the worker on it asked/);
-  assert.match(line, /Project: other app\. Work: Parser rewrite\. What happened: the worker on it is stuck/);
-  assert.doesNotMatch(line, /parser c/);
-  assert.ok(line.endsWith(`${SAY} Some items share a topic: only for those, say the name given to tell them apart, naturally, for example "the one called ...".`));
-  // Without a twin in the line, no name at all.
-  assert.doesNotMatch(lookoutLine(boardEvents(board({ rows: [b.rows[0]] }))), /parser a|tell them apart/);
-});
-
-test('lookout: the first read is a silent baseline; each event is said once; bursts become one line, at most one line per gap', async () => {
-  const c = config({ lookout: { enabled: true, url: '', command: ['ledger'], stateFile: path.join(tmp, 'lookout-a.json'), batchSec: 30, gapSec: 120 } });
-  fs.rmSync(c.lookout.stateFile, { force: true });
-  let snap = board({ needs: [need('old-ask', 'Already there?')], rows: [row('worker-1', { dot: 'working' })] });
-  const run = async () => snap;
-  const lo = new Lookout(c, { run });
-  const t0 = 1_000_000;
-  assert.deepEqual(await lo.check(t0), []);
-  assert.equal(lo.next(t0 + 60_000), null, 'what was already there is not announced');
-  snap = board({ needs: [need('old-ask', 'Already there?'), need('new-ask', 'Ship on Friday?')], rows: [row('worker-1', { dot: 'stopped' })] });
-  assert.equal((await lo.check(t0 + 5000)).length, 2);
-  assert.equal(lo.next(t0 + 10_000), null, 'the burst is gathered first');
-  const line = lo.next(t0 + 36_000);
-  assert.match(line, /"Ship on Friday\?"[^\n]*make the call\.\n- [^\n]*stopped before finishing\. What was said: "building it"/);
-  assert.doesNotMatch(line, /new ask|worker 1|And \d+ more/);
-  // Said once: the same board again finds nothing new.
-  assert.deepEqual(await lo.check(t0 + 40_000), []);
-  snap = board({ needs: [need('old-ask', 'Already there?'), need('new-ask', 'Ship on Friday?'), need('third', 'Rename it?')], rows: [] });
-  await lo.check(t0 + 45_000);
-  assert.equal(lo.next(t0 + 80_000), null, 'the gap since the last line is kept');
-  assert.match(lo.next(t0 + 160_000), /^What is new on the board:\n- [^\n]*"Rename it\?"[^\n]*\n[^\n]*$/);
-  const st = JSON.parse(fs.readFileSync(c.lookout.stateFile, 'utf8'));
-  assert.equal(fs.statSync(c.lookout.stateFile).mode & 0o777, 0o600);
-  assert.deepEqual(st.pending, []);
-});
-
-test('lookout: found but not said when the conversation ends, it is said once at the next start, unless no longer true', async () => {
-  const c = config({ lookout: { enabled: true, url: '', command: ['ledger'], stateFile: path.join(tmp, 'lookout-b.json'), batchSec: 30, gapSec: 120 } });
-  fs.rmSync(c.lookout.stateFile, { force: true });
-  let snap = board();
-  const run = async () => snap;
-  const first = new Lookout(c, { run });
-  await first.check(1000);
-  snap = board({ needs: [need('a-task', 'Merge it?'), need('b-task', 'Rename it?')] });
-  await first.check(2000);
-  // The conversation ends before the burst is said; the next one starts with it, at once.
-  snap = board({ needs: [need('a-task', 'Merge it?')] });
-  const second = new Lookout(c, { run });
-  await second.check(5_000_000);
-  const said = second.next(5_000_000);
-  assert.match(said, /"Merge it\?"/);
-  assert.doesNotMatch(said, /Rename it/, 'b-task was answered meanwhile, so it is not said late');
-  assert.equal(second.next(9_000_000), null);
-});
-
-test('lookout: only a loopback board; the ledger command when the board is off; the line goes into the queue as a heads-up', async () => {
-  assert.equal(loopback('http://127.0.0.1:4391/api/board'), true);
-  assert.equal(loopback('http://localhost:4391/api/board'), true);
-  assert.equal(loopback('http://example.com/api/board'), false);
-  assert.equal(loopback('https://127.0.0.1/api/board'), false);
-  const fetched = [];
-  const fetchImpl = async (url) => (fetched.push(url), { ok: true, json: async () => board({ rows: [row('x')] }) });
-  assert.equal((await readBoard({ url: 'http://example.com/api/board', command: [] }, { fetchImpl }).catch((e) => e)).message, 'the board could not be read');
-  assert.deepEqual(fetched, [], 'never fetched off this machine');
-  assert.equal((await readBoard({ url: 'http://127.0.0.1:4391/api/board', command: [] }, { fetchImpl })).rows.length, 1);
-  const down = async () => {
-    throw new Error('refused');
-  };
-  const ran = [];
-  const r = await readBoard({ url: 'http://127.0.0.1:4391/api/board', command: ['ledger', 'board', '--json'] }, { fetchImpl: down, run: async (argv) => (ran.push(argv), board()) });
-  assert.deepEqual(ran, [['ledger', 'board', '--json']]);
-  assert.ok(Array.isArray(r.rows));
-  // A due line is queued for the running conversation, which says it in its own words as a heads-up.
-  const c = config({ lookout: { enabled: true, stateFile: path.join(tmp, 'lookout-c.json') } });
-  fs.rmSync(handoffDir(c), { recursive: true, force: true });
-  const live = new Live(c, () => {});
-  live.mic = {};
-  live.lookout = { tick: () => 'What is new on the board:\n- Project: demo app. Work: Parser rewrite.' };
-  live.watchBoard();
-  const [entry] = waitingReplies(c);
-  assert.equal(entry.from, 'lookout');
-  const s = new Session(c, { script: [] });
-  const sent = [];
-  s.provider.say = (t) => (sent.push(t), true);
-  s.speakAnswer(entry);
-  assert.equal(sent[0], 'A heads-up from watching the work, to tell the user now.\nWhat is new on the board:\n- Project: demo app. Work: Parser rewrite.');
-  assert.doesNotMatch(sent[0], /Say exactly/);
-  s.close();
-  // No conversation, nothing read or said.
-  live.mic = null;
-  live.lookout = { tick: () => assert.fail('not read without a conversation') };
-  live.watchBoard();
-});
 
 test('pc: invented system output becomes a few plain lines; apps are grouped by executable', () => {
   assert.deepEqual(parsePmset("Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t42%; discharging; 3:10 remaining present: true\n"), [{ percent: 42, state: 'discharging' }]);
@@ -2960,13 +2781,13 @@ function rehearsalSetup(material = '# My talk\n\nPoint: practise makes it better
   const dir = fs.mkdtempSync(path.join(tmp, 'rehearse-'));
   const file = path.join(dir, 'talk.md');
   fs.writeFileSync(file, material);
-  const c = config({ lookout: { enabled: true }, notes: { enabled: true, vault: tmp }, browser: { enabled: true }, briefing: { parts: [{ name: 'Memory', path: path.join(data, 'learnings.md') }] }, rehearsal: { contextFile: file, notesDir: path.join(dir, 'notes'), closing: 'Saved. A review page will follow.' } });
+  const c = config({ notes: { enabled: true, vault: tmp }, browser: { enabled: true }, briefing: { parts: [{ name: 'Memory', path: path.join(data, 'learnings.md') }] }, rehearsal: { contextFile: file, notesDir: path.join(dir, 'notes'), closing: 'Saved. A review page will follow.' } });
   return { dir, file, c, rc: rehearsal.rehearsalConfig(c) };
 }
 
 test('rehearsal: everything that could send other material is off; only the rules and the material are the instructions', () => {
   const { c, rc } = rehearsalSetup();
-  assert.deepEqual([rc.sources, rc.queue.command, rc.briefing.enabled, rc.notes.enabled, rc.lookout.enabled, rc.actions.enabled, rc.browser.enabled], [[], [], false, false, false, false, false]);
+  assert.deepEqual([rc.sources, rc.queue.command, rc.briefing.enabled, rc.notes.enabled, rc.actions.enabled, rc.browser.enabled], [[], [], false, false, false, false]);
   assert.equal(rc.providers.fake.silenceMs, 2000, 'a longer pause before it answers');
   assert.equal(c.actions.enabled, true, 'the user config itself is unchanged');
   const instructions = rehearsal.rehearsalInstructions(rehearsal.readContext(rc));

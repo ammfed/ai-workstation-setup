@@ -2,10 +2,9 @@
 // daily-sync - one daily alignment pass over the tools, notes and task surfaces you depend on.
 //
 // Every step is plain scripting: fast-forward clean repos, report watched repos that are
-// behind, run the vault's own ingest on new raw files, run a tool-update check, compare
+// behind, run the vault's own ingest on new raw files, compare
 // recorded versions with the folder or repo that holds them, list review-page answers nobody
-// collected, backlog items held past their date and second-mate homes without their worker rules,
-// and read (never write) ClickUp and TickTick to compare them with what you expect. A model is
+// collected, and read (never write) ClickUp and TickTick to compare them with what you expect. A model is
 // called only to explain a NEW drift item a step could not settle itself (at most model.maxCalls
 // per run), so a quiet day makes no model call at all. Every model call is counted in the log and the report.
 //
@@ -652,41 +651,6 @@ function reviewPages(spec) {
   add('attention', 'review:answered', `review pages: ${answered.length} answered and not collected (the agent that made each page collects its answer): ${sample(answered)}`, { track: 'text' });
 }
 
-// ---------------------------------------------------------------- backlogs
-
-// Read-only: open items in a Firstmate backlog (the tasks-axi format) whose hold date has passed.
-// A standing item such as the weekly improvement pass comes back only by its hold date, and
-// nothing runs it when that date passes unnoticed.
-function backlog(file) {
-  const target = expandHome(file);
-  if (!fs.existsSync(target)) return log(`note backlog: ${tilde(target)} not found`);
-  const today = stamp(Date.now()).slice(0, 10);
-  for (const line of fs.readFileSync(target, 'utf8').split('\n')) {
-    const m = /^- \[ \] (\S+) - .*\(hold-until: (\d{4}-\d\d-\d\d)\)/.exec(line);
-    if (m && m[2] < today) {
-      add('attention', `backlog:${target}:${m[1]}`, `backlog: ${m[1]} in ${tilde(target)} was held until ${m[2]}, a date that has passed; run it or hold it again`);
-    }
-  }
-}
-
-// ---------------------------------------------------------------- second-mate homes
-
-// Read-only: registered second-mate homes with no config/brief-include.md, so their workers miss
-// the standing rules. The installer writes that file, so a home created after the last install has
-// none until someone looks. The registry is read on every run, from beside the main home's
-// backlog, and only when the main home has the file itself.
-function mateBriefs(backlogFile) {
-  const home = path.dirname(path.dirname(expandHome(backlogFile)));
-  const include = path.join('config', 'brief-include.md');
-  const registry = path.join(home, 'data', 'secondmates.md');
-  if (!fs.existsSync(registry) || !fs.existsSync(path.join(home, include))) return;
-  for (const line of fs.readFileSync(registry, 'utf8').split('\n')) {
-    const mate = line.startsWith('- ') && !/\(host:/.test(line) && /\(home: ([^;)]+)[;)]/.exec(line)?.[1].trim();
-    if (!mate || fs.existsSync(path.join(mate, include))) continue;
-    add('attention', `brief:${mate}`, `second-mate home without worker rules: ${tilde(path.join(mate, include))} is missing; re-run the installer's preferences module with this home in FIRSTMATE_MATE_HOMES`);
-  }
-}
-
 // ---------------------------------------------------------------- commands and versions
 
 // Infinitary keeps one sealed record per secret under values/, in its Secrets folder or, after a
@@ -732,7 +696,7 @@ function secretsBackup(spec) {
 }
 
 // A command that prints nothing when all is well and one line per finding when not, such as
-// a tool-update check. Its output is reported again only when it changes.
+// a version check. Its output is reported again only when it changes.
 function command(c) {
   if (dryRun) return log(`dry  ${c.name}: would run ${c.run}`);
   const r = sh(c.run, { cwd: c.cwd ? expandHome(c.cwd) : undefined, env: expandEnv(c.env), timeoutSec: Number(c.timeoutSec) || 300 });
@@ -1020,8 +984,6 @@ function run() {
   }
   if (config.reviewPages) soft('review pages', () => reviewPages(config.reviewPages));
   if (config.secretsBackup) soft('secrets backup', () => secretsBackup(config.secretsBackup));
-  for (const f of config.backlogs || []) soft('backlog', () => backlog(f));
-  for (const f of config.backlogs || []) soft('second-mate homes', () => mateBriefs(f));
   for (const c of config.commands || []) check(c.name || 'command', () => command(c));
   for (const v of config.versions || []) check(v.name || 'version', () => version(v));
   if (config.clickup) check('clickup', () => clickup(config.clickup));

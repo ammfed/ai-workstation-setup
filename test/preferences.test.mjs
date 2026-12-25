@@ -3,7 +3,7 @@
 // grilling, status and writing-style choices change the text, how pages are opened, the one
 // phone answer, the route and its build rules, that an earlier PREFS_GRILL_ON_GAPS answer
 // carries over to PREFS_GRILL, that the card template ships its style and phone layout, and
-// how the private rules file feeds the rules file, worker briefs and the shared second-mate file.
+// how the private rules file feeds the rules file.
 // Run: node --test test/preferences.test.mjs
 
 import assert from 'node:assert/strict';
@@ -15,11 +15,10 @@ import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import vm from 'node:vm';
 import { Context, detectPlatform } from '../lib/context.mjs';
-import firstmate from '../modules/firstmate/module.mjs';
 import preferences from '../modules/preferences/module.mjs';
 import { parsePrivateRules } from '../modules/preferences/private-rules.mjs';
 import { LABELS, githubRepo } from '../modules/preferences/home-repo.mjs';
-import { BRIEF_BLOCK_END, BRIEF_BLOCK_START, OWNERSHIP_SENTENCE, PREFERENCE_SKILLS, briefCopies, mergeBriefBlock, renderBriefInclude, renderCaptain, renderCaptainShared, renderPreferenceSkills, renderPreferences } from '../modules/preferences/render.mjs';
+import { OWNERSHIP_SENTENCE, PREFERENCE_SKILLS, renderPreferenceSkills, renderPreferences } from '../modules/preferences/render.mjs';
 import { ALL_ON, RULE_HOMES } from './rule-homes.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -147,19 +146,6 @@ test('building and the everyday habits are written in their sections, and each c
   assert.doesNotMatch(off, /End every reply with the next actions|"Check X"|A statement is a claim/);
 });
 
-test('every helper is named a model: the rule is in the skill and the worker brief, and only comes with the capable routing', async () => {
-  const homes = await renderHomes();
-  const rule = /Name the model of every helper, subagent or workflow agent you start\. A helper with no model copies its parent's model and effort/;
-  assert.match(sectionOf(homes['models-and-research'], 'Models and effort'), rule);
-  assert.match(homes['models-and-research'], /size a fan-out to the work after checking `quota-axi`\. The machine default for an unnamed helper \(`CLAUDE_CODE_SUBAGENT_MODEL` in `~\/\.claude\/settings\.json`\) is a backstop only/);
-  assert.match(homes['models-and-research'], /task-type rules in the models-and-research skill/);
-  const ctx = await answer({ PREFS_TARGETS: 'claude,firstmate' });
-  assert.match(sectionOf(renderBriefInclude((key) => ctx.get(key)), 'Helper models'), rule);
-  const none = await render({ PREFS_MODEL_ROUTING: 'none' });
-  assert.doesNotMatch(none, /Name the model of every helper/);
-  assert.doesNotMatch(await render({ PREFS_QUOTA: 'no' }), /fan-out to the work after checking/);
-});
-
 test('models-and-research carries the helper model table with its sources, names Fable only for the user, and goes with routing none', async () => {
   const homes = await renderHomes();
   const text = homes['models-and-research'];
@@ -168,31 +154,7 @@ test('models-and-research carries the helper model table with its sources, names
     assert.ok(table.includes(part), part);
   }
   assert.doesNotMatch(table, /only when he names it/);
-  const ctx = await answer({ PREFS_TARGETS: 'claude,firstmate' });
-  assert.match(renderCaptain((key) => ctx.get(key), { cardsPath: CARDS }), /### Helper model table/);
   for (const other of ['balanced', 'economical', 'none']) assert.doesNotMatch(await render({ PREFS_MODEL_ROUTING: other }), /Helper model table/, other);
-});
-
-test('ownership: the vendor sentence goes into worker briefs for code agents keep building, kept out of the user\'s own files, and one answer turns it all off', async () => {
-  const homes = await renderHomes();
-  const owner = sectionOf(homes['running-workers'], 'Ownership in briefs');
-  assert.ok(owner.includes(`include this sentence word for word: "${OWNERSHIP_SENTENCE}"`));
-  assert.match(owner, /Leave the sentence out, .* the notes vault, a client's or another team's repository/);
-  assert.match(owner, /read its diff, not only its summary/);
-  assert.doesNotMatch(homes['running-workers'], /- Say who owns the code\./, 'one home for the ownership guidance');
-  assert.match((await renderHomes({ PREFS_OWNERSHIP: 'no' }))['running-workers'], /- Say who owns the code\./, 'the short form returns when ownership is off');
-  assert.match(sectionOf(homes.core, 'Decisions'), /these steps need no go-ahead: retrying a call that is safe to repeat/);
-  assert.match(sectionOf(homes['review-pages'], 'Building the page'), /How the page is built is your call/);
-  assert.match(sectionOf(homes['models-and-research'], 'Briefing helpers'), /carries no ownership sentence/);
-  const ctx = await answer({ PREFS_TARGETS: 'claude,firstmate' });
-  const brief = renderBriefInclude((key) => ctx.get(key));
-  assert.match(sectionOf(brief, 'Room to work'), /When it says the code is yours, reshape what serves the goal/);
-  assert.match(sectionOf(brief, 'Room to work'), /merging, pushing, destructive actions and decisions still hold/);
-  assert.doesNotMatch(brief, /This codebase is yours/, 'the sentence itself goes only into briefs that should carry it');
-
-  const off = await render({ PREFS_OWNERSHIP: 'no' });
-  assert.doesNotMatch(off, /This codebase is yours|need no go-ahead|How the page is built is your call|Briefing helpers/);
-  assert.doesNotMatch(renderBriefInclude((key) => (key === 'PREFS_OWNERSHIP' ? false : ctx.get(key))), /Room to work/);
 });
 
 // Intent: the setup line's two merge exceptions, and the owner's
@@ -207,25 +169,6 @@ test('the explicit merge rule lets only paperwork and Build slices merge without
   assert.doesNotMatch(sectionOf((await renderHomes({ PREFS_MERGE: 'green' })).core, 'Safety'), /Two exceptions|Build slices/);
 });
 
-test('worker briefs carry the finishing-work lines with the long-task brief rule, and lose them with it', async () => {
-  const ctx = await answer();
-  const finishing = sectionOf(renderBriefInclude((key) => ctx.get(key)), 'Finishing work');
-  assert.match(finishing, /Do not stop while you still owe work the brief asked for\./);
-  assert.match(finishing, /Stop only when nothing can move without firstmate or the user/);
-  assert.match((await renderHomes())['running-workers'], /In a brief for a long task, name the only stops you want/);
-  assert.doesNotMatch(renderBriefInclude((key) => (key === 'PREFS_MODEL_GUIDE' ? false : ctx.get(key))), /Finishing work|still owe work/);
-});
-
-test('the image model answer writes one rule into the models skill and worker briefs, and an empty answer writes none', async () => {
-  const on = await answer({ PREFS_IMAGE_MODEL: 'example/image-model' });
-  const rule = /Where a task needs generated images \(posters, slides, scenes, illustrations\), use `example\/image-model` unless the user names another model/;
-  assert.match((await renderHomes({ PREFS_IMAGE_MODEL: 'example/image-model' }))['models-and-research'], rule);
-  assert.match(sectionOf(renderBriefInclude((key) => on.get(key)), 'Helper models'), rule);
-  const off = await answer();
-  assert.equal(off.get('PREFS_IMAGE_MODEL'), '');
-  assert.doesNotMatch(await render(), /generated images/);
-  assert.doesNotMatch(renderBriefInclude((key) => off.get(key)), /generated images/);
-});
 
 test('every preference skill has frontmatter a strict YAML reader parses: a description with ": " is double-quoted', async () => {
   const homes = await renderHomes();
@@ -241,83 +184,6 @@ test('every preference skill has frontmatter a strict YAML reader parses: a desc
   assert.match(homes['running-workers'], /^description: "/m);
 });
 
-test('the /kun rule is on by default, in sessions and worker briefs, and can be turned off', async () => {
-  const building = sectionOf((await renderHomes()).core, 'Before you start');
-  assert.match(building, /At the start of real work \(a feature, a bug, a refactor, a plan, research or an explainer\), run \/kun once/);
-  assert.match(building, /Later checks in the same session reuse that load; run it again only in a new session or after compaction\./);
-  assert.match(building, /Skip it for small clear tasks/);
-  assert.match(building, /At that start read ENTRY\.md only; open its other files only when a check names them\./);
-  assert.doesNotMatch(await render({ PREFS_KUN: 'no' }), /run \/kun once/);
-  const ctx = await answer({ PREFS_TARGETS: 'claude,firstmate' });
-  assert.equal(ctx.get('PREFS_KUN'), true);
-  assert.match(renderBriefInclude((key) => ctx.get(key)), /## Building\n\n- At the start of real work .* run \/kun once/);
-  assert.doesNotMatch(renderBriefInclude((key) => (key === 'PREFS_KUN' ? false : ctx.get(key))), /\/kun/);
-});
-
-test('with the pinned Kun copy, sessions and worker briefs read Kun from it and never run the pull script', async () => {
-  const kunPath = path.join(os.tmpdir(), 'kun');
-  const building = sectionOf((await renderHomes({}, { cardsPath: CARDS, kunPath })).core, 'Before you start');
-  assert.ok(building.includes(`read Kun's ENTRY.md in \`${kunPath}\` once`), building);
-  assert.match(building, /pinned to a reviewed version, so do not run the kun skill's pull script/);
-  assert.doesNotMatch(building, /run \/kun once/);
-  const ctx = await answer({ PREFS_TARGETS: 'claude,firstmate' });
-  assert.ok(renderBriefInclude((key) => ctx.get(key), { kunPath }).includes(`Kun's ENTRY.md in \`${kunPath}\``));
-});
-
-test('the vault-first line goes to the worker brief only, and names bin/search only when second-brain installed it', async () => {
-  const ctx = await answer({ PREFS_TARGETS: 'claude,firstmate' });
-  const get = (key) => ctx.get(key);
-  const dir = path.join(os.tmpdir(), 'notes vault');
-  const lead = `Before you start, check the notes vault at \`${dir}\` for past decisions, findings and rulings on the work: find a note by its folder and file name, or `;
-  const tail = ' Trust the newest dated line, and check an open item against the live tracker before you act on it.';
-  const cases = [
-    [{ scripts: true, search: false }, 'search it with `rg`.'],
-    [{ scripts: true, search: true }, 'search it with `rg` or `bin/search`.'],
-    [{ scripts: false, search: false }, 'search it with `rg`.'],
-  ];
-  for (const [setup, routes] of cases) {
-    const vault = { path: dir, ...setup };
-    assert.ok(renderBriefInclude(get, { vault }).includes(`## Past decisions\n\n- ${lead}${routes}${tail}\n`), routes);
-    // Sessions get these lines from the second-brain rules file, so the session rules leave them out.
-    assert.doesNotMatch(renderPreferences(get, { cardsPath: CARDS, vault }), /notes vault|bin\/search/);
-  }
-  for (const text of [renderPreferences(get, { cardsPath: CARDS }), renderBriefInclude(get), renderBriefInclude(get, { vault: null })]) {
-    assert.doesNotMatch(text, /Past decisions|notes vault|MAP\.md|bin\/search|bin\/related/);
-  }
-});
-
-test('a real run writes the brief\'s vault-first line from this run\'s vault answers, or a saved vault only when its folder exists, and never when agents are kept out', { skip: process.platform === 'win32' }, async () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
-  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
-  const files = [path.join(home, '.claude', 'rules', 'working-preferences.md'), path.join(home, 'fm', 'config', 'brief-include.md')];
-  const read = () => files.map((f) => fs.readFileSync(f, 'utf8'));
-  const brief = () => read()[1];
-  const base = { PREFS_PRIVATE_RULES: path.join(home, 'missing.md') };
-  const vault = path.join(home, 'my vault');
-  try {
-    await installInto(home, base);
-    for (const text of read()) assert.doesNotMatch(text, /notes vault/);
-    await installInto(home, { ...base, VAULT_PATH: vault });
-    for (const text of read()) assert.doesNotMatch(text, /notes vault/);
-    fs.mkdirSync(vault);
-    await installInto(home, { ...base, VAULT_PATH: vault, VAULT_TOOLS: 'search,capture' });
-    assert.ok(brief().includes(`check the notes vault at \`${vault}\` for past decisions, findings and rulings on the work: find a note by its folder and file name, or search it with \`rg\` or \`bin/search\`.`));
-    assert.doesNotMatch(read()[0], /notes vault/);
-    fs.rmSync(vault, { recursive: true });
-    await installInto(home, base, { VAULT_PATH: vault, VAULT_SCRIPTS: true, VAULT_TOOLS: [] });
-    assert.ok(brief().includes(`at \`${vault}\` for past decisions, findings and rulings on the work: find a note by its folder and file name, or search it with \`rg\`.`));
-    await installInto(home, base, { VAULT_PATH: vault, VAULT_SCRIPTS: false });
-    assert.match(brief(), /search it with `rg`\. Trust/);
-    await installInto(home, base, { VAULT_PATH: vault, VAULT_SCRIPTS: true, VAULT_AGENT_ACCESS: false });
-    for (const text of read()) assert.doesNotMatch(text, /notes vault/);
-    fs.mkdirSync(vault);
-    await installInto(home, { ...base, VAULT_PATH: vault, VAULT_AGENT_ACCESS: 'no' });
-    for (const text of read()) assert.doesNotMatch(text, /notes vault/);
-  } finally {
-    delete process.env.CLAUDE_CONFIG_DIR;
-    fs.rmSync(home, { recursive: true, force: true });
-  }
-});
 
 test('the route and its build rules are off by default and each writes its own Building rule', async () => {
   assert.doesNotMatch(await render(), /six steps|test-first|GLOSSARY\.md|phone width/);
@@ -596,32 +462,6 @@ test('each rule sentence lives in one home: no preference file repeats another',
   assert.equal(repeatedSentences(copied).length, 1);
 });
 
-test('captain.md holds the core rules and every skill\'s rules in one file, with no pointers to skills', async () => {
-  const ctx = await answer();
-  const get = (key) => ctx.get(key);
-  const captain = renderCaptain(get, { cardsPath: CARDS });
-  const files = [renderPreferences(get, { cardsPath: CARDS }), ...Object.values(renderPreferenceSkills(get, { cardsPath: CARDS }))];
-  const rules = files.flatMap((t) => t.split('\n').filter((l) => l.startsWith('- ') && !/^- [a-z-]+: /.test(l)));
-  for (const line of rules) assert.ok(captain.includes(line), line);
-  assert.equal(captain.split('\n').filter((l) => l.startsWith('- ')).length, rules.length);
-  assert.doesNotMatch(captain, /Rules that load when needed/);
-  for (const skill of Object.values(PREFERENCE_SKILLS)) assert.match(captain, new RegExp(`^## ${skill.title}$`, 'm'));
-});
-
-test('the skills are written only with the claude target', { skip: process.platform === 'win32' }, async () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
-  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
-  try {
-    await installInto(home, { PREFS_TARGETS: 'firstmate', PREFS_PRIVATE_RULES: path.join(home, 'missing.md') });
-    assert.ok(fs.existsSync(path.join(home, 'fm', 'data', 'captain.md')));
-    assert.ok(!fs.existsSync(path.join(home, '.claude', 'skills')), 'no skills without the claude target');
-    await installInto(home, { PREFS_TARGETS: 'claude', PREFS_PRIVATE_RULES: path.join(home, 'missing.md') });
-    for (const name of Object.keys(PREFERENCE_SKILLS)) assert.ok(fs.existsSync(path.join(home, '.claude', 'skills', name, 'SKILL.md')), name);
-  } finally {
-    delete process.env.CLAUDE_CONFIG_DIR;
-    fs.rmSync(home, { recursive: true, force: true });
-  }
-});
 
 // Source: the captain's ruling that every skill can be started by the model.
 test('the route lets the agent start wayfinder for an effort over several sessions', async () => {
@@ -695,11 +535,6 @@ test('a saved PREFS_GRILL_ON_GAPS answer is saved back as PREFS_GRILL', () => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-test('the stow reminder is on by default when Firstmate is picked', () => {
-  const q = firstmate.questions.find((x) => x.key === 'FIRSTMATE_STOW_REMINDER');
-  assert.equal(q.default, true);
-  assert.equal(firstmate.questions.find((x) => x.key === 'FIRSTMATE_STOW_REMINDER_TOKENS').default, 'auto');
-});
 
 test('the card template ships its fonts, colours, waiting strip and phone layout', () => {
   const html = fs.readFileSync(path.join(repoRoot, 'templates/preferences/decision-cards.html'), 'utf8');
@@ -940,7 +775,7 @@ test('the card template is light by default with a guarded dark switch', () => {
   assert.ok(html.indexOf('localStorage.getItem') < html.indexOf('<style>'), 'theme is applied before first paint');
 });
 
-// A private rules file with all five headings, an unknown one, a title and a comment.
+// A private rules file with its three headings, an unknown one, a title and a comment.
 const PRIVATE = [
   '# My own rules',
   'Intro text before the first heading is not used.',
@@ -955,22 +790,18 @@ const PRIVATE = [
   'Another sessions paragraph.',
   '## Workers',
   '1. Workers rule.',
-  '## Second mates',
-  '* Second mates rule.',
   '## Reviewer',
   '- Reviewer rule.',
   '## Hobbies',
   '- Hobby rule.',
 ].join('\n');
 
-test('the private rules file splits into its five headings, and an unknown heading is reported', () => {
+test('the private rules file splits into its three headings, and an unknown heading, Workers included, is reported', () => {
   const { rules, unknown } = parsePrivateRules(PRIVATE);
   assert.deepEqual(rules.everywhere, ['Everywhere rule one.', 'Everywhere rule two, continued on the next line.']);
   assert.deepEqual(rules.sessions, ['Sessions rule as a paragraph.', 'Another sessions paragraph.']);
-  assert.deepEqual(rules.workers, ['Workers rule.']);
-  assert.deepEqual(rules['second mates'], ['Second mates rule.']);
   assert.deepEqual(rules.reviewer, ['Reviewer rule.']);
-  assert.deepEqual(unknown, ['Hobbies']);
+  assert.deepEqual(unknown, ['Workers', 'Hobbies']);
   const all = Object.values(rules).flat().join('\n');
   assert.doesNotMatch(all, /Intro text|a note to myself|Hobby rule|My own rules/);
   assert.deepEqual(parsePrivateRules('').unknown, []);
@@ -987,34 +818,6 @@ test('private Everywhere and Sessions lines close the rules file; the other head
   assert.doesNotMatch(await render(), /## Private rules/, 'no file, no section');
 });
 
-test('the worker brief include gains the helper model, build rules and private Workers lines', async () => {
-  const { rules } = parsePrivateRules(PRIVATE);
-  const ctx = await answer({ PREFS_TARGETS: 'claude,firstmate', PREFS_TEST_FIRST: 'yes', PREFS_GLOSSARY_ADR: 'yes', PREFS_DELEGATE_RETRIEVAL: 'agy', PREFS_DELEGATE_MODEL: 'example-model' });
-  const text = renderBriefInclude((key) => ctx.get(key), { privateRules: rules });
-  const order = ['## Helper models', '`agy --model example-model`', '## Building', 'test-first at the seams', 'GLOSSARY.md', '## Private rules', '- Everywhere rule one.', '- Workers rule.'];
-  let at = -1;
-  for (const part of order) {
-    const i = text.indexOf(part);
-    assert.ok(i > at, `"${part}" missing or out of order`);
-    at = i;
-  }
-  assert.doesNotMatch(text, /Sessions rule|Second mates rule|Reviewer rule|## Writing style/);
-  assert.doesNotMatch(text, /Delivery contract: mode=/);
-});
-
-test('the shared second-mate file carries the Everywhere and Second mates lines under a main-authoritative header, and only when there are any', () => {
-  const { rules } = parsePrivateRules(PRIVATE);
-  const text = renderCaptainShared(rules);
-  assert.match(text, /^# Shared captain preferences\n/);
-  assert.match(text, /<!-- memory tiers: see the stow skill -->/);
-  assert.match(text, /Main-authoritative/);
-  assert.match(text, /read-only copy\. Do not edit it in a second-mate home\./);
-  assert.match(text, /- Everywhere rule one\.\n/);
-  assert.match(text, /- Second mates rule\.\n$/);
-  assert.doesNotMatch(text, /Sessions rule|Workers rule|Reviewer rule/);
-  assert.equal(renderCaptainShared(null), '');
-  assert.equal(renderCaptainShared(parsePrivateRules('## Workers\n- only for workers').rules), '');
-});
 
 test('a private rules path inside this clone is refused', async () => {
   await assert.rejects(answer({ PREFS_PRIVATE_RULES: path.join(repoRoot, 'local', 'private-rules.md') }), /inside this clone/);
@@ -1032,288 +835,15 @@ function capture(fn) {
 
 // Runs the module for real into a temporary home, as the throwaway HOME install test would.
 async function installInto(home, given, values = {}) {
-  const answers = new Map(Object.entries({ PREFS_TARGETS: 'claude,firstmate', PREFS_DECISIONS: 'chat', ...given }));
+  const answers = new Map(Object.entries({ PREFS_TARGETS: 'claude', PREFS_DECISIONS: 'chat', ...given }));
   const ctx = new Context({ platform: { ...detectPlatform(), home }, dryRun: false, interactive: false, answers, prompter: null, repoRoot });
   ctx.beginModule('preferences');
   for (const q of preferences.questions) if (!q.when || q.when(ctx)) await ctx.ask(q);
-  // Answers of the firstmate and skills modules, which run before this one.
-  Object.assign(ctx.values, { FIRSTMATE_HOME: path.join(home, 'fm') }, values);
+  Object.assign(ctx.values, values);
   const out = await capture(() => preferences.install(ctx));
   return { out, ctx };
 }
 
-test('a real run writes the private lines into all three files, warns about an unknown heading, and a second run changes nothing', { skip: process.platform === 'win32' }, async () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
-  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
-  try {
-    const file = path.join(home, 'private-rules.md');
-    fs.writeFileSync(file, PRIVATE);
-    const { out, ctx } = await installInto(home, { PREFS_PRIVATE_RULES: file });
-    assert.match(out, /unknown heading "Hobbies"; its lines are not used/);
-    assert.deepEqual(ctx.record.warnings.length, 1);
-    assert.equal(ctx.record.failures.length, 0, out);
-    const prefs = fs.readFileSync(path.join(home, '.claude', 'rules', 'working-preferences.md'), 'utf8');
-    assert.match(prefs, /- Sessions rule as a paragraph\./);
-    const captain = fs.readFileSync(path.join(home, 'fm', 'data', 'captain.md'), 'utf8');
-    assert.match(captain, /- Another sessions paragraph\.\n$/, 'the private lines close captain.md too');
-    for (const name of Object.keys(PREFERENCE_SKILLS)) {
-      const skill = fs.readFileSync(path.join(home, '.claude', 'skills', name, 'SKILL.md'), 'utf8');
-      assert.match(prefs, new RegExp(`^- ${name}: `, 'm'), `the core file points to ${name}`);
-      // captain.md holds every skill's rules, so Firstmate needs no skills.
-      for (const line of skill.split('\n').filter((l) => l.startsWith('- '))) assert.ok(captain.includes(line), line);
-      assert.doesNotMatch(skill, /Sessions rule|Everywhere rule/, 'private lines stay in the core file');
-    }
-    const brief = fs.readFileSync(path.join(home, 'fm', 'config', 'brief-include.md'), 'utf8');
-    assert.match(brief, /- Workers rule\./);
-    assert.match(fs.readFileSync(path.join(home, 'fm', 'data', 'captain-shared.md'), 'utf8'), /- Second mates rule\./);
-    const again = (await installInto(home, { PREFS_PRIVATE_RULES: file })).out;
-    // The rules check, the core file, captain.md, the brief, captain-shared.md and the skills.
-    assert.equal((again.match(/is already up to date/g) || []).length, 5 + Object.keys(PREFERENCE_SKILLS).length, again);
-    assert.doesNotMatch(again, /wrote|created/i);
-  } finally {
-    delete process.env.CLAUDE_CONFIG_DIR;
-    fs.rmSync(home, { recursive: true, force: true });
-  }
-});
-
-test('a second unattended run with a changed answer refreshes the files this setup wrote and keeps a hand-edited one', { skip: process.platform === 'win32' }, async () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
-  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
-  try {
-    const given = { PREFS_PRIVATE_RULES: path.join(home, 'missing.md') };
-    const prefsFile = path.join(home, '.claude', 'rules', 'working-preferences.md');
-    const captain = path.join(home, 'fm', 'data', 'captain.md');
-    const brief = path.join(home, 'fm', 'config', 'brief-include.md');
-    await installInto(home, { ...given, PREFS_KUN: 'no' });
-    for (const f of [prefsFile, captain, brief]) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /At the start of real work \(/, f);
-
-    const { out } = await installInto(home, { ...given, PREFS_KUN: 'yes' });
-    assert.doesNotMatch(out, /left untouched/, out);
-    for (const f of [prefsFile, captain, brief]) assert.match(fs.readFileSync(f, 'utf8'), /At the start of real work \(/, f);
-
-    // A file edited by hand since is never replaced silently.
-    const edited = `${fs.readFileSync(prefsFile, 'utf8')}- My own line.\n`;
-    fs.writeFileSync(prefsFile, edited);
-    const third = await installInto(home, { ...given, PREFS_KUN: 'no' });
-    assert.equal(fs.readFileSync(prefsFile, 'utf8'), edited);
-    assert.match(third.out, /working-preferences\.md exists with different content.*left untouched/);
-    assert.doesNotMatch(fs.readFileSync(captain, 'utf8'), /At the start of real work \(/);
-  } finally {
-    delete process.env.CLAUDE_CONFIG_DIR;
-    fs.rmSync(home, { recursive: true, force: true });
-  }
-});
-
-test('the generated block goes after the home lines once, replaces only itself, and refuses a broken marker', () => {
-  const own = '## Our own rule\n\n- Keep this.\n';
-  const first = mergeBriefBlock(own, '## Building\n\n- One.\n');
-  assert.ok(first.startsWith(own), first);
-  assert.ok(first.endsWith(`${BRIEF_BLOCK_END}\n`), first);
-  const after = `${first}\n- Added later by hand.\n`;
-  const second = mergeBriefBlock(after, '## Building\n\n- Two.\n');
-  assert.equal(second, after.replace('- One.', '- Two.'));
-  assert.equal(mergeBriefBlock(second, '## Building\n\n- Two.\n'), second);
-  assert.equal(mergeBriefBlock('', '- Only.\n'), `${BRIEF_BLOCK_START}\n\n- Only.\n\n${BRIEF_BLOCK_END}\n`);
-  assert.throws(() => mergeBriefBlock(`${BRIEF_BLOCK_START}\n- no end\n`, '- x\n'), /missing or misplaced marker/);
-});
-
-test('a home file without markers that holds a copy of the generated sections gets them once, not twice', () => {
-  // A new second-mate home can start from a copy of the main home's file, which has no markers.
-  const copy = '## Our own rule\n\n- Keep this.\n\n## Helper models\n\n- Use the old model.\n\n## Building\n\n- Old build line.\n';
-  const brief = '## Helper models\n\n- Use the new model.\n\n## Building\n\n- New build line.\n';
-  const merged = mergeBriefBlock(copy, brief);
-  assert.equal(merged.match(/^## Helper models$/gm).length, 1, merged);
-  assert.equal(merged.match(/^## Building$/gm).length, 1, merged);
-  assert.ok(!merged.includes('old model') && !merged.includes('Old build line'), merged);
-  assert.ok(merged.startsWith('## Our own rule\n\n- Keep this.\n'), merged);
-  assert.equal(merged, `## Our own rule\n\n- Keep this.\n\n${BRIEF_BLOCK_START}\n\n${brief.trimEnd()}\n\n${BRIEF_BLOCK_END}\n`);
-  assert.equal(mergeBriefBlock(merged, brief), merged);
-  // A heading that only shares the first words with a generated one is a topic of its own and stays.
-  const other = '## Helper models for drafting\n\n- Ours.\n';
-  assert.ok(mergeBriefBlock(other, brief).startsWith(other), mergeBriefBlock(other, brief));
-  assert.deepEqual(briefCopies(other, brief), []);
-});
-
-test('a hand-written section on a generated topic goes, so a worker brief carries one helper rule, not two that disagree', () => {
-  const brief = '## Helper models\n\n- Hand bulk reads to `agy --model gemini-4-hydrogen-medium`.\n';
-  const own = '## House style\n\n- Keep this.\n\n## Helper models (our quota rule, 2026-10-11)\n\n1. Use `agy --model gemini-4-hydrogen-medium`.\n2. Use the reader.\n\n';
-  const stale = '## Helper models\n\n- Hand bulk reads to `agy --model gemini-3.8-flash-medium`.\n';
-  // A home with its own variant above the block, and a stale unmarked copy of the main home's file below it.
-  const current = `${own}${BRIEF_BLOCK_START}\n\n${stale}\n${BRIEF_BLOCK_END}\n\n${stale}`;
-  assert.deepEqual(briefCopies(current, brief), ['## Helper models (our quota rule, 2026-10-11)', '## Helper models']);
-  const merged = mergeBriefBlock(current, brief);
-  assert.equal(merged.match(/^## Helper models/gm).length, 1, merged);
-  assert.doesNotMatch(merged, /flash-medium|our quota rule|Use the reader/);
-  assert.equal(merged, `## House style\n\n- Keep this.\n\n${BRIEF_BLOCK_START}\n\n${brief.trimEnd()}\n\n${BRIEF_BLOCK_END}\n`);
-  assert.equal(mergeBriefBlock(merged, brief), merged);
-  assert.deepEqual(briefCopies(merged, brief), []);
-});
-
-// Firstmate's memory files: the first mate and /stow add the person's own rulings to them by hand.
-test('lines added by hand to captain.md and captain-shared.md survive a re-run and an update that changes the templates', { skip: process.platform === 'win32' }, async () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
-  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
-  try {
-    // A clone of its own, so the update can change what the templates write.
-    const clone = path.join(home, 'clone');
-    for (const part of ['lib', 'modules', 'scripts', 'templates']) fs.cpSync(path.join(repoRoot, part), path.join(clone, part), { recursive: true });
-    const privateFile = path.join(home, 'private-rules.md');
-    fs.writeFileSync(privateFile, '## Everywhere\n- A private rule.\n');
-    const fm = path.join(home, 'fm');
-    const answers = path.join(home, 'answers.env');
-    fs.writeFileSync(answers, ['PREFS_TARGETS=claude,firstmate', `FIRSTMATE_HOME=${fm}`, `PREFS_PRIVATE_RULES=${privateFile}`, 'PREFS_ISSUES=yes', 'PREFS_TASTE_PRESET=yes', 'SETUP_OVERLAY=', ''].join('\n'));
-    const install = () => {
-      const r = spawnSync(process.execPath, [path.join(clone, 'lib', 'installer.mjs'), '--yes', '--modules', 'preferences', '--answers', answers], { encoding: 'utf8', env: { ...process.env, HOME: home } });
-      assert.equal(r.status, 0, r.stdout + r.stderr);
-      return r.stdout;
-    };
-    const files = ['captain.md', 'captain-shared.md'].map((f) => path.join(fm, 'data', f));
-    const core = path.join(home, '.claude', 'rules', 'working-preferences.md');
-    const own = '\n### Finished work goes to GitHub in the same step (dated ruling)\n- The words of the person themselves.\n';
-
-    install();
-    const shipped = files.map((f) => fs.readFileSync(f, 'utf8'));
-    for (const f of files) fs.appendFileSync(f, own);
-    const edited = files.map((f) => fs.readFileSync(f, 'utf8'));
-    const kept = (out) => {
-      files.forEach((f, i) => {
-        assert.equal(fs.readFileSync(f, 'utf8'), edited[i], `${f} is exactly as the person left it`);
-        assert.ok(out.includes(`${f} exists with different content (a local edit, not a version this setup shipped); left untouched`), out);
-      });
-    };
-    kept(install());
-
-    // The update: a new sentence in the taste preset, in the shared file's own text and in the private rules.
-    const change = (file, from, to) => {
-      const text = fs.readFileSync(file, 'utf8');
-      assert.ok(text.includes(from), `${file} has "${from}"`);
-      fs.writeFileSync(file, text.replace(from, to));
-    };
-    change(path.join(clone, 'templates', 'preferences', 'taste-preset.md'), '\n- ', '\n- A new template line.\n- ');
-    change(path.join(clone, 'modules', 'preferences', 'render.mjs'), '# Shared captain preferences', '# Shared captain preferences, renamed');
-    kept(install());
-    assert.match(fs.readFileSync(core, 'utf8'), /A new template line\./, 'the update did reach a file nobody edited');
-
-    // The same update does replace the two files while they are only what the setup shipped.
-    files.forEach((f, i) => fs.writeFileSync(f, shipped[i]));
-    install();
-    assert.match(fs.readFileSync(files[0], 'utf8'), /A new template line\./);
-    assert.match(fs.readFileSync(files[1], 'utf8'), /^# Shared captain preferences, renamed/);
-  } finally {
-    delete process.env.CLAUDE_CONFIG_DIR;
-    fs.rmSync(home, { recursive: true, force: true });
-  }
-});
-
-test('every local second-mate home in the registry gets the worker lines as a block around its own lines', { skip: process.platform === 'win32' }, async () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
-  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
-  try {
-    const mate = path.join(home, 'homes', 'mate-a');
-    const fresh = path.join(home, 'homes', 'mate-b');
-    const notHome = path.join(home, 'homes', 'not-a-home');
-    for (const dir of [mate, fresh]) {
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, '.fm-secondmate-home'), '');
-    }
-    fs.mkdirSync(notHome, { recursive: true });
-    const own = '## Our house style\n\n- A line this home wrote.\n';
-    fs.mkdirSync(path.join(mate, 'config'));
-    fs.writeFileSync(path.join(mate, 'config', 'brief-include.md'), own);
-    fs.mkdirSync(path.join(home, 'fm', 'data'), { recursive: true });
-    fs.writeFileSync(
-      path.join(home, 'fm', 'data', 'secondmates.md'),
-      [
-        `- mate-a - one domain (home: ${mate}; scope: a; projects: a; added 2026-01-01)`,
-        `- mate-b - another domain (home: ${fresh}; scope: b; projects: b; added 2026-01-01)`,
-        `- stray - no marker file (home: ${notHome}; scope: c; projects: c; added 2026-01-01)`,
-        '- far - another machine (host: example; root: /srv; home: /srv/far; scope: d; projects: d; added 2026-01-01)',
-        '',
-      ].join('\n'),
-    );
-    const given = { PREFS_PRIVATE_RULES: path.join(home, 'missing.md'), PREFS_KUN: 'yes', PREFS_TEST_FIRST: 'yes' };
-    const { out, ctx } = await installInto(home, given);
-    assert.equal(ctx.record.failures.length, 0, out);
-    const main = fs.readFileSync(path.join(home, 'fm', 'config', 'brief-include.md'), 'utf8');
-    for (const dir of [mate, fresh]) {
-      const brief = fs.readFileSync(path.join(dir, 'config', 'brief-include.md'), 'utf8');
-      assert.ok(brief.includes(main.trimEnd()), `${dir} carries the main home's lines`);
-      assert.match(brief, /At the start of real work \(/, dir);
-    }
-    assert.ok(fs.readFileSync(path.join(mate, 'config', 'brief-include.md'), 'utf8').startsWith(own), 'the home keeps its own lines');
-    assert.match(out, /not-a-home is not a second-mate home/);
-    assert.ok(!fs.existsSync(path.join(notHome, 'config')));
-
-    // A changed answer replaces only the block, and a second identical run changes nothing.
-    await installInto(home, { ...given, PREFS_KUN: 'no' });
-    const changed = fs.readFileSync(path.join(mate, 'config', 'brief-include.md'), 'utf8');
-    assert.ok(changed.startsWith(own), changed);
-    assert.doesNotMatch(changed, /At the start of real work \(/);
-    assert.equal(changed.split(BRIEF_BLOCK_START).length, 2, 'one block only');
-    const again = (await installInto(home, { ...given, PREFS_KUN: 'no' })).out;
-    assert.match(again, new RegExp(`${path.join(mate, 'config', 'brief-include.md').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} is already up to date`));
-  } finally {
-    delete process.env.CLAUDE_CONFIG_DIR;
-    fs.rmSync(home, { recursive: true, force: true });
-  }
-});
-
-test('a dry run lists every second-mate home include it would write', { skip: process.platform === 'win32' }, async () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
-  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
-  try {
-    const mate = path.join(home, 'homes', 'mate-a');
-    fs.mkdirSync(mate, { recursive: true });
-    fs.writeFileSync(path.join(mate, '.fm-secondmate-home'), '');
-    fs.mkdirSync(path.join(home, 'fm', 'data'), { recursive: true });
-    fs.writeFileSync(path.join(home, 'fm', 'data', 'secondmates.md'), `- mate-a - one domain (home: ${mate}; scope: a; projects: a; added 2026-01-01)\n`);
-    const answers = new Map(Object.entries({ PREFS_TARGETS: 'firstmate', PREFS_DECISIONS: 'chat', FIRSTMATE_HOME: path.join(home, 'fm'), PREFS_PRIVATE_RULES: path.join(home, 'missing.md') }));
-    const ctx = new Context({ platform: { ...detectPlatform(), home }, dryRun: true, interactive: false, answers, prompter: null, repoRoot });
-    ctx.beginModule('preferences');
-    for (const q of preferences.questions) if (!q.when || q.when(ctx)) await ctx.ask(q);
-    const out = await capture(() => preferences.install(ctx));
-    assert.ok(out.includes(`would write ${path.join(mate, 'config', 'brief-include.md')}`), out);
-    assert.ok(!fs.existsSync(path.join(mate, 'config')), 'a dry run writes nothing');
-  } finally {
-    delete process.env.CLAUDE_CONFIG_DIR;
-    fs.rmSync(home, { recursive: true, force: true });
-  }
-});
-
-test('without the firstmate module in the run, the saved Firstmate home is used, not ~/firstmate',{ skip: process.platform === 'win32' }, async () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
-  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
-  try {
-    const saved = path.join(home, '.fm-home');
-    const answers = new Map(Object.entries({ PREFS_TARGETS: 'claude,firstmate', PREFS_DECISIONS: 'chat', FIRSTMATE_HOME: saved, PREFS_PRIVATE_RULES: path.join(home, 'missing.md'), PREFS_TEST_FIRST: 'yes' }));
-    const ctx = new Context({ platform: { ...detectPlatform(), home }, dryRun: false, interactive: false, answers, prompter: null, repoRoot });
-    ctx.beginModule('preferences');
-    for (const q of preferences.questions) if (!q.when || q.when(ctx)) await ctx.ask(q);
-    const out = await capture(() => preferences.install(ctx));
-    assert.equal(ctx.record.failures.length, 0, out);
-    assert.ok(fs.existsSync(path.join(saved, 'data', 'captain.md')), out);
-    assert.match(fs.readFileSync(path.join(saved, 'config', 'brief-include.md'), 'utf8'), /test-first at the seams/, out);
-    assert.ok(!fs.existsSync(path.join(home, 'firstmate')), 'nothing lands in ~/firstmate');
-  } finally {
-    delete process.env.CLAUDE_CONFIG_DIR;
-    fs.rmSync(home, { recursive: true, force: true });
-  }
-});
-
-test('with no private rules file, nothing extra is written and no shared second-mate file appears', { skip: process.platform === 'win32' }, async () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
-  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
-  try {
-    const { out } = await installInto(home, { PREFS_PRIVATE_RULES: path.join(home, 'missing.md') });
-    assert.match(out, /no private rules file at .*missing\.md; nothing extra written/);
-    assert.doesNotMatch(fs.readFileSync(path.join(home, '.claude', 'rules', 'working-preferences.md'), 'utf8'), /## Private rules/);
-    assert.ok(!fs.existsSync(path.join(home, 'fm', 'data', 'captain-shared.md')));
-    assert.doesNotMatch(fs.readFileSync(path.join(home, 'fm', 'config', 'brief-include.md'), 'utf8'), /## Private rules/);
-  } finally {
-    delete process.env.CLAUDE_CONFIG_DIR;
-    fs.rmSync(home, { recursive: true, force: true });
-  }
-});
 
 test('the taste preset is off by default, so the recommended set writes none of it', async () => {
   const ctx = await answer();
@@ -1327,36 +857,13 @@ test('the taste preset ships generic rules that no preference question already w
   const { rules, unknown } = parsePrivateRules(text);
   assert.deepEqual(unknown, []);
   assert.ok(rules.everywhere.length && rules.sessions.length, 'it has screen taste and review habits');
-  assert.equal(rules.workers.length + rules['second mates'].length + rules.reviewer.length, 0);
+  assert.equal(rules.reviewer.length, 0);
   assert.doesNotMatch(text, /—|@|~\/|\/home\/|\b(19|20)\d\d\b/, 'no em dashes, addresses, paths or years');
   const yesToAll = Object.fromEntries(preferences.questions.filter((q) => q.type === 'confirm').map((q) => [q.key, 'yes']));
   const written = (await render({ ...yesToAll, PREFS_TASTE_PRESET: 'no' })).split('\n').map((l) => l.replace(/^- /, ''));
   for (const line of [...rules.everywhere, ...rules.sessions]) assert.ok(!written.includes(line), `already written: ${line}`);
 });
 
-test('turning the taste preset on writes its rules into the rules file and its Everywhere lines into worker briefs', { skip: process.platform === 'win32' }, async () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
-  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
-  try {
-    const { rules } = parsePrivateRules(fs.readFileSync(path.join(repoRoot, 'templates', 'preferences', 'taste-preset.md'), 'utf8'));
-    const { out, ctx } = await installInto(home, { PREFS_TASTE_PRESET: 'yes', PREFS_PRIVATE_RULES: path.join(home, 'missing.md') });
-    assert.equal(ctx.record.failures.length, 0, out);
-    assert.match(out, new RegExp(`taste preset: ${rules.everywhere.length + rules.sessions.length} rules added`));
-    const prefs = fs.readFileSync(path.join(home, '.claude', 'rules', 'working-preferences.md'), 'utf8');
-    const taste = sectionOf(prefs, 'Taste preset');
-    for (const line of [...rules.everywhere, ...rules.sessions]) assert.ok(taste.includes(`- ${line}`), line);
-    assert.ok(fs.readFileSync(path.join(home, 'fm', 'data', 'captain.md'), 'utf8').includes(taste.trimEnd()), 'captain.md has the same taste section');
-    const brief = sectionOf(fs.readFileSync(path.join(home, 'fm', 'config', 'brief-include.md'), 'utf8'), 'Taste preset');
-    for (const line of rules.everywhere) assert.ok(brief.includes(`- ${line}`), line);
-    for (const line of rules.sessions) assert.ok(!brief.includes(line), `a session habit stays out of worker briefs: ${line}`);
-    assert.ok(!fs.existsSync(path.join(home, 'fm', 'data', 'captain-shared.md')), 'second mates read captain.md through the main home, not a shared copy');
-    const off = (await installInto(home, { PREFS_PRIVATE_RULES: path.join(home, 'missing.md') })).out;
-    assert.doesNotMatch(off, /taste preset/);
-  } finally {
-    delete process.env.CLAUDE_CONFIG_DIR;
-    fs.rmSync(home, { recursive: true, force: true });
-  }
-});
 
 // The hide tray (templates/preferences/hide-kit.js): its own file, inlined in the card template.
 const KIT = path.join(repoRoot, 'templates/preferences/hide-kit.js');
@@ -1640,9 +1147,8 @@ test('with tracking work on, finished work goes to GitHub in the same step, and 
     const on = await installInto(home, given);
     assert.equal(on.ctx.record.failures.length, 0, on.out);
     assert.deepEqual(JSON.parse(fs.readFileSync(config, 'utf8')), {
-      firstmateHome: path.join(home, 'fm'),
       homeRepo: 'you/home',
-      clones: [path.join(home, 'fm', 'projects')],
+      clones: [],
       projects: { website: { repo: 'you/website' } },
       localOnly: {},
     });
@@ -1784,3 +1290,114 @@ test('the rules check lists correction notes no rule file holds, long rule files
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('the skills are written with the claude target', { skip: process.platform === 'win32' }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    await installInto(home, { PREFS_TARGETS: 'claude', PREFS_PRIVATE_RULES: path.join(home, 'missing.md') });
+    for (const name of Object.keys(PREFERENCE_SKILLS)) assert.ok(fs.existsSync(path.join(home, '.claude', 'skills', name, 'SKILL.md')), name);
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('every helper is named a model: the rule is in the skill, and only comes with the capable routing', async () => {
+  const homes = await renderHomes();
+  const rule = /Name the model of every helper, subagent or workflow agent you start\. A helper with no model copies its parent's model and effort/;
+  assert.match(sectionOf(homes['models-and-research'], 'Models and effort'), rule);
+  assert.match(homes['models-and-research'], /size a fan-out to the work after checking `quota-axi`\. The machine default for an unnamed helper \(`CLAUDE_CODE_SUBAGENT_MODEL` in `~\/\.claude\/settings\.json`\) is a backstop only/);
+  assert.match(homes['models-and-research'], /task-type rules in the models-and-research skill/);
+  const none = await render({ PREFS_MODEL_ROUTING: 'none' });
+  assert.doesNotMatch(none, /Name the model of every helper/);
+  assert.doesNotMatch(await render({ PREFS_QUOTA: 'no' }), /fan-out to the work after checking/);
+});
+
+test('ownership: the vendor sentence is written for code agents keep building, kept out of the user\'s own files, and one answer turns it all off', async () => {
+  const homes = await renderHomes();
+  const owner = sectionOf(homes['running-workers'], 'Ownership in briefs');
+  assert.ok(owner.includes(`include this sentence word for word: "${OWNERSHIP_SENTENCE}"`));
+  assert.match(owner, /Leave the sentence out, .* the notes vault, a client's or another team's repository/);
+  assert.match(owner, /read its diff, not only its summary/);
+  assert.doesNotMatch(homes['running-workers'], /- Say who owns the code\./, 'one home for the ownership guidance');
+  assert.match((await renderHomes({ PREFS_OWNERSHIP: 'no' }))['running-workers'], /- Say who owns the code\./, 'the short form returns when ownership is off');
+  assert.match(sectionOf(homes.core, 'Decisions'), /these steps need no go-ahead: retrying a call that is safe to repeat/);
+  assert.match(sectionOf(homes['review-pages'], 'Building the page'), /How the page is built is your call/);
+  assert.match(sectionOf(homes['models-and-research'], 'Briefing helpers'), /carries no ownership sentence/);
+
+  const off = await render({ PREFS_OWNERSHIP: 'no' });
+  assert.doesNotMatch(off, /This codebase is yours|need no go-ahead|How the page is built is your call|Briefing helpers/);
+});
+
+test('the image model answer writes one rule into the models skill, and an empty answer writes none', async () => {
+  const on = await answer({ PREFS_IMAGE_MODEL: 'example/image-model' });
+  const rule = /Where a task needs generated images \(posters, slides, scenes, illustrations\), use `example\/image-model` unless the user names another model/;
+  assert.match((await renderHomes({ PREFS_IMAGE_MODEL: 'example/image-model' }))['models-and-research'], rule);
+  const off = await answer();
+  assert.equal(off.get('PREFS_IMAGE_MODEL'), '');
+  assert.doesNotMatch(await render(), /generated images/);
+});
+
+test('the /kun rule is on by default, in sessions, and can be turned off', async () => {
+  const building = sectionOf((await renderHomes()).core, 'Before you start');
+  assert.match(building, /At the start of real work \(a feature, a bug, a refactor, a plan, research or an explainer\), run \/kun once/);
+  assert.match(building, /Later checks in the same session reuse that load; run it again only in a new session or after compaction\./);
+  assert.match(building, /Skip it for small clear tasks/);
+  assert.match(building, /At that start read ENTRY\.md only; open its other files only when a check names them\./);
+  assert.doesNotMatch(await render({ PREFS_KUN: 'no' }), /run \/kun once/);
+  assert.equal((await answer()).get('PREFS_KUN'), true);
+});
+
+test('with the pinned Kun copy, sessions read Kun from it and never run the pull script', async () => {
+  const kunPath = path.join(os.tmpdir(), 'kun');
+  const building = sectionOf((await renderHomes({}, { cardsPath: CARDS, kunPath })).core, 'Before you start');
+  assert.ok(building.includes(`read Kun's ENTRY.md in \`${kunPath}\` once`), building);
+  assert.match(building, /pinned to a reviewed version, so do not run the kun skill's pull script/);
+  assert.doesNotMatch(building, /run \/kun once/);
+});
+
+test('a second unattended run with a changed answer refreshes the files this setup wrote and keeps a hand-edited one', { skip: process.platform === 'win32' }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const given = { PREFS_PRIVATE_RULES: path.join(home, 'missing.md') };
+    const prefsFile = path.join(home, '.claude', 'rules', 'working-preferences.md');
+    await installInto(home, { ...given, PREFS_KUN: 'no' });
+    assert.doesNotMatch(fs.readFileSync(prefsFile, 'utf8'), /At the start of real work \(/);
+
+    const { out } = await installInto(home, { ...given, PREFS_KUN: 'yes' });
+    assert.doesNotMatch(out, /left untouched/, out);
+    assert.match(fs.readFileSync(prefsFile, 'utf8'), /At the start of real work \(/);
+
+    // A file edited by hand since is never replaced silently.
+    const edited = `${fs.readFileSync(prefsFile, 'utf8')}- My own line.\n`;
+    fs.writeFileSync(prefsFile, edited);
+    const third = await installInto(home, { ...given, PREFS_KUN: 'no' });
+    assert.equal(fs.readFileSync(prefsFile, 'utf8'), edited);
+    assert.match(third.out, /working-preferences\.md exists with different content.*left untouched/);
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('turning the taste preset on writes its rules into the rules file', { skip: process.platform === 'win32' }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const { rules } = parsePrivateRules(fs.readFileSync(path.join(repoRoot, 'templates', 'preferences', 'taste-preset.md'), 'utf8'));
+    const { out, ctx } = await installInto(home, { PREFS_TASTE_PRESET: 'yes', PREFS_PRIVATE_RULES: path.join(home, 'missing.md') });
+    assert.equal(ctx.record.failures.length, 0, out);
+    assert.match(out, new RegExp(`taste preset: ${rules.everywhere.length + rules.sessions.length} rules added`));
+    const prefs = fs.readFileSync(path.join(home, '.claude', 'rules', 'working-preferences.md'), 'utf8');
+    const taste = sectionOf(prefs, 'Taste preset');
+    for (const line of [...rules.everywhere, ...rules.sessions]) assert.ok(taste.includes(`- ${line}`), line);
+    const off = (await installInto(home, { PREFS_PRIVATE_RULES: path.join(home, 'missing.md') })).out;
+    assert.doesNotMatch(off, /taste preset/);
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+

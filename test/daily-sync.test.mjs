@@ -313,14 +313,6 @@ test('the installer takes the vault run command and limit from the answers', asy
   assert.equal(blank.limit, 50);
 });
 
-test('the backlogs checked are the Firstmate home and each second-mate home in its registry, and none without a home', async () => {
-  const home = path.join(tmp, `fm-home${++n}`);
-  const mate = path.join(tmp, `mate-home${n}`);
-  fs.mkdirSync(path.join(home, 'data'), { recursive: true });
-  fs.writeFileSync(path.join(home, 'data', 'secondmates.md'), `- design (home: ${mate}; projects: x)\n- far (host: box; home: /elsewhere)\n`);
-  assert.deepEqual((await configFor({ FIRSTMATE_HOME: home })).backlogs, [path.join(home, 'data', 'backlog.md'), path.join(mate, 'data', 'backlog.md')]);
-  assert.equal((await configFor({})).backlogs, undefined);
-});
 
 test('no vault step is written when the vault question is answered no', async () => {
   assert.equal((await configFor({ DAILY_SYNC_VAULT: 'no' })).vault, undefined);
@@ -930,56 +922,7 @@ test('review pages answered and not collected are one needs-you line, and the st
   assert.doesNotMatch(broken.latest(), /FAILED/);
 });
 
-test('backlog items held past their date are listed under Needs you; held ones, closed ones and missing files are not', () => {
-  const file = path.join(tmp, `backlog${++n}.md`);
-  const day = (offset) => new Date(Date.now() + offset * 24 * HOUR_MS).toISOString().slice(0, 10);
-  fs.writeFileSync(
-    file,
-    [
-      '# Backlog',
-      `- [ ] weekly-improvement - Weekly improvement pass (kind: task) (since 2026-01-01) (hold: weekly pass) (hold-kind: future) (hold-until: ${day(-4)})`,
-      `- [ ] later - Not due yet (kind: task) (hold: wait) (hold-kind: future) (hold-until: ${day(3)})`,
-      `- [x] done-one - Closed long ago (kind: task) (hold-until: ${day(-30)})`,
-      '- [ ] plain - No hold at all (kind: task)',
-    ].join('\n'),
-  );
-  const j = job({ backlogs: [file, path.join(tmp, 'no-such-backlog.md')] });
-  assert.equal(j.run().code, 0, 'a missing backlog is never a failed run');
-  const report = j.latest();
-  assert.match(report, new RegExp(`\\n- backlog: weekly-improvement in .*backlog\\d+\\.md was held until ${day(-4)}, a date that has passed; run it or hold it again`));
-  assert.doesNotMatch(report, /later|done-one|plain|FAILED/);
-  assert.equal(j.notified().length, 1);
-});
 
-test('a registered second-mate home without its worker rules is listed with the path, and one that has them is not', () => {
-  const main = path.join(tmp, `fm-main${++n}`);
-  const mate = (name) => path.join(main, 'homes', name);
-  for (const home of [main, mate('with')]) {
-    fs.mkdirSync(path.join(home, 'config'), { recursive: true });
-    fs.writeFileSync(path.join(home, 'config', 'brief-include.md'), '- rule\n');
-  }
-  fs.mkdirSync(mate('without'), { recursive: true });
-  fs.mkdirSync(path.join(main, 'data'));
-  fs.writeFileSync(path.join(main, 'data', 'backlog.md'), '# Backlog\n');
-  const registry = (...names) => fs.writeFileSync(path.join(main, 'data', 'secondmates.md'), [...names.map((m) => `- ${m} - a domain (home: ${mate(m)}; scope: x; projects: ; added 2026-01-01)`), '- far - elsewhere (host: box; root: /srv; home: /srv/far; scope: x)', ''].join('\n'));
-  registry('with');
-  const j = job({ backlogs: [path.join(main, 'data', 'backlog.md')] });
-  j.run();
-  assert.match(j.latest(), /all quiet/);
-
-  // A home registered after the install: the same config finds it on the next run.
-  registry('with', 'without');
-  assert.equal(j.run().code, 0, 'a finding is never a failed run');
-  const found = j.latest().split('\n').filter((l) => l.includes('without worker rules'));
-  assert.equal(found.length, 1, j.latest());
-  assert.ok(found[0].includes(path.join('without', 'config', 'brief-include.md')), found[0]);
-  assert.ok(!fs.existsSync(path.join(mate('without'), 'config')), 'report only');
-
-  // Without the file in the main home, the setup writes no worker rules, so nothing is missing.
-  fs.rmSync(path.join(main, 'config', 'brief-include.md'));
-  j.run();
-  assert.doesNotMatch(j.latest(), /without worker rules/);
-});
 
 test('the status lines compare this machine with the date tags on GitHub, for the setup and the dotfiles clone', () => {
   const setup = remoteAndClone();

@@ -10,7 +10,7 @@ import { keyFile as openrouterKeyFile } from '../openrouter/module.mjs';
 // templates/voice-mode/bin, with the system's own audio tools. See docs/voice-mode.md.
 
 const NAME = 'voice-mode';
-const SCRIPTS = ['voice-mode.mjs', 'config.mjs', 'providers.mjs', 'records.mjs', 'desk.mjs', 'control.mjs', 'audio.mjs', 'orb.mjs', 'orb.qml', 'briefing.mjs', 'handoff.mjs', 'browser.mjs', 'lookout.mjs', 'notes.mjs', 'pc.mjs', 'tasks.mjs', 'screen.mjs', 'rehearsal.mjs'];
+const SCRIPTS = ['voice-mode.mjs', 'config.mjs', 'providers.mjs', 'records.mjs', 'desk.mjs', 'control.mjs', 'audio.mjs', 'orb.mjs', 'orb.qml', 'briefing.mjs', 'handoff.mjs', 'browser.mjs', 'notes.mjs', 'pc.mjs', 'tasks.mjs', 'screen.mjs', 'rehearsal.mjs'];
 // The orb runs on Qt 6's own `qml` tool with KDE's layer-shell module (overlay above every window).
 const ORB_PKGS = { apt: 'qml-qt6 qml6-module-qtquick-window qml6-module-qtquick-shapes qml6-module-org-kde-layershell', pacman: 'qt6-declarative layer-shell-qt' };
 const ORB_RUNNERS = ['/usr/lib/qt6/bin/qml', 'qml6', 'qml-qt6'];
@@ -130,8 +130,6 @@ function buildConfig(ctx) {
     },
     ...(ctx.get('VOICE_ACTIONS') && ctx.get('VOICE_BROWSER') ? { browser: { enabled: true, endpoint: ctx.get('VOICE_BROWSER') } } : {}),
     ...(tasks.length ? { tasks: { command: tasks } } : {}),
-    // The ledger's board, else its one-shot command by full path (a hotkey's PATH may lack ~/.local/bin).
-    ...(ctx.get('VOICE_LOOKOUT') ? { lookout: { enabled: true, command: [path.join(ctx.home, '.local', 'bin', 'ledger'), 'board', '--json'] } } : {}),
     // The material `voice-mode rehearse` knows; the only file a rehearsal sends to the voice provider.
     ...(ctx.get('VOICE_REHEARSAL_CONTEXT') ? { rehearsal: { contextFile: ctx.get('VOICE_REHEARSAL_CONTEXT') } } : {}),
     ...(ctx.get('VOICE_NOTES') ? { notes: { enabled: true, vault: ctx.get('VOICE_NOTES_VAULT'), rawDir: ctx.get('VOICE_NOTES_RAW_DIR') } } : {}),
@@ -206,11 +204,7 @@ export default {
       key: 'VOICE_SOURCES',
       type: 'text',
       message: 'Files and folders it may read to answer you (comma-separated; read-only)',
-      // Firstmate keeps its records in <home>/data; its home is the clone unless FM_HOME says otherwise.
-      default: (ctx) => {
-        const home = ctx.values.FIRSTMATE_HOME || ctx.values.FIRSTMATE_DIR;
-        return home ? path.join(home, 'data') : '';
-      },
+      default: '',
     },
     {
       key: 'VOICE_NOTES',
@@ -227,12 +221,6 @@ export default {
       default: (ctx) => ctx.values.VAULT_RAW_DIR || '',
       when: (ctx) => ctx.get('VOICE_NOTES'),
     },
-    {
-      key: 'VOICE_LOOKOUT',
-      type: 'confirm',
-      message: "While a conversation runs, speak up when something new waits on you or a worker stopped or failed (reads the ledger module's board)?",
-      default: (ctx) => (ctx.values.MODULES || []).includes('ledger'),
-    },
     { key: 'VOICE_PC', type: 'confirm', message: "Answer questions about this computer's status (battery, disk, memory, network, busiest apps) when asked?", default: true },
     {
       key: 'VOICE_TASKS_COMMAND',
@@ -244,7 +232,7 @@ export default {
       key: 'VOICE_QUEUE_COMMAND',
       type: 'text',
       message: 'Command that hands questions and work to your assistant; the note is added as its last argument (empty: no hand-off)',
-      default: (ctx) => (ctx.values.FIRSTMATE_DIR ? `"${path.join(ctx.values.FIRSTMATE_DIR, 'bin', 'fm-inbox.sh')}" note` : ''),
+      default: '',
     },
     { key: 'VOICE_ACTIONS', type: 'confirm', message: 'Open apps, sites, folders and records by voice (a fast decision model picks from a fixed list)?', default: true },
     {
@@ -317,13 +305,6 @@ export default {
       await ctx.step('notes through agy', () => {
         if (!ctx.dryRun && !ctx.has('agy')) throw new Skip('agy is not installed; pick it in agent-clis, or set "notes": { "enabled": false } in the config');
         ctx.ok(`agy answers notes questions from ${ctx.get('VOICE_NOTES_VAULT')}`);
-      });
-    }
-
-    if (ctx.get('VOICE_LOOKOUT')) {
-      await ctx.step('lookout', () => {
-        if (!(ctx.values.MODULES || []).includes('ledger') && !ctx.dryRun && !ctx.has('ledger')) throw new Skip('the lookout reads the ledger module\'s board; install the ledger module first');
-        ctx.ok('the lookout reads the ledger board while a conversation runs');
       });
     }
 

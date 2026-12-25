@@ -1,5 +1,5 @@
 // Tests for Windows onboarding. The reproduction: a default run of install.ps1 on native
-// Windows skipped firstmate without naming it in the summary and never offered WSL. Dry runs
+// Windows skipped a module without naming it in the summary and never offered WSL. Dry runs
 // simulate Windows from Linux or macOS; on a Windows host the probes would be real, so skip.
 // Run: node --test test/windows.test.mjs
 
@@ -27,13 +27,6 @@ function install(platform, ...args) {
 const summaryOf = (out) => out.slice(out.indexOf('\nSummary'));
 const literal = (text) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 
-test('a default Windows run names firstmate in the summary and says how to get it', { skip }, () => {
-  const { code, out } = install('windows');
-  assert.equal(code, 0, out);
-  const summary = summaryOf(out);
-  assert.match(summary, /Not set up on windows:\n\s+– firstmate: .*\.\\install\.ps1 --modules wsl/);
-  assert.match(out, /winget install --id Anthropic\.Claude -e/, 'the Windows-only path installs the Claude desktop app');
-});
 
 test('the wsl module plans WSL, Ubuntu, a Linux user and the full setup inside it', { skip }, () => {
   const { code, out } = install('windows', '--modules', 'wsl');
@@ -62,7 +55,7 @@ test('the wsl module plans WSL, Ubuntu, a Linux user and the full setup inside i
     assert.ok(m, `missing, or out of order: ${re}\n${out}`);
     at += m.index + m[0].length;
   }
-  assert.doesNotMatch(summaryOf(out), /Not set up on windows/, 'firstmate is set up inside WSL, so nothing is missed');
+  assert.doesNotMatch(summaryOf(out), /Not set up on windows/, 'the WSL run sets up every module, so nothing is missed');
 });
 
 test('without a terminal (an AI assistant), no step waits for a password', { skip }, () => {
@@ -150,4 +143,10 @@ test('helpers: Linux user name, resume command length, clone URL', () => {
   assert.equal(cloneUrl('https://github.com/someone/ai-workstation-setup.git'), 'https://github.com/someone/ai-workstation-setup.git');
   assert.equal(cloneUrl(null), 'https://github.com/ammfed/ai-workstation-setup');
   assert.equal(cloneUrl('C:\\local\\copy'), 'https://github.com/ammfed/ai-workstation-setup');
+});
+
+test('a default Windows run exits cleanly and says how to get the Claude desktop app', { skip }, () => {
+  const { code, out } = install('windows');
+  assert.equal(code, 0, out);
+  assert.match(out, /winget install --id Anthropic\.Claude -e/, 'the Windows-only path installs the Claude desktop app');
 });

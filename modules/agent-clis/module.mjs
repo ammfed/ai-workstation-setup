@@ -6,7 +6,7 @@ import { PRIVATE_RULES_DEFAULT, parsePrivateRules } from '../preferences/private
 import { TOOLS, warnPathOrder } from './tools.mjs';
 import { earlierOfficeNamesHelper, mergePixelSettings, patchPixelAgents } from './pixel-agents.mjs';
 
-export const DEFAULTS = ['gh-axi', 'chrome-devtools-axi', 'lavish-axi', 'tasks-axi', 'quota-axi', 'ctx7', 'no-mistakes', 'treehouse'];
+export const DEFAULTS = ['gh-axi', 'chrome-devtools-axi', 'lavish-axi', 'tasks-axi', 'quota-axi', 'ctx7', 'no-mistakes'];
 
 // With no saved answer, the list starts with the defaults and every tool already on this
 // machine ticked, found the way ensureTool finds them (ctx.has on the tool's command).
@@ -278,7 +278,7 @@ export async function writeReviewRules(ctx, wanted) {
 export default {
   name: 'agent-clis',
   title: 'Agent CLIs',
-  description: 'Agent-ergonomic CLIs (gh-axi, chrome-devtools-axi, ctx7, no-mistakes, treehouse, ...)',
+  description: 'Agent-ergonomic CLIs (gh-axi, chrome-devtools-axi, ctx7, no-mistakes, ...)',
   order: 30,
   group: 'tools',
   summary: 'helper commands for GitHub and the browser',
@@ -292,6 +292,8 @@ export default {
       message: 'CLIs to install',
       default: defaultClis,
       choices: Object.entries(TOOLS).map(([value, t]) => ({ value, label: `${value.padEnd(20)} ${t.about}` })),
+      // treehouse was the Firstmate worktree pool; a saved choice of it is dropped, not refused.
+      retired: { treehouse: '' },
     },
     {
       key: 'NO_MISTAKES_REVIEW_MODEL',
@@ -371,8 +373,8 @@ export default {
     {
       key: 'PIXEL_AGENTS_TAB_PREFIX',
       type: 'text',
-      message: 'Prefix to drop from herdr tab labels in office names (Firstmate names task tabs "fm-<task>"; empty for none)',
-      default: 'fm-',
+      message: 'Prefix to drop from herdr tab labels in office names (empty for none)',
+      default: '',
       when: (ctx) => ctx.get('AGENT_CLIS').includes('pixel-agents') && ctx.get('PIXEL_AGENTS_NAMES'),
     },
     {

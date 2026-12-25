@@ -19,7 +19,7 @@ const { Context, detectPlatform } = await import('../lib/context.mjs');
 const { NOTES_FILE, PROGRESS_HEAD, Progress, openNotes, progressGroups } = await import('../lib/progress.mjs');
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const RUN_ORDER = ['core', 'claude-code', 'agent-clis', 'mcp-servers', 'skills', 'firstmate', 'preferences', 'second-brain'];
+const RUN_ORDER = ['core', 'claude-code', 'agent-clis', 'mcp-servers', 'skills', 'preferences', 'second-brain'];
 const mods = (names) => names.map((name) => ({ name, summary: `the ${name} part` }));
 
 function sink(tty) {
@@ -28,14 +28,13 @@ function sink(tty) {
 }
 const plain = (s) => s.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
 
-test('the recommended parts make the seven groups, in the order they run', () => {
+test('the recommended parts make the six groups, in the order they run', () => {
   const groups = progressGroups(mods(RUN_ORDER));
   assert.deepEqual(groups.map((g) => g.line), [
     'The basics',
     'Claude',
     'The tools it works with',
     'Skills',
-    'The helper for several workers',
     'Good habits',
     'Your notes folder',
   ]);
@@ -60,15 +59,14 @@ test('at a terminal the screen shows a word for every state and the count', () =
     '    done   Claude',
     '    now    The tools it works with',
     '           Skills',
-    '           The helper for several workers',
     '           Good habits',
     '           Your notes folder',
     '',
-    '  3 of 7',
+    '  3 of 6',
   ]);
   // Redrawn in place: the last drawing on screen is the current one.
   assert.ok(plain(out.text).endsWith(`${p.lines().join('\n')}\n`));
-  assert.ok(out.text.includes('\x1b[9F'), 'moves back up over its own nine lines');
+  assert.ok(out.text.includes('\x1b[8F'), 'moves back up over its eight lines');
   p.set('mcp-servers', 'did not work');
   assert.equal(p.lines()[2], '    did not work  The tools it works with');
   assert.equal(p.lines()[0], '    done          The basics');

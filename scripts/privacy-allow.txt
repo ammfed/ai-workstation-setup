@@ -8,8 +8,6 @@ Copyright (c) 2026 ammfed
 ammfed <114851245+ammfed@users.noreply.github.com>
 # Commit message of the first merge on main (history only).
 Merge pull request #1 from ammfed/fm/setup-template-repo
-# firstmate reads preferences from this upstream file name (preferences module).
-data/captain.md
 # launchd's plist key for a job's command line (daily-sync module, macOS).
 <key>ProgramArguments</key>
 # History only: the repo owner's public Lavish Library URL, still in the patches of the commit that added and the one that removed the extras option.

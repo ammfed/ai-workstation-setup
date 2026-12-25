@@ -7,18 +7,16 @@ export const PRIVATE_RULES_DEFAULT = '~/.config/ai-workstation-setup/private-rul
 
 // Heading (any case) -> where its lines go.
 export const PRIVATE_HEADINGS = {
-  everywhere: 'Everywhere', // working preferences, worker briefs and the shared second-mate file
+  everywhere: 'Everywhere', // working preferences (the rules file)
   sessions: 'Sessions', // working preferences only
-  workers: 'Workers', // Firstmate's config/brief-include.md, appended to every worker brief
-  'second mates': 'Second mates', // Firstmate's data/captain-shared.md, read by every second mate
   reviewer: 'Reviewer', // the no-mistakes review rules
 };
 
 /**
- * Split the file into its five line lists. A `- ` or numbered item, or a paragraph, is one line;
+ * Split the file into its three line lists. A `- ` or numbered item, or a paragraph, is one line;
  * a line that follows without a blank line between continues it. A `# ` title, text before the
  * first heading and HTML comments are not used. Returns `{ rules, unknown }`, where `unknown`
- * lists headings that are none of the five (their lines are not used).
+ * lists headings that are none of the three (their lines are not used).
  */
 export function parsePrivateRules(text) {
   const rules = Object.fromEntries(Object.keys(PRIVATE_HEADINGS).map((k) => [k, []]));

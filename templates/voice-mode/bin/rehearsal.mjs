@@ -5,7 +5,7 @@
 //
 // The voice gets one thing to know: the material in `rehearsal.contextFile`. Everything else
 // that a normal conversation carries is switched off for the run: no records, no briefing, no
-// hand-off or its answers, no notes vault, no lookout, no desktop or browser actions (so no
+// hand-off or its answers, no notes vault, no desktop or browser actions (so no
 // words go to the decision model either). Only the rehearsal rules, that file and the
 // conversation itself reach the realtime provider. At the end, plain notes go to a local file.
 
@@ -52,7 +52,6 @@ export function rehearsalConfig(config) {
     briefing: { enabled: false, parts: [] },
     queue: { command: [] },
     notes: { enabled: false },
-    lookout: { enabled: false },
     actions: { enabled: false },
     browser: { enabled: false },
     providers: { [config.provider]: { silenceMs: r.silenceMs } },
