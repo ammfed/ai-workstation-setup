@@ -67,7 +67,9 @@ first launch makes an empty data folder, and step 6 would have to set it aside.
    in the new keyring. If it says there is no keyring, create one (Passwords and Keys, or KDE
    Wallet, and make the default keyring), then try again.
 3. Sign in again to each model account the app lists (Claude, Codex, Grok, OpenRouter), and to
-   each forge it asks for. Sign-ins are never in the backup.
+   each forge it asks for. Connect each integration again, and pair your other computers and
+   your phone again: the home's pairing key is not in the backup, so pairing makes a new one.
+   Sign-ins are never in the backup.
 
 Keep the backup current. Each save in Secrets, Access, history & recovery, Backup and restore
 makes a new recovery key and never overwrites an older archive, so an archive only opens with the
@@ -90,7 +92,7 @@ exception is the encrypted Secrets backup file above, which only the recovery ke
 restore:
 
 - GitHub (done before the restore).
-- Infinitary: its Secrets and model sign-ins (see above).
+- Infinitary: its Secrets, model sign-ins, integrations and paired devices (see above).
 - Claude Code: run `claude` once and sign in, and open the Claude desktop app once.
 - Every tool the installer lists under "Left for you to do" (ClickUp, Composio, Google
   Workspace, an agent CLI), and the keys you keep in environment variables (`CLICKUP_TOKEN`,
@@ -103,7 +105,7 @@ restore:
 ## What is in the backup
 
 The daily backup (the daily-sync module, `DAILY_SYNC_BACKUP`) keeps what GitHub does not
-already hold: Infinitary's data folder (on Linux `~/.config/infinitary`, on macOS `~/Library/Application Support/infinitary`; without its sign-in, forge token, browser profile, key and Secrets folders, its models, its caches and the working folders of tasks), with `firstmate.db` and `knowledge.db` taken from a consistent snapshot, the
+already hold: Infinitary's data folder (on Linux `~/.config/infinitary`, on macOS `~/Library/Application Support/infinitary`; without its sign-in, forge token, integration, device pairing, website sign-in, browser profile, key and Secrets folders, its models, its caches and the working folders of tasks), with `firstmate.db` and `knowledge.db` taken from a consistent snapshot, the
 Secrets backup file in `backup/infinitary-export/`, Claude Code's memory folders, this setup's saved answers and state in
 `~/.config/ai-workstation-setup`, and the folders and files you add to `sources` in
 `~/.config/ai-workstation-setup/backup/config.json`. It also records the manifest of every tool
