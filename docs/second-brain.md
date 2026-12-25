@@ -185,6 +185,4 @@ On a rerun, a copy of the rules file that an earlier version of this setup shipp
 with the new wording, and the old one is backed up. Like every other file the installer writes,
 a copy you have edited is left alone.
 
-The preferences module's worker brief (Firstmate's `brief-include.md`) carries one matching
-vault line with the same search tool. The session rules file `working-preferences.md` no longer
-repeats it, since this rules file is loaded in the same sessions.
+The session rules file `working-preferences.md` carries one vault line with the same search tool.

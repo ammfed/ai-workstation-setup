@@ -100,7 +100,6 @@ test('the full workflow preset names only known keys, holds nothing personal, an
   assert.doesNotMatch(preset, /\/home\/|\/Users\/|C:\\\\Users|@[a-z0-9-]+\.[a-z]/i, 'no full home paths or emails');
   assert.match(preset, /^DAILY_SYNC_BACKUP_REMOTE=https:\/\/github\.com\/<you>\/workstation-backup$/m);
   assert.match(preset, /^DAILY_SYNC_CLICKUP_WORKSPACE=$/m);
-  assert.match(preset, /^FIRSTMATE_MATE_HOMES=all$/m);
   assert.match(preset, /^PREFS_TASTE_PRESET=yes$/m);
   for (const name of ['clickup', 'daily-sync', 'ledger', 'voice-mode', 'terminal']) assert.match(preset, new RegExp(`^MODULES=.*\\b${name}\\b`, 'm'), name);
   for (const os of ['linux', 'macos', 'wsl', 'windows']) {

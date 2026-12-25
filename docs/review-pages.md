@@ -67,41 +67,6 @@ it lives.
    answers were lost: the agent runs the answered-pages check, and collects the answers of a
    page it made, before saying a page is open, answered or unanswered.
 
-## Automatic pickup
-
-An answer waits in Lavish until the agent that made the page collects it. If that agent is busy
-or asleep, nobody hears about the answer until you say so. With `PREFS_PAGE_PICKUP=yes` (off by
-default, needs Firstmate) the `preferences` module adds a small check that does it for you:
-
-- **What runs.** `~/.config/ai-workstation-setup/page-pickup.mjs`, every 5 minutes, from a
-  systemd user timer (a launchd agent on macOS, a crontab line when there is no systemd). It
-  survives a reboot. It reads the pages through the answered-pages check above, so it sees the
-  same states.
-- **Who it wakes.** The Firstmate home that made the page, found from where the page's file is:
-  inside a task's worktree or its `data/<task>` folder, that task's home, and the note names the
-  task; inside a second-mate home, that home; anywhere else, your main home, marked "owner not
-  recorded". It writes one note per home with Firstmate's own inbox command
-  (`fm-inbox.sh note`), which wakes that home's agent. That agent routes the answer, and the
-  agent that made the page collects it with `lavish-axi poll`.
-- **What the note holds.** For each page: its id, its title, its file and the task that made
-  it. Never the answer itself, and nothing goes to an outside service.
-- **Once per answer.** It keeps a small record of what it announced
-  (`~/.config/ai-workstation-setup/page-pickup/notified.json`). A page is announced once for each
-  new answer, not on every run, and drops out of the record once it is collected. A note that
-  fails is sent again on the next run, and Firstmate's request id makes a repeat land once.
-- **Only recent pages.** It looks at pages changed in the last 14 days (`days` in
-  `~/.config/ai-workstation-setup/page-pickup/config.json`), so turning it on does not wake every
-  home about months-old pages.
-
-Try it without sending anything:
-
-```sh
-node ~/.config/ai-workstation-setup/page-pickup.mjs --dry-run
-```
-
-Turn it off with `systemctl --user disable --now page-pickup.timer` (the installer prints the
-macOS and cron equivalents).
-
 ## Card fields
 
 | Field | Use |

@@ -39,30 +39,6 @@ export function withKey(text, key) {
   return withEnv(text, { OPENROUTER_API_KEY: key });
 }
 
-// The Firstmate home whose .env the dispatch resolver reads: the answer, else the firstmate
-// module's home (its clone when it has none) from this run or the saved answers, so
-// `--modules openrouter` alone still finds it, else FM_HOME, else the default clone ~/firstmate.
-export function firstmateHome(ctx) {
-  const saved = ['FIRSTMATE_HOME', 'FIRSTMATE_DIR'].map((key) => ctx.get(key) ?? ctx.answers.get(key)).find(Boolean);
-  const home = ctx.get('OPENROUTER_FIRSTMATE_HOME') || saved || process.env.FM_HOME;
-  return home ? ctx.path(home) : path.join(ctx.home, 'firstmate');
-}
-
-// Firstmate's built-in OpenRouter setting (its docs/configuration.md, "Typed dispatch
-// resolution"): only these two lines change; the file's other lines, its key among them, stay.
-function writeDispatch(ctx, file, model) {
-  const current = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
-  const next = withEnv(current, { FM_DISPATCH_PROVIDER: 'openrouter', FM_DISPATCH_MODEL: model });
-  if (current === next) return ctx.ok(`${file} already routes Firstmate dispatch through OpenRouter (${model})`);
-  if (ctx.dryRun) return ctx.say(`  ~ would set FM_DISPATCH_PROVIDER=openrouter and FM_DISPATCH_MODEL=${model} in ${file}`);
-  const home = path.dirname(file);
-  if (!fs.existsSync(home)) throw new Skip(`${home} does not exist; install Firstmate there (or set OPENROUTER_FIRSTMATE_HOME), then rerun with --modules openrouter`);
-  ctx.backup(file);
-  // A new file is private; an existing one keeps its mode.
-  fs.writeFileSync(file, next, current === null ? { mode: 0o600 } : undefined);
-  ctx.ok(`set FM_DISPATCH_PROVIDER=openrouter and FM_DISPATCH_MODEL=${model} in ${file}`);
-}
-
 function storeKey(ctx, file, current, key) {
   const next = withKey(current, key);
   if (current === next) return ctx.ok(`${file} already holds this key`);
@@ -94,7 +70,7 @@ export default {
     {
       key: 'OPENROUTER_MODEL',
       type: 'choice',
-      message: 'Decision model on OpenRouter for tools that ask one (voice mode actions, Firstmate dispatch). There is no default.',
+      message: 'Decision model on OpenRouter for tools that ask one (voice mode actions). There is no default.',
       choices: MODEL_CHOICES,
       custom: MODEL_ID,
       customLabel: 'Another model (you type its versioned id)',
@@ -103,20 +79,6 @@ export default {
       allowEmpty: true,
       default: '',
       alwaysAsk: true,
-    },
-    {
-      key: 'OPENROUTER_FIRSTMATE',
-      type: 'confirm',
-      message: "Route Firstmate's dispatch resolver through OpenRouter (sets FM_DISPATCH_PROVIDER and FM_DISPATCH_MODEL in the Firstmate home's .env)?",
-      default: false,
-    },
-    {
-      key: 'OPENROUTER_FIRSTMATE_HOME',
-      type: 'text',
-      path: true,
-      message: 'Firstmate home whose .env gets those settings (empty: FIRSTMATE_HOME, the firstmate clone, FM_HOME, then ~/firstmate)',
-      default: '',
-      when: (ctx) => ctx.get('OPENROUTER_FIRSTMATE'),
     },
   ],
 
@@ -141,21 +103,6 @@ export default {
       ctx.todo('choose an OpenRouter model: set OPENROUTER_MODEL (for example typesafe/jev-1.13 for Jev, or any versioned id from openrouter.ai/models) and rerun with --modules openrouter');
     }
 
-    if (ctx.get('OPENROUTER_FIRSTMATE') && !model) {
-      await ctx.step('Firstmate dispatch', () => {
-        throw new Skip('no OpenRouter model chosen; set OPENROUTER_MODEL, then rerun');
-      });
-    } else if (ctx.get('OPENROUTER_FIRSTMATE')) {
-      await ctx.step('Firstmate dispatch', () => {
-        const env = path.join(firstmateHome(ctx), '.env');
-        writeDispatch(ctx, env, model);
-        const text = fs.existsSync(env) ? fs.readFileSync(env, 'utf8') : '';
-        if (!process.env.OPENROUTER_API_KEY && !/^\s*OPENROUTER_API_KEY=\S/m.test(text)) {
-          ctx.todo(`put your OpenRouter key as OPENROUTER_API_KEY in ${env} or your environment; Firstmate's resolver reads it there, not from ${file}`);
-        }
-      });
-    }
-
     await ctx.step('tools', () => {
       const voice = (ctx.values.MODULES || []).includes('voice-mode');
       ctx.info(
@@ -166,9 +113,6 @@ export default {
             : 'voice mode, when you install it, reads this key file for its actions',
       );
       ctx.info('compact-adviser calls TypeSafe directly and documents no OpenRouter setting; it uses TYPESAFE_API_KEY (see docs/openrouter.md)');
-      if (!ctx.get('OPENROUTER_FIRSTMATE')) {
-        ctx.info("Firstmate's dispatch resolver takes OpenRouter through FM_DISPATCH_PROVIDER and FM_DISPATCH_MODEL; answer yes to OPENROUTER_FIRSTMATE to set them (see docs/openrouter.md)");
-      }
     });
   },
 };

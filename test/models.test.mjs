@@ -1,7 +1,6 @@
 // Tests for the model defaults the template writes: the per-model effort in Claude Code
-// settings, the read-only reader subagent, the no-mistakes review model, the example
-// Firstmate dispatch profiles and second mates, backpass, and the research model in the
-// working preferences.
+// settings, the read-only reader subagent, the no-mistakes review model, the Backpass model
+// and the research model in the working preferences.
 // Invented values only; a temporary folder stands in for the home.
 // Run: node --test test/models.test.mjs
 
@@ -16,7 +15,6 @@ import { Context, detectPlatform } from '../lib/context.mjs';
 import agentClis, { NO_MISTAKES_REVIEW, REVIEW_RULE_PATHS, REVIEW_RULES, REVIEW_RULES_SINCE, noMistakesConfigPath, noMistakesVersion, parseReviewModel, readsGlobalReview, reviewRulesBlock, withClaudeReviewModel, withReviewRules, writeReviewRules } from '../modules/agent-clis/module.mjs';
 import claudeCode, { DEFAULT_SUBAGENT_MODEL, installReaderAgent, setDefaultSubagentModel, parseModelEfforts } from '../modules/claude-code/module.mjs';
 import backpass, { claudeModelId } from '../modules/backpass/module.mjs';
-import firstmate, { dispatchProfiles, secondmateDefault } from '../modules/firstmate/module.mjs';
 import preferences from '../modules/preferences/module.mjs';
 import { renderPreferenceSkills } from '../modules/preferences/render.mjs';
 
@@ -257,36 +255,6 @@ test('the no-mistakes config lives in NM_HOME when set, else ~/.no-mistakes', ()
   }
 });
 
-test('the example dispatch profiles: Opus medium default and for routine work, Opus high for design and judgment work, Sonnet medium for small tasks, no Fable', () => {
-  assert.equal(question(firstmate, 'FIRSTMATE_DISPATCH').default, 'capable');
-  const capable = dispatchProfiles('capable', 'claude');
-  assert.deepEqual(capable.default, [{ harness: 'claude', model: 'claude-opus-5-5', effort: 'medium' }]);
-  assert.equal(capable.rules.length, 3);
-  const rule = (re) => capable.rules.find((r) => re.test(r.when));
-  const high = rule(/^Design and judgment work/);
-  assert.deepEqual(high.use, [{ harness: 'claude', model: 'claude-opus-5-5', effort: 'high' }]);
-  for (const re of [/slides or a deck/, /a game/, /any look or front-end design work/, /whether or not the look is settled/, /a plan, a spec, an architecture decision/, /judging the quality of other work/, /security audit/, /bug hunt whose cause is not yet known/, /research that runs many steps/]) assert.match(high.when, re);
-  assert.match(high.why, /At medium effort this work comes out weaker/);
-  assert.doesNotMatch(high.why, /usage credits|runs low/);
-  assert.match(high.why, /one Opus 5\.5 orchestrator that plans, splits and judges the work at high effort/);
-  assert.match(high.why, /Haiku 5\.5 subagents at medium effort run direct fetch-and-report tasks in parallel/);
-  assert.match(high.why, /weak fetcher re-runs once on Sonnet 5\.5 at medium/);
-  assert.match(high.why, /Fix or build on Opus 5\.5 at medium once the cause is proven/);
-  assert.match(high.why, /agy with gemini-4-hydrogen-medium \(claude-sonnet-4-6 on a Gemini quota error\) runs bulk sweeps/);
-  assert.match(high.why, /Sonnet 5\.5 at medium drafts/);
-  const medium = rule(/^Routine work/);
-  assert.deepEqual(medium.use, [{ harness: 'claude', model: 'claude-opus-5-5', effort: 'medium' }]);
-  for (const re of [/supervision/, /building or fixing to a settled spec/, /a scout report, an ordinary audit, documents, pages/, /polish of a settled frontend look \(spacing, copy, states, small layout fixes, usability fixes\)/]) assert.match(medium.when, re);
-  assert.doesNotMatch(medium.when, /slides|a plan|a spec,/);
-  assert.match(medium.why, /A weak result re-runs once at high effort/);
-  const small = rule(/small, well-defined task/);
-  assert.deepEqual(small.use, [{ harness: 'claude', model: 'claude-sonnet-5-5', effort: 'medium' }]);
-  assert.match(small.why, /re-run on Opus 5\.5 at medium effort/);
-  // No profile uses Fable, and none sets extra-high or max.
-  assert.doesNotMatch(JSON.stringify(capable), /fable/i);
-  assert.deepEqual([...new Set(capable.rules.flatMap((r) => r.use.map((u) => u.effort)))].sort(), ['high', 'medium']);
-  assert.deepEqual(dispatchProfiles('capable', 'codex').default, [{ harness: 'codex', effort: 'medium' }]);
-});
 
 test('agy research runs on gemini-4-hydrogen-medium by default', async () => {
   const ctx = context(os.tmpdir(), { answers: { PREFS_DELEGATE_RETRIEVAL: 'agy' }, dryRun: true });
@@ -327,26 +295,6 @@ test('a saved gemini-3.8-flash-high or gemini-3.8-flash-medium, the old defaults
   assert.equal(await ask('my-own-model'), 'my-own-model');
 });
 
-test('second mates run on Opus 5.5 at medium with the capable profiles on Claude, else the harness default', async () => {
-  assert.equal(secondmateDefault('capable', 'claude'), 'claude claude-opus-5-5 medium');
-  assert.equal(secondmateDefault('capable', 'codex'), 'default');
-  assert.equal(secondmateDefault('starter', 'claude'), 'default');
-  assert.equal(secondmateDefault('none', undefined), 'default');
-  // Asked after the dispatch questions, so its default can follow them.
-  const keys = firstmate.questions.map((q) => q.key);
-  assert.ok(keys.indexOf('FIRSTMATE_SECONDMATE_HARNESS') > keys.indexOf('FIRSTMATE_DISPATCH_HARNESS'));
-  const ask = async (answers) => {
-    const ctx = context(os.tmpdir(), { answers, dryRun: true });
-    for (const key of ['FIRSTMATE_DISPATCH', 'FIRSTMATE_DISPATCH_HARNESS', 'FIRSTMATE_SECONDMATE_HARNESS']) {
-      const q = question(firstmate, key);
-      if (!q.when || q.when(ctx)) await ctx.ask(q);
-    }
-    return ctx.get('FIRSTMATE_SECONDMATE_HARNESS');
-  };
-  assert.equal(await ask({}), 'claude claude-opus-5-5 medium');
-  assert.equal(await ask({ FIRSTMATE_DISPATCH: 'none' }), 'default');
-  assert.equal(await ask({ FIRSTMATE_SECONDMATE_HARNESS: 'default' }), 'default');
-});
 
 test('backpass defaults to Opus 5.5 and reads a dotted Claude id as the dashed one', async () => {
   const ask = async (answers) => {
@@ -366,7 +314,6 @@ test('the model map lists the installer defaults and sends small tasks to Sonnet
   const map = fs.readFileSync(path.join(repoRoot, 'docs', 'model-map.md'), 'utf8');
   assert.match(map, /\| claude-code \| `CLAUDE_MODEL` \| `opus` \(Opus 5\.5\) \|/);
   assert.match(map, /\| claude-code \| `CLAUDE_EFFORT` \| `medium` \|/);
-  assert.match(map, /\| firstmate \| `FIRSTMATE_SECONDMATE_HARNESS` \| `claude claude-opus-5-5 medium`/);
   assert.match(map, /\| backpass \| `BACKPASS_MODEL` \| `claude-opus-5-5`/);
   assert.match(map, /version bump, config value\) \| Sonnet 5\.5 \| medium \|/);
   assert.doesNotMatch(map, /\| (xhigh|max) \|/);

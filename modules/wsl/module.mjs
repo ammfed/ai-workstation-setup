@@ -2,7 +2,7 @@ import { Skip } from '../../lib/context.mjs';
 import { TEMP_SUDOERS, TEMP_SUDO_ENV, bootCleanupScript, detectWsl, systemdOnScript, virtualizationProblem } from '../../lib/wsl.mjs';
 import { CONFIG_DEFAULTS, installFontWindows, writeConfig } from '../terminal/module.mjs';
 
-// Sets up Linux inside Windows (WSL) and runs the whole setup in it, firstmate included.
+// Sets up Linux inside Windows (WSL) and runs the whole setup in it.
 // Steps follow Microsoft's docs:
 //   https://learn.microsoft.com/en-us/windows/wsl/install         (wsl --install, restart, Ubuntu by default)
 //   https://learn.microsoft.com/en-us/windows/wsl/basic-commands  (--no-distribution, -d, --no-launch)
@@ -84,7 +84,7 @@ const inLinux = (script, user) => `wsl.exe${user ? ` -u ${user}` : ''} -e bash -
 export default {
   name: 'wsl',
   title: 'Linux inside Windows (WSL)',
-  description: 'Installs WSL with Ubuntu, then runs the whole setup inside it, firstmate included',
+  description: 'Installs WSL with Ubuntu, then runs the whole setup inside it',
   order: 100,
   group: 'tools',
   summary: 'Linux inside Windows with all of this inside it',

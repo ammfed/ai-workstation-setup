@@ -79,7 +79,7 @@ The person pastes something like this to their assistant:
    From then on the person's Claude Code lives inside Ubuntu. Later changes run there:
    `cd ~/ai-workstation-setup && ./install.sh --dry-run --yes`.
 
-"Windows only" (no WSL, no Firstmate) is `.\install.ps1 --yes`; offer it only if the
+"Windows only" (no WSL) is `.\install.ps1 --yes`; offer it only if the
 person asks for it.
 
 ## Linux, macOS, or inside WSL

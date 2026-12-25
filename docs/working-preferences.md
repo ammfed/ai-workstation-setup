@@ -28,11 +28,6 @@ Where it writes (`PREFS_TARGETS`):
 | Target | Files | Loaded by |
 | --- | --- | --- |
 | `claude` | `~/.claude/rules/working-preferences.md` (the core file) and `~/.claude/skills/<name>/SKILL.md` (the five skills) | Claude Code: the core file in every project, each skill when its work comes up |
-| `firstmate` | `data/captain.md` in your Firstmate home (`FIRSTMATE_HOME` from this run or your saved answers, else the clone; the file firstmate reads for preferences) | Firstmate, at session start |
-
-`captain.md` holds the core rules and every skill's rules in one file, with each skill under its
-own heading. A supervisor needs status, review-page and worker rules in almost every turn, and
-its harness may not load Claude Code skills, so nothing in it waits to be loaded.
 
 Every file is yours: edit it freely. Re-running the installer asks before replacing a changed
 file and keeps a timestamped backup. A skill none of your answers fills is not written.
@@ -42,25 +37,6 @@ writes the recommended set below without asking each one. Answer yes to go throu
 by one. `PREFS_PAGE_PREPARE_NEXT` (default no: a review page waits for your answer) is asked
 only when you choose for yourself; going ahead with the first screen takes its default. An
 answers file still sets any key it names either way.
-
-With the `firstmate` target, the module also writes Firstmate's `config/brief-include.md`, which
-Firstmate appends to every worker brief. It holds what applies: the room-to-work lines from `PREFS_OWNERSHIP`, the finishing-work lines (keep going through ordinary obstacles, stop only when nothing can move) from `PREFS_MODEL_GUIDE`, the house style with
-`PREFS_WRITING_STYLE=ste` (for what workers write to Firstmate, never the deliverable), the
-vault-first line (sessions get it from the second-brain rules file instead) when second-brain runs or its saved vault folder
-exists and agents have access, naming only the routes it installs, the helper-model rule from
-`PREFS_DELEGATE_RETRIEVAL`, the build rules from `PREFS_KUN`, `PREFS_TEST_FIRST` and
-`PREFS_GLOSSARY_ADR`, and your private
-Everywhere and Workers lines. Nothing applies, nothing is written. The split does not change it.
-
-Firstmate reads that file only in the home it belongs to, so the module also writes the same
-lines into `config/brief-include.md` of every local second-mate home listed in the main home's
-`data/secondmates.md` that `FIRSTMATE_MATE_HOMES` allows (a home left out, or one without its `.fm-secondmate-home` marker, is skipped). There the
-lines go in a block between two `ai-workstation-setup` comment markers: lines the home wrote
-itself stay around the block, a re-run replaces only the block, and a dry run lists each file.
-Outside the block, a section on a generated topic is dropped, so the block is its one copy: its
-heading matches a generated one, alone or followed by a note in brackets (a copy of the main
-home's file, or a hand-written "Helper models (ours)"). The run names each section it drops and
-keeps a backup. Keep your own edits outside the block, under headings of their own. A home added later gets the lines on the next run.
 
 Your own rules that are not generic go in a private rules file outside the clone; see
 [Your private rules](#your-private-rules).
@@ -124,7 +100,6 @@ The first three apply with `PREFS_DECISIONS=both` or `cards`; the starter page a
 | --- | --- | --- |
 | `PREFS_PAGE_CHECK_BEFORE_SEND` | yes | A page is opened in the agent's own browser and checked by screenshot before its link is sent, and the link is always sent. |
 | `PREFS_PAGE_FIRST` | yes | When a decision waits on a page, the page is built and checked first, the link is sent, and the agent stands by until you answer. |
-| `PREFS_PAGE_PICKUP` | no | Not a rule but a timer, asked with `PREFS_DECISIONS=both` or `cards` and only when you go through each question. Every 5 minutes it wakes the Firstmate home that made a review page you answered, so the answer gets collected without you passing it on. Needs Firstmate; on Windows it is set up inside WSL. [Review pages](review-pages.md#automatic-pickup) describes it. |
 | `PREFS_PAGE_PREPARE_NEXT` | no | Asked only when you choose for yourself. With `PREFS_PAGE_FIRST`: while a review page waits for your decision, the agent prepares the next stage but does not start it until you approve. |
 | `PREFS_PAGES_TOGETHER` | yes | While several review pages are in progress, links are held until all open work is done; the pages are checked against each other (each question once, dependencies in order, no clashing recommendations, one set of names) and sent together in the order to take them, with brief status meanwhile. |
 | `PREFS_FLEET_WORKFLOW` | yes | Supervising agents brief workers with a goal, branch and definition of done; workers report only at phase changes and land through a pull request with green checks; review pages are for real decisions and look-and-feel changes, never status or routine choices; permission prompts and command mechanics are never escalated. A task that takes time goes to a worker or helper, and the main session stays on talking with you. Live state is checked before work is called in progress or finished, the next step of a plan starts as soon as one lands, and a wait over 30 minutes is raised within the hour. When you must type in an agent's window, it is named by the labels you see on screen, never internal ids. |
@@ -217,7 +192,6 @@ tested.
 ## Why each preference exists, and where it lives
 
 "Core" is the always-loaded core file. A skill name means the rule loads with that skill.
-Firstmate's `captain.md` holds every rule, wherever it lives here.
 
 | Key | Why it exists | Lives in |
 | --- | --- | --- |
@@ -251,8 +225,8 @@ Firstmate's `captain.md` holds every rule, wherever it lives here.
 | `PREFS_FLEET_WORKFLOW` | Clear briefs, live status and pull requests keep a fleet visible and safe. | running-workers; the status and live-state rules in status-and-away; when a page is used in review-pages |
 | `PREFS_BUILD_WHOLE_GOAL` | A builder fed step by step loops on details and misses the main idea. | running-workers |
 | `PREFS_ROUTE`, `PREFS_TEST_FIRST` | One route and its checks keep software work in order. | running-workers |
-| `PREFS_GLOSSARY_ADR` | One glossary per project keeps the material's terms and parties straight, so an answer about them never lives only in a chat. | Core (and worker briefs) |
-| `PREFS_KUN` | One method loaded at the start keeps every kind of work on its route. | Core (and worker briefs) |
+| `PREFS_GLOSSARY_ADR` | One glossary per project keeps the material's terms and parties straight, so an answer about them never lives only in a chat. | Core |
+| `PREFS_KUN` | One method loaded at the start keeps every kind of work on its route. | Core |
 | `PREFS_PROTOTYPE_CHECK` | You notice a broken layout before the content. | review-pages |
 | `PREFS_MODEL_GUIDE` | Each model follows the briefing style its vendor documents. | running-workers |
 | `PREFS_OWNERSHIP` | Told nothing about ownership, a model adds to the structure it finds and reports nearby problems instead of fixing them; the vendor's sentence changes that, and named steps free routine work where a general "act freely" does not. It costs more tokens and some unasked changes, so it goes only where restructuring is wanted. | running-workers (the sentence and where it goes); the no-go-ahead steps in Core; review-pages; models-and-research; worker briefs |
@@ -272,8 +246,8 @@ Firstmate's `captain.md` holds every rule, wherever it lives here.
 | `PREFS_AUTO_UPDATE_TOOLS` | A routine update you cannot judge from the outside costs you a word each time; a named, checked update with an undo needs no judgment. | running-workers |
 | `PREFS_PUBLIC_REPOS` | A public repository keeps everything it is given, forever. | running-workers |
 | `PREFS_ISSUES` | Finished work that never left the computer looks finished, and nobody notices until it is lost or asked for. | Core; the daily GitHub check in status-and-away |
-| `PREFS_TASTE_PRESET` | An optional starting point for screen taste, review and workflow habits. | Core (and worker briefs) |
-| `PREFS_PRIVATE_RULES` | Your own rules never go in this public repository. | Core, worker briefs and second mates, by heading |
+| `PREFS_TASTE_PRESET` | An optional starting point for screen taste, review and workflow habits. | Core |
+| `PREFS_PRIVATE_RULES` | Your own rules never go in this public repository. | Core, by heading |
 | `SETUP_OVERLAY` | Your own changes to the files this setup writes stay private and are laid over the public text on every run. | Every file the installer writes ([full-workflow.md](full-workflow.md#your-private-overlay)) |
 
 ## The taste preset
@@ -283,8 +257,7 @@ workflow habits the template's author works by, cleaned to generic rules in
 `templates/preferences/taste-preset.md`. It holds only rules no question above writes, such as
 purposeful minimalism, one word per label, one fixed layout frame, treating a comment on a
 review page as something to rework rather than agreement, and strict stage gates. Its
-`Everywhere` lines land in a "Taste preset" section of the core file and of every Firstmate worker
-brief; its `Sessions` lines go to the core file only. Turn it off and re-run the installer to remove them. The
+`Everywhere` lines land in a "Taste preset" section of the core file; its `Sessions` lines go to the core file only. Turn it off and re-run the installer to remove them. The
 recommended set leaves it off, so it is asked only when you go through each preference.
 
 ## Your private rules
@@ -299,9 +272,7 @@ It is plain Markdown. Each `##` heading says where its lines go:
 | Heading | Goes to |
 | --- | --- |
 | `Everywhere` | All three files below |
-| `Sessions` | The core file (`working-preferences.md`) and Firstmate's `data/captain.md` |
-| `Workers` | Firstmate's `config/brief-include.md` (and each local second-mate home's), appended to every worker brief |
-| `Second mates` | Firstmate's `data/captain-shared.md` in the main home, which every second mate reads; written only when there are lines for it |
+| `Sessions` | The core file (`working-preferences.md`) |
 | `Reviewer` | The no-mistakes design review rules (agent-clis, `NO_MISTAKES_PRINCIPLES`), added after the generic ones to every review whose change touches an interface file |
 
 Each `-` or numbered item, or each paragraph, is one rule; a line that follows without a blank
@@ -341,10 +312,6 @@ section at the end of each file (never in a skill), so edit them in your private
   collecting anything and lists which review pages you answered, including pages that workers
   and second mates made. The rules tell agents to run it before calling a page open or
   unanswered. [Review pages](review-pages.md#the-loop) shows how to run it.
-- **Page pickup** (`PREFS_PAGE_PICKUP`, off by default): next to the answered-pages check the
-  module writes `~/.config/ai-workstation-setup/page-pickup.mjs` and a timer that runs it every
-  5 minutes. When you answer a page and no agent collects it, the pickup wakes the Firstmate
-  home that made the page. [Review pages](review-pages.md#automatic-pickup) describes it.
 - **Rules check**: with the Claude Code target the module writes
   `~/.config/ai-workstation-setup/rules-check.mjs`. It lists the correction notes (memory notes
   marked `type: feedback`) newer than the last setup update that no rule file quotes yet, the
@@ -353,11 +320,10 @@ section at the end of each file (never in a skill), so edit them in your private
   is run by an agent when it updates the clone (docs/updating.md, step 6).
 - **GitHub check** (`PREFS_ISSUES`): the module writes
   `~/.config/ai-workstation-setup/github-current/github-current.mjs` and its `config.json`. It
-  compares the newest deliverable of each second mate (and of each `folder` you list) with the
+  compares the newest deliverable of each `folder` you list with the
   last push to its repo or the last update of its Home Repo issue, and looks for clones with
   unpushed commits. It only reads. It flags a project as `BEHIND`, `NO RECORD`, `UNPUSHED`,
-  `REPO GONE` or `UNKNOWN` (the question could not be answered) and then exits 1. A second mate
-  with no entry is expected to have a Home Repo issue labelled `project:<its name>`. Put the
+  `REPO GONE` or `UNKNOWN` (the question could not be answered) and then exits 1. Put the
   exceptions in `config.json`, or in your [private overlay](full-workflow.md#your-private-overlay)
   so a new machine gets them too:
 
@@ -391,7 +357,7 @@ section at the end of each file (never in a skill), so edit them in your private
   smaller window of its own gets an earlier reminder without another hook.
   `CLAUDE_CONTEXT_REMINDER_TEXT` changes what it asks for, such as running a save skill. The
   user-level hook is registered with a `--user` marker. In a project that registers its own
-  reminder (Firstmate's stow reminder), it stays quiet whatever its text, so a session gets one
+  reminder (another project's own stow reminder), it stays quiet whatever its text, so a session gets one
   reminder, not two.
   The hook runs on each prompt and after each tool call (`PostToolUse`), so a long run of tool
   calls that passes the save point is reminded before it reaches compaction. It still reminds

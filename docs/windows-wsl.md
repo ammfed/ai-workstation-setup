@@ -25,8 +25,7 @@ packages their publishers ship.
 | `mcp-servers` | inside WSL | registered with the Claude Code in WSL |
 | `skills` | inside WSL | `~/.claude/skills` in WSL |
 | `backpass` | inside WSL | its schedule uses cron in WSL |
-| `firstmate` | inside WSL | Firstmate needs Linux |
-| `preferences` | inside WSL | the rules file sits with Claude Code and Firstmate |
+| `preferences` | inside WSL | the rules file sits with Claude Code
 | `second-brain` | both, with a bridge | the vault lives in Linux; Obsidian on Windows opens it by its `\\wsl.localhost` path |
 | `clickup` | inside WSL | clickup-axi and its token stay in WSL |
 | `extras` | both, with a bridge | docling, markitdown and llama.cpp in WSL; OpenWhispr on Windows (`wsl` module) |
@@ -72,7 +71,7 @@ The `wsl` module, in order. Each step that cannot go on prints its reason and wh
 7. **systemd** on in `/etc/wsl.conf` (`[boot]` `systemd=true`), then the distribution
    restarts (`wsl --terminate`). Ubuntu from `wsl --install` already has it on.
 8. **git and curl** in Ubuntu, **this template cloned to `~/ai-workstation-setup`** inside
-   Linux, and **`./install.sh --yes`** there (the default modules, Firstmate included).
+   Linux, and **`./install.sh --yes`** there (the default modules).
    While it runs, sudo needs no password: a rule in
    `/etc/sudoers.d/ai-workstation-setup-install` allows it and is removed when the run ends
    (`wsl.exe -u root` already gives your Windows user root, so it adds no access). A run

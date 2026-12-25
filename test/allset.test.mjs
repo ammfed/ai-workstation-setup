@@ -21,14 +21,13 @@ const LATER = [
 ];
 const NOTES = '  Your setup notes are in setup-notes.md in your home folder.';
 
-test('Linux and Mac: the design\'s exact words, with the helper and the Later list', () => {
+test('Linux and Mac: the design\'s exact words, with the Later list', () => {
   for (const system of ['linux', 'macos', 'wsl']) {
-    const lines = allSetLines({ os: system, helperDir: `${home}/firstmate`, home, signIns: later });
+    const lines = allSetLines({ os: system, home, signIns: later });
     assert.deepEqual(lines, [
       ALL_SET,
       '',
       START,
-      '  For several workers at once, type  cd firstmate  then  claude',
       '',
       ...LATER,
       '',
@@ -41,20 +40,13 @@ test('Linux and Mac: the design\'s exact words, with the helper and the Later li
 });
 
 test('Windows: open Claude from the Start menu, no cd line', () => {
-  const lines = allSetLines({ os: 'windows', helperDir: `${home}/firstmate`, home, signIns: later });
+  const lines = allSetLines({ os: 'windows', home, signIns: later });
   assert.deepEqual(lines, [ALL_SET, '', START_WINDOWS, '', ...LATER, '', NOTES]);
   assert.equal(START_WINDOWS, '  To start, open Claude from the Start menu and pick the Code tab.');
 });
 
-test('no helper and nothing left for later: just the start line and the notes', () => {
+test('nothing left for later: just the start line and the notes', () => {
   assert.deepEqual(allSetLines({ os: 'linux', home, signIns: [{ name: 'Claude', wanted: true }] }), [ALL_SET, '', START, '', NOTES]);
-});
-
-test('the helper\'s folder as typed after cd: under home relative, elsewhere whole, spaces quoted', () => {
-  const cd = (dir) => allSetLines({ os: 'linux', helperDir: dir, home })[3];
-  assert.equal(cd(`${home}/work/firstmate`), '  For several workers at once, type  cd work/firstmate  then  claude');
-  assert.equal(cd('/srv/firstmate'), '  For several workers at once, type  cd /srv/firstmate  then  claude');
-  assert.equal(cd(`${home}/my work/fm`), '  For several workers at once, type  cd "my work/fm"  then  claude');
 });
 
 test('something did not work: the first line is replaced, naming it in the screen\'s words', () => {

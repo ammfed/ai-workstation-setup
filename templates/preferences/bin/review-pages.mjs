@@ -2,7 +2,7 @@
 // review-pages: which Lavish review pages the user has answered, read without collecting anything.
 //
 // lavish-axi keeps every session in one state file ($LAVISH_AXI_STATE_DIR/state.json, else
-// ~/.lavish-axi/state.json), whichever agent or Firstmate home made the page. This script only
+// ~/.lavish-axi/state.json), whichever agent made the page. This script only
 // reads that file. It never polls, never calls the Lavish server and never writes, so an answer
 // stays queued for the agent that made the page.
 //
@@ -12,7 +12,7 @@
 // This script reads the page's chat as well, so both show as answered.
 //
 // Usage: node review-pages.mjs [--under <dir>] [--days <n>] [--all] [--json | --count]
-//   --under <dir>  only pages whose file is inside <dir> (for example one Firstmate home)
+//   --under <dir>  only pages whose file is inside <dir> (for example one project folder)
 //   --days <n>     only pages changed in the last <n> days
 //   --all          also pages that ended and hold nothing new (normally left out)
 //   --json         one JSON array instead of text lines

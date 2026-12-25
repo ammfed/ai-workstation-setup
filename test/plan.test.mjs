@@ -93,7 +93,6 @@ const HELLO = `  Hi! This sets up an AI assistant on your computer.
     ✓ Skills that help it plan with you and check its own work
     ✓ Good habits: plain words, and it checks with you before big steps
     ✓ A notes folder it can read and keep tidy, with the Obsidian app
-    ✓ A helper that runs several AI workers for you
 
   Your computer asks for your password once. You sign in at the end.
   After that you can leave it running.`;
@@ -154,7 +153,7 @@ test('typing c opens the picker of parts in plain words, ticked with the recomme
   const picker = prompter.asked[1];
   assert.equal(picker.message, PICKER_LINE);
   assert.equal(PICKER_LINE, 'Choose what to set up. Space ticks or unticks. Enter goes on.');
-  assert.deepEqual(picker.ticked, ['claude', 'tools', 'skills', 'habits', 'notes', 'helper']);
+  assert.deepEqual(picker.ticked, ['claude', 'tools', 'skills', 'habits', 'notes']);
   assert.deepEqual(value.map((m) => m.name), recommended, 'keeping the ticks keeps the recommended set');
 });
 
@@ -171,7 +170,6 @@ test('the picker shows the design parts, recommended first, each heading once', 
     '   [x] Skills',
     '   [x] Good habits',
     '   [x] A notes folder',
-    '   [x] The helper for several workers',
     '  More you can add',
     '   [ ] Talk to it by voice',
     '   [ ] ClickUp tasks',
@@ -187,9 +185,8 @@ test('the picker shows the design parts, recommended first, each heading once', 
   ]);
   const covered = new Set(parts.flatMap((p) => p.modules));
   for (const m of supported) assert.ok(covered.has(m.name), `${m.name} is reachable from the picker`);
-  // On Windows the helper is not offered, and Linux inside Windows shows its own summary.
+  // Linux inside Windows shows its own summary.
   const win = pickerParts(modules.filter((m) => m.platforms.includes('windows')), 'windows');
-  assert.ok(!win.some((p) => p.value === 'helper'));
   assert.ok(win.some((p) => p.label === 'Linux inside Windows with all of this inside it' && !p.recommended));
 });
 
@@ -426,11 +423,6 @@ test('a key two modules ask, and a secret, do not select a module', () => {
   assert.deepEqual(savedSelection(own, synthetic), ['owner-a']);
 });
 
-test('FIRSTMATE_HOME, which other modules read, adds only the module that asks it', () => {
-  const { ctx } = ctxFor({ interactive: false, answers: { FIRSTMATE_HOME: '/x' } });
-  const expected = new Set([...recommended, 'firstmate']);
-  assert.deepEqual(savedSelection(ctx, modules), modules.filter((m) => expected.has(m.name)).map((m) => m.name));
-});
 
 test('a --modules run adds its modules to the saved selection; --save-answers records only its own', () => {
   const { ctx } = ctxFor({ interactive: false, answers: { MODULES: 'core,second-brain' } });
@@ -503,11 +495,11 @@ test('a --modules run with --save-answers records only its own modules', () => {
 });
 
 // Intent: a friend who uses Infinitary installs the recommended set
-// without Firstmate and gets the four hooks Infinitary asks for.
-test('the Infinitary preset is the recommended set without Firstmate, with the four hooks Infinitary asks for', () => {
+// and gets the four hooks Infinitary asks for.
+test('the Infinitary preset is the recommended set, with the four hooks Infinitary asks for', () => {
   const file = path.join(repoRoot, 'answers.infinitary.env');
   const picked = fs.readFileSync(file, 'utf8').match(/^MODULES=(.*)$/m)[1].split(',');
-  assert.deepEqual(picked.sort(), recommended.filter((n) => n !== 'firstmate').sort());
+  assert.deepEqual(picked.sort(), recommended.slice().sort());
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'infinitary-preset-'));
   const r = spawnSync(process.execPath, [path.join(repoRoot, 'lib/installer.mjs'), '--dry-run', '--yes', '--platform', 'linux', '--answers', file], {
     encoding: 'utf8',

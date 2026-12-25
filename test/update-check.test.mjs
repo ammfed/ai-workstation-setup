@@ -240,7 +240,6 @@ const INSTALLED = [
   ['PreToolUse', 'git-guard.mjs', '', 'Bash'],
   ['PreToolUse', 'card-voice.mjs', '', CARD_VOICE_MATCHER],
   ['SessionStart', 'update-check.mjs', ` "${repoRoot}"`],
-  ['UserPromptSubmit', 'firstmate-session-name.mjs', ''],
 ];
 
 test("an installer hook replaces its copy from another home and keeps the person's own hook with the same file name", (t) => {

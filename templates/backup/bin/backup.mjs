@@ -225,32 +225,17 @@ function expandGlob(pattern) {
   return found;
 }
 
-// Second-mate homes from a Firstmate home's data/secondmates.md: "(home: <path>; ...)" per local route.
-function registeredHomes(home) {
-  try {
-    return fs
-      .readFileSync(path.join(home, 'data', 'secondmates.md'), 'utf8')
-      .split('\n')
-      .filter((l) => l.startsWith('- ') && !/\(host:/.test(l))
-      .map((l) => l.match(/\(home: ([^;)]+)[;)]/)?.[1]?.trim())
-      .filter(Boolean);
-  } catch {
-    return [];
-  }
-}
 
 /**
  * The folders and files to back up, each { abs, exclude }. A source is a path (with `*`
- * segments), or { path, parts?, when?, exclude?, registry? }: `parts` are sub-paths taken from
- * each match, `when` a file that must exist in a match, `registry: true` adds every second-mate
- * home the match's data/secondmates.md lists.
+ * segments), or { path, parts?, when?, exclude? }: `parts` are sub-paths taken from each match,
+ * `when` a file that must exist in a match.
  */
 export function resolveSources(sources) {
   const out = [];
   for (const src of sources) {
     const s = typeof src === 'string' ? { path: src } : src;
     let roots = expandGlob(s.path);
-    if (s.registry) roots = [...roots, ...roots.flatMap(registeredHomes).filter((h) => fs.existsSync(h))];
     if (s.when) roots = roots.filter((r) => fs.existsSync(path.join(r, s.when)));
     for (const root of roots) {
       for (const part of s.parts || ['']) {
@@ -261,7 +246,7 @@ export function resolveSources(sources) {
       }
     }
   }
-  // A path listed twice (a glob and the registry) is walked once; the first spec wins.
+  // A path listed twice (a glob and a second spec naming it) is walked once; the first spec wins.
   const seen = new Set();
   return out.filter((s) => (seen.has(s.abs) ? false : seen.add(s.abs)));
 }

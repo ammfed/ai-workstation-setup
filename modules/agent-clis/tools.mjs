@@ -3,7 +3,6 @@ import path from 'node:path';
 import { Skip } from '../../lib/context.mjs';
 
 // Install routes for the agent CLIs, each taken from the tool's upstream README.
-// Shared with the firstmate module, which needs some of them for its backend.
 
 const npm = (pkg) => ({ default: { npm: pkg } });
 
@@ -96,14 +95,14 @@ export const TOOLS = {
   'tasks-axi': {
     name: 'tasks-axi',
     install: npm('tasks-axi'),
-    about: 'task/backlog CLI (firstmate needs it)',
+    about: 'task/backlog CLI',
     check: {
       about: 'adds and lists a task in a scratch backlog',
       cmd: 'tasks-axi add installer-check "installer check" --file "{tmp}/backlog.md"; tasks-axi list --state queued --file "{tmp}/backlog.md"',
       expect: /^count: 1\r?$/m,
     },
   },
-  'quota-axi': { name: 'quota-axi', install: npm('quota-axi'), about: 'agent-provider quota windows (firstmate needs it; Node 22.19+)', minNode: [22, 19], check: versionCheck('quota-axi') },
+  'quota-axi': { name: 'quota-axi', install: npm('quota-axi'), about: 'agent-provider quota windows (Node 22.19+)', minNode: [22, 19], check: versionCheck('quota-axi') },
   ctx7: { name: 'ctx7', install: npm('ctx7'), about: 'Context7 CLI: current library docs for agents', check: versionCheck('ctx7') },
   'notion-axi': { name: 'notion-axi', install: npm('notion-axi'), about: 'Notion for agents (github.com/maximebrmd/notion-axi)', check: versionCheck('notion-axi') },
   'gws-axi': { name: 'gws-axi', install: npm('gws-axi'), about: 'Google Workspace for agents: Gmail, Calendar, Docs, Drive (github.com/JarvusInnovations/gws-axi)', check: versionCheck('gws-axi') },
@@ -125,23 +124,13 @@ export const TOOLS = {
   },
   'no-mistakes': {
     name: 'no-mistakes',
-    about: 'validation pipeline: review, test, push, PR (firstmate needs it)',
+    about: 'validation pipeline: review, test, push, PR',
     install: {
       unix: 'curl -fsSL https://raw.githubusercontent.com/kunchenguid/no-mistakes/main/docs/install.sh | sh',
       windows: 'irm https://raw.githubusercontent.com/kunchenguid/no-mistakes/main/docs/install.ps1 | iex',
     },
     pathHints: ['~/.local/bin', '~/.no-mistakes/bin'],
     check: versionCheck('no-mistakes'),
-  },
-  treehouse: {
-    name: 'treehouse',
-    about: 'disposable git worktree pool for parallel agents',
-    install: {
-      unix: 'curl -fsSL https://kunchenguid.github.io/treehouse/install.sh | sh',
-      windows: 'irm https://kunchenguid.github.io/treehouse/install.ps1 | iex',
-    },
-    pathHints: ['~/.local/bin'],
-    check: versionCheck('treehouse'),
   },
   herdr: {
     name: 'herdr',
@@ -168,7 +157,7 @@ export const TOOLS = {
   pi: {
     name: 'Pi',
     bin: 'pi',
-    about: 'Pi coding agent, a Firstmate harness (github.com/earendil-works/pi; Node 22.19+)',
+    about: 'Pi coding agent, (github.com/earendil-works/pi; Node 22.19+)',
     // packages/coding-agent/README.md: npm with --ignore-scripts, which a normal install does not need scripts for.
     install: npm('--ignore-scripts @earendil-works/pi-coding-agent'),
     minNode: [22, 19],

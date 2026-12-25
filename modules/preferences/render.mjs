@@ -1,7 +1,7 @@
 // Turns preference answers into Markdown rules. Pure: `get(key)` returns an answer.
 // The rules are split by how often a session needs them: a short core file that loads in every
 // session (`renderPreferences`), and five skills that load when their kind of work comes up
-// (`renderPreferenceSkills`). Firstmate's captain.md holds both (`renderCaptain`).
+// (`renderPreferenceSkills`).
 // docs/working-preferences.md lists every rule, why it exists and where it lives.
 
 // A plain-English house style based on Simplified Technical English (ASD-STE100), adapted.
@@ -18,7 +18,7 @@ const STE_RULES = [
   'The house style does not apply to anything written as the user for other people (documents, emails, decks, pull request text): those follow the rules for outward writing.',
 ];
 
-// Rules written both for sessions and for Firstmate's workers, so the two never drift apart.
+// Rules written both for sessions and for worker briefs, so the two never drift apart.
 const TEST_FIRST_RULE =
   'Build product code test-first at the seams the spec names (tdd, codebase-design skills when installed). Prototypes, docs and config are not test-first.';
 // With the pinned copy the skills module keeps (kunPath), sessions read Kun from it instead of
@@ -97,11 +97,6 @@ function imageModelRule(get) {
   return `Where a task needs generated images (posters, slides, scenes, illustrations), use \`${model}\` unless the user names another model for that task. Read its prompting guide first and write prompts the way it says. Brand files never go to the image model; logos are added locally.`;
 }
 
-const bullets = (title, lines) => {
-  const kept = lines.filter(Boolean);
-  return kept.length ? `## ${title}\n\n${kept.map((l) => `- ${l}`).join('\n')}\n` : '';
-};
-
 const PRIVATE_NOTE = "From the user's private rules file. They are changed there and the installer re-run, not edited here.";
 const TASTE_NOTE = "From the template's optional taste preset (PREFS_TASTE_PRESET). Turn it off and re-run the installer to remove these lines.";
 
@@ -109,125 +104,6 @@ const TASTE_NOTE = "From the template's optional taste preset (PREFS_TASTE_PRESE
 function tasteSection(tastePreset, also) {
   const lines = [...(tastePreset?.everywhere ?? []), ...(tastePreset?.[also] ?? [])];
   return lines.length ? `## Taste preset\n\n${TASTE_NOTE}\n\n${lines.map((l) => `- ${l}`).join('\n')}\n` : '';
-}
-
-// Firstmate's config/brief-include.md, appended to every worker brief: the house style for what
-// workers write to firstmate (never the deliverable itself), the vault-first line, the helper-model rule, the standing
-// build rules, the taste preset's Everywhere lines when it is on,
-// and the private Everywhere and Workers lines.
-// Empty when none of them applies.
-export function renderBriefInclude(get, { privateRules, tastePreset, vault, kunPath } = {}) {
-  const parts = [];
-  if (get('PREFS_WRITING_STYLE') === 'ste') {
-    parts.push(
-      [
-        '## Writing style: Simplified Technical English (house style)',
-        '',
-        'Write your status lines, reports, questions and notes for firstmate in this style (based on ASD-STE100, adapted):',
-        ...STE_RULES.slice(1, 8).map((rule, i) => `${i + 1}. ${rule}`),
-        '',
-        'This style does not apply to the deliverable itself when it is written for other people (product copy, user-facing text, documents written as the user, code, commit messages, pull request descriptions): follow the project\'s and the brief\'s own rules there.',
-        '',
-      ].join('\n'),
-    );
-  }
-  parts.push(
-    bullets('Room to work', [
-      get('PREFS_OWNERSHIP') &&
-        'Your task brief says who owns the code. When it says the code is yours, reshape what serves the goal: merge repeated code, fix the problems you find nearby, add tests. When it does not, change what the task needs, fix the bugs your change exposes, and report other problems you find.',
-      get('PREFS_OWNERSHIP') &&
-        `These steps need no go-ahead: ${NO_GO_AHEAD}. The brief's own rules on merging, pushing, destructive actions and decisions still hold.`,
-      get('PREFS_OWNERSHIP') &&
-        'List every change in your report, small ones too, and put any change to how an existing feature behaves on its own line, so the reviewer can find it without reading the whole diff.',
-    ]),
-  );
-  // The worker's side of the long-task brief rule in running-workers (PREFS_MODEL_GUIDE): keep going
-  // through ordinary obstacles and stop only where nothing can move.
-  parts.push(
-    bullets('Finishing work', [
-      get('PREFS_MODEL_GUIDE') &&
-        'Do not stop while you still owe work the brief asked for. Work through ordinary obstacles (errors, timeouts, locked files, empty results, failing tools): diagnose them, then wait and retry, fix the request, or use another tool. Retrying a call that is safe to repeat needs no approval.',
-      get('PREFS_MODEL_GUIDE') &&
-        'Stop only when nothing can move without firstmate or the user, or when a blocker was put there on purpose. Then say plainly what you found. This does not remove the need for a go-ahead on risky or destructive actions.',
-    ]),
-  );
-  parts.push(bullets('Past decisions', [vaultRule(vault)]));
-  parts.push(bullets('Helper models', [namedHelperRule(get), delegateRule(get), imageModelRule(get)]));
-  parts.push(bullets('Building', [get('PREFS_KUN') && kunRule(kunPath), get('PREFS_TEST_FIRST') && TEST_FIRST_RULE, get('PREFS_GLOSSARY_ADR') && GLOSSARY_RULE]));
-  parts.push(tasteSection(tastePreset, 'workers'));
-  const own = [...(privateRules?.everywhere ?? []), ...(privateRules?.workers ?? [])];
-  if (own.length) parts.push(`## Private rules\n\n${PRIVATE_NOTE}\n\n${own.map((l) => `- ${l}`).join('\n')}\n`);
-  return parts.filter(Boolean).join('\n');
-}
-
-// A second-mate home's config/brief-include.md keeps its own lines, so the generated lines go in
-// a marked block: a re-run replaces only the block, and a file without one gets it at the end.
-// The block is the one copy of each generated section. A section of the home's own on the same
-// topic goes, whether a copy of the main home's file (no markers) or a hand-written variant: its
-// heading is a generated one, alone or followed by a note in brackets ("## Helper models (ours)").
-// Two copies of one rule drift apart, and a worker then follows whichever it read last.
-export const BRIEF_BLOCK_START = '<!-- ai-workstation-setup: start of generated lines. A re-run replaces this block; keep your own lines outside it. -->';
-export const BRIEF_BLOCK_END = '<!-- ai-workstation-setup: end of generated lines -->';
-
-function blockBounds(text) {
-  const start = text.indexOf('<!-- ai-workstation-setup: start');
-  const end = text.indexOf(BRIEF_BLOCK_END);
-  if (start === -1 && end === -1) return null;
-  if (start === -1 || end < start) throw new Error('the generated-lines block has a missing or misplaced marker; fix the markers by hand');
-  return { start, end: end + BRIEF_BLOCK_END.length };
-}
-
-// Splits text outside the block into the sections it keeps and the headings of those that go.
-function withoutCopies(text, brief) {
-  const generated = brief.split('\n').filter((l) => l.startsWith('## '));
-  const copy = (heading) => generated.some((g) => heading === g || heading.startsWith(`${g} (`));
-  const parts = text.split(/^(?=## )/m);
-  const dropped = parts.map((part) => part.split('\n')[0]).filter(copy);
-  return { kept: parts.filter((part) => !copy(part.split('\n')[0])).join(''), dropped };
-}
-
-/** Headings of the home's own sections that a merge with `brief` removes as copies. */
-export function briefCopies(current, brief) {
-  const text = String(current || '');
-  const at = blockBounds(text);
-  const outside = at ? [text.slice(0, at.start), text.slice(at.end)] : [text];
-  return outside.flatMap((part) => withoutCopies(part, brief).dropped);
-}
-
-export function mergeBriefBlock(current, brief) {
-  const block = `${BRIEF_BLOCK_START}\n\n${brief.trimEnd()}\n\n${BRIEF_BLOCK_END}\n`;
-  const text = String(current || '');
-  const at = blockBounds(text);
-  if (!at) {
-    const own = withoutCopies(text, brief).kept.trimEnd();
-    return own ? `${own}\n\n${block}` : block;
-  }
-  const before = withoutCopies(text.slice(0, at.start), brief);
-  const after = withoutCopies(text.slice(at.end).replace(/^\n/, ''), brief);
-  // Text with nothing removed keeps its own spacing, so a re-run changes only the block.
-  const head = before.dropped.length ? (before.kept.trimEnd() ? `${before.kept.trimEnd()}\n\n` : '') : text.slice(0, at.start);
-  const tail = after.dropped.length ? (after.kept.trim() ? `\n${after.kept.trimEnd()}\n` : '') : after.kept;
-  return `${head}${block}${tail}`;
-}
-
-// Firstmate's data/captain-shared.md in the main home, which every second mate reads (read-only
-// there): the private Everywhere and Second mates lines. Empty when there are none.
-export function renderCaptainShared(privateRules) {
-  const lines = [...(privateRules?.everywhere ?? []), ...(privateRules?.['second mates'] ?? [])];
-  if (!lines.length) return '';
-  return `# Shared captain preferences
-
-<!-- memory tiers: see the stow skill -->
-
-Main-authoritative: the main Firstmate home owns this file, and every second-mate home gets a
-read-only copy. Do not edit it in a second-mate home. Route a new preference to the main
-Firstmate through a marked status line or a document pointer.
-
-Written by ai-workstation-setup from the Everywhere and Second mates headings of your private
-rules file. Change that file and re-run the installer, which asks before replacing a changed copy.
-
-${lines.map((l) => `- ${l}`).join('\n')}
-`;
 }
 
 // The on-demand skills, in the order the core file lists them. `title` heads the skill file,
@@ -799,18 +675,4 @@ ${homes[name].map(sectionText).join('\n\n')}
 `;
   }
   return out;
-}
-
-// Firstmate's data/captain.md: the core rules and every skill's rules in one file, because a
-// supervisor needs status, review-page and worker rules in almost every turn, and its harness
-// may not load Claude Code skills.
-export function renderCaptain(get, opts = {}) {
-  const homes = placeRules(get, opts);
-  const sections = [
-    ...(homes.core ?? []).map(sectionText),
-    ...Object.entries(PREFERENCE_SKILLS)
-      .filter(([name]) => homes[name])
-      .map(([name, skill]) => `## ${skill.title}\n\n${homes[name].map((s) => `### ${s.title}\n\n${bodyText(s)}`).join('\n\n')}`),
-  ];
-  return `# Working preferences\n\n${HEADER}\n\n${[...sections, ...closingSections(opts)].join('\n\n')}\n`;
 }

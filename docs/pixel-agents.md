@@ -51,8 +51,7 @@ the installed program:
 
 `pixel-office-names` (in `~/.local/bin`) reads the names from
 [herdr](https://github.com/ogulcancelik/herdr): an agent's own name, else its tab label
-(without the prefix in `PIXEL_AGENTS_TAB_PREFIX`, `fm-` by default, which is how Firstmate
-names task tabs, and skipping herdr's numbered tabs), else its workspace label. herdr 0.9
+(without the prefix in `PIXEL_AGENTS_TAB_PREFIX`, empty by default, and skipping herdr's numbered tabs), else its workspace label. herdr 0.9
 reports no name for an agent, so there the tab or workspace label is the name. To see what the
 office will show:
 

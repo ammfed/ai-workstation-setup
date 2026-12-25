@@ -53,62 +53,6 @@ const box = () => {
   return dir;
 };
 
-test('a project whose newest work is over a day ahead of its repo or issue is flagged; one that is current is not', () => {
-  const dir = box();
-  const homes = path.join(dir, 'homes');
-  const registry = [];
-  const mate = (name, days) => {
-    work(path.join(homes, name, 'data'), days);
-    registry.push(`- ${name} - a domain (home: ${path.join(homes, name)}; scope: x; projects: ; added 2026-01-01)`);
-  };
-  mate('repo-behind', 1);
-  mate('repo-current', 1);
-  mate('issue-behind', 0);
-  mate('issue-current', 0);
-  mate('issue-named', 0);
-  mate('no-issue', 0);
-  mate('either', 0);
-  mate('kept-here', 0);
-  registry.push('- far - another machine (host: box; root: /srv; home: /srv/far; scope: x; projects: ; added 2026-01-01)');
-  fs.mkdirSync(path.join(dir, 'fm', 'data'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'fm', 'data', 'secondmates.md'), registry.join('\n'));
-  work(path.join(dir, 'garden'), 0, 'plan.html');
-
-  const lines = inspect(
-    {
-      firstmateHome: path.join(dir, 'fm'),
-      homeRepo: 'you/home',
-      projects: {
-        'repo-behind': { repo: 'you/behind' },
-        'repo-current': { repo: 'you/current' },
-        'issue-named': { label: 'project:other-name' },
-        either: { repo: 'you/behind', label: 'project:either' },
-        garden: { folder: path.join(dir, 'garden') },
-      },
-      localOnly: { 'kept-here': 'on purpose' },
-    },
-    {
-      gh: github({
-        repos: { 'you/behind': 21, 'you/current': 1.5 },
-        // repo-behind has a fresh issue too, which must not hide its stale repo.
-        issues: { 'project:repo-behind': 0, 'project:issue-behind': 3, 'project:issue-current': 0.5, 'project:other-name': 0, 'project:either': 0, 'project:garden': 0 },
-      }),
-    },
-  );
-  assert.deepEqual(states(lines), {
-    'repo-behind': 'BEHIND',
-    'repo-current': 'ok',
-    'issue-behind': 'BEHIND',
-    'issue-current': 'ok',
-    'issue-named': 'ok',
-    'no-issue': 'NO RECORD',
-    either: 'ok',
-    'kept-here': 'local only',
-    garden: 'ok',
-  });
-  assert.deepEqual(lines.filter((l) => l.flagged).map((l) => l.name), ['repo-behind', 'issue-behind', 'no-issue']);
-  assert.match(lines[0].detail, /\(you\/behind\) newest: task[\\/]report\.md$/);
-});
 
 test('work that cannot be compared is flagged as unknown or gone, never as ok', () => {
   const dir = box();

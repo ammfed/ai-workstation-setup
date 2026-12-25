@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Skip, withoutPath } from '../../lib/context.mjs';
 import { placeMarker, setHook } from '../../lib/claude.mjs';
-import { registeredHomes } from '../../lib/firstmate-homes.mjs';
 import { GITLEAKS } from '../claude-code/module.mjs';
 
 // One scheduled pass a day that keeps what you depend on current: fast-forward clean repos,
@@ -79,23 +78,6 @@ export function buildConfig(ctx, base) {
       timeoutMin: 120,
     };
   }
-  if (surfaces.includes('tool-updates')) {
-    // Firstmate's own check, read-only; its "reported once" record is kept here, not in firstmate.
-    config.commands = [
-      {
-        name: 'tool updates',
-        run: 'bin/fm-tool-update-check.sh check',
-        cwd: ctx.get('DAILY_SYNC_FIRSTMATE_DIR'),
-        env: {
-          FM_STATE_OVERRIDE: path.join(base, 'firstmate-state'),
-          FM_TOOL_UPDATE_PROBE_SECS: '20',
-          FM_TOOL_UPDATE_BUDGET_SECS: '90',
-          FM_CHECK_TIMEOUT: '120',
-        },
-        timeoutSec: 180,
-      },
-    ];
-  }
   if (surfaces.includes('sync')) {
     // The ledger module's task sync: a full pass with its settled fixes, then its one status line.
     const script = path.join(ctx.home, '.config', 'ai-workstation-setup', 'ledger', 'sync.mjs');
@@ -119,13 +101,6 @@ export function buildConfig(ctx, base) {
   // silent when there are none. It uses the preferences module's answered-pages check when that
   // is installed, else the plain `lavish-axi` list.
   config.reviewPages = { check: path.join(ctx.home, '.config', 'ai-workstation-setup', 'review-pages.mjs'), days: 14, run: 'lavish-axi' };
-  // Lists open backlog items whose hold date has passed (such as the weekly improvement item), in
-  // the Firstmate home and every second-mate home its registry lists. Read-only.
-  const fmHome = ctx.get('FIRSTMATE_HOME') ?? ctx.answers?.get?.('FIRSTMATE_HOME');
-  if (fmHome) {
-    const home = ctx.path(fmHome);
-    config.backlogs = [home, ...registeredHomes(home)].map((h) => path.join(h, 'data', 'backlog.md'));
-  }
   if (ctx.get('DAILY_SYNC_BACKUP')) {
     const script = path.join(backupDir(ctx), 'backup.mjs');
     (config.commands ??= []).push({ name: 'backup', run: `"${process.execPath}" "${script}" run`, timeoutSec: BACKUP_TIMEOUT_SEC });
@@ -160,11 +135,8 @@ export const INFINITARY_EXCLUDE = [
 /** The backup's config.json: what goes in, where it goes, and what a restore clones first. */
 export function buildBackupConfig(ctx) {
   const tilde = (p) => (p.startsWith(ctx.home + path.sep) ? `~${p.slice(ctx.home.length)}` : p);
-  const fmHome = ctx.get('FIRSTMATE_HOME') ?? ctx.answers?.get?.('FIRSTMATE_HOME');
   const vault = ctx.values?.VAULT_PATH || (ctx.get('DAILY_SYNC_VAULT') ? ctx.get('DAILY_SYNC_VAULT_PATH') : '');
   const sources = [
-    // Firstmate's records, state and config, in its home and every second-mate home its registry lists.
-    ...(fmHome ? [{ path: tilde(ctx.path(fmHome)), parts: ['data', 'state', 'config'], registry: true }] : []),
     '~/.claude/projects/*/memory',
     // Infinitary's own data folder. Its sign-in, key and Secrets folders and the
     // browser caches stay out; the two databases come from snapshots (`databases` below).
@@ -406,21 +378,14 @@ export default {
       key: 'DAILY_SYNC_SURFACES',
       type: 'multi',
       message: 'What else to check (all read-only, except the task sync, which fixes settled drift)',
-      default: (ctx) => ('FIRSTMATE_DIR' in ctx.values ? ['tool-updates'] : []),
+      default: () => [],
       choices: [
-        { value: 'tool-updates', label: "tool-updates - firstmate's watched-tools update check (reports, never installs)" },
         { value: 'sync', label: "sync - the task sync's daily check (ledger module): fixes settled drift, reports one line" },
         { value: 'clickup', label: 'clickup - the lists you expect in a ClickUp space, read with clickup-axi' },
         { value: 'ticktick', label: 'ticktick - the lists you expect in TickTick, read with a command you give' },
       ],
-    },
-    {
-      key: 'DAILY_SYNC_FIRSTMATE_DIR',
-      type: 'text',
-      path: true,
-      message: 'Firstmate clone that holds bin/fm-tool-update-check.sh',
-      default: (ctx) => ctx.values.FIRSTMATE_DIR || '~/firstmate',
-      when: (ctx) => ctx.get('DAILY_SYNC_SURFACES').includes('tool-updates'),
+      // tool-updates was Firstmate's watched-tools check; a saved choice of it is dropped.
+      retired: { 'tool-updates': '' },
     },
     {
       key: 'DAILY_SYNC_CLICKUP_WORKSPACE',
@@ -461,7 +426,7 @@ export default {
     {
       key: 'DAILY_SYNC_BACKUP',
       type: 'confirm',
-      message: 'Back up your records encrypted to a private repository every day (Firstmate homes, Claude Code memory, installer answers)? Linux, macOS and WSL',
+      message: 'Back up your records encrypted to a private repository every day (Infinitary data, Claude Code memory, installer answers)? Linux, macOS and WSL',
       default: false,
     },
     {
@@ -490,7 +455,7 @@ export default {
       key: 'DAILY_SYNC_NOTIFY',
       type: 'text',
       message: 'Command that receives the report on stdin when something changed, needs you or failed (empty: report file only)',
-      default: (ctx) => (ctx.values.FIRSTMATE_DIR ? `"${path.join(ctx.values.FIRSTMATE_DIR, 'bin', 'fm-inbox.sh')}" note -` : ''),
+      default: '',
     },
     { key: 'DAILY_SYNC_MODEL', type: 'text', message: 'Command for one short model call per new drift item it cannot settle (empty: never call a model)', default: DEFAULT_MODEL },
     {
@@ -511,8 +476,6 @@ export default {
     await ctx.step('script and config', async () => {
       await ctx.writeFile(script, ctx.template('daily-sync/bin/daily-sync.mjs'), { onConflict: 'ask', mode: 0o755 });
       await ctx.writeFile(configFile, `${JSON.stringify(buildConfig(ctx, base), null, 2)}\n`, { onConflict: 'ask' });
-      // Where the tool-update check keeps its "already reported" record, instead of firstmate's own state.
-      if (surfaces.includes('tool-updates')) ctx.mkdir(path.join(base, 'firstmate-state'));
     });
 
     if (surfaces.includes('clickup')) {

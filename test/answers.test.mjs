@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'answers-test-'));
 const vault = path.join(tmp, 'kept-vault');
-const firstmateDir = path.join(tmp, 'kept-firstmate');
+const ledgerDir = path.join(tmp, 'kept-ledger');
 
 function install(...args) {
   const r = spawnSync(process.execPath, [path.join(repoRoot, 'lib/installer.mjs'), '--dry-run', '--yes', '--platform', 'linux', ...args], {
@@ -42,7 +42,7 @@ test('saved answers: kept, new asked, removed dropped, secrets never saved', () 
       'MODULES=core,second-brain',
       `VAULT_PATH=${vault}`,
       'VAULT_LANGS=en,fr',
-      `FIRSTMATE_DIR=${firstmateDir}`, // a module not selected this run
+      `LEDGER_HOME=${ledgerDir}`, // a module not selected this run
       'QUESTION_REMOVED_UPSTREAM=yes',
       'CLICKUP_TOKEN=placeholder', // a secret: must never be saved
       '',
@@ -58,7 +58,7 @@ test('saved answers: kept, new asked, removed dropped, secrets never saved', () 
   assert.equal(saved.MODULES, 'core,second-brain');
   assert.equal(saved.VAULT_PATH, vault);
   assert.equal(saved.VAULT_LANGS, 'en,fr');
-  assert.equal(saved.FIRSTMATE_DIR, firstmateDir);
+  assert.equal(saved.LEDGER_HOME, ledgerDir);
   assert.ok('VAULT_RAW_DIR' in saved, 'a new question is answered and saved');
   assert.ok(!('QUESTION_REMOVED_UPSTREAM' in saved));
   assert.ok(!('CLICKUP_TOKEN' in saved));
