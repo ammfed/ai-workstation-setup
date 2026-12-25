@@ -669,7 +669,7 @@ function revList(dir, wants, haves, args = []) {
 }
 
 /** The refs whose own commits add a secret-named file or one the secret scan flags. */
-function refsWithSecrets(config, dir, refs, haves, work, log) {
+function refsWithSecrets(config, dir, refs, haves, log) {
   // Each line is "<sha>" or "<sha> <path>".
   const listed = revList(dir, refs.map((r) => r.sha), haves, ['--objects']).map((l) => [l.split(' ')[0], l.split(' ').slice(1).join(' ')]);
   const types = run('git', ['-C', dir, 'cat-file', '--batch-check=%(objecttype) %(objectsize)'], { stdio: ['pipe', 'pipe', 'pipe'], input: listed.map(([sha]) => sha).join('\n') + '\n' }).out.split('\n');
@@ -729,7 +729,7 @@ function refBundles(config, paths, log) {
         done = null;
       }
       if (!done) {
-        const held = missing.length ? refsWithSecrets(config, repo, refs, haves, dir, log).map((r) => r.name) : [];
+        const held = missing.length ? refsWithSecrets(config, repo, refs, haves, log).map((r) => r.name) : [];
         const keep = refs.filter((r) => !held.includes(r.name));
         const packed = keep.length > 0 && revList(repo, keep.map((r) => r.sha), haves, ['--objects']).length > 0;
         if (packed) {

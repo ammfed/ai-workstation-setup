@@ -689,8 +689,6 @@ function mateBriefs(backlogFile) {
 
 // ---------------------------------------------------------------- commands and versions
 
-// A command that prints nothing when all is well and one line per finding when not, such as
-// a tool-update check. Its output is reported again only when it changes.
 // Infinitary keeps one sealed record per secret under values/, in its Secrets folder or, after a
 // restore, under recovered/<id>/. Adding, replacing or removing one changes that folder. Its use
 // history changes on every use and says nothing about what a backup holds. Only names and times
@@ -733,6 +731,8 @@ function secretsBackup(spec) {
   }
 }
 
+// A command that prints nothing when all is well and one line per finding when not, such as
+// a tool-update check. Its output is reported again only when it changes.
 function command(c) {
   if (dryRun) return log(`dry  ${c.name}: would run ${c.run}`);
   const r = sh(c.run, { cwd: c.cwd ? expandHome(c.cwd) : undefined, env: expandEnv(c.env), timeoutSec: Number(c.timeoutSec) || 300 });

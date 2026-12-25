@@ -198,5 +198,6 @@ restore notes. No file is encrypted again when holders change.
 - `node ~/.config/ai-workstation-setup/backup/backup.mjs verify --identity <key file>` compares
   this machine with the last backup.
 - The daily report asks you for a new Secrets backup when `backup/infinitary-export/` holds no
-  `*.infinitary-recovery` file, or one older than the last change to your Secrets.
+  `*.infinitary-recovery` file, or one older than the last change to your Secrets. After a restore
+  it asks too, because restoring your Secrets writes them anew.
 - Do one test restore into a throwaway virtual machine before you need it for real.
