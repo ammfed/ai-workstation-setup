@@ -89,6 +89,17 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
   write('.fm/data/answers.env', 'MODULES=core\n');
   write('.fm/data/old/answers.env', 'FLAG-ME\n');
   write('.fm/data/api-token.txt', 'nothing\n');
+  // Intent (keep a design system's files named like secrets): a tokens/ folder and a SecretsTab
+  // component, as in the design skill the Infinitary app ships. Real key and token files stay out:
+  // a data file in such a folder, token and client-secret files, a sign-in folder, and a document
+  // named for the passwords it holds.
+  write('.fm/data/design/tokens/colors.css', ':root { --accent: #2f6fde; }\n');
+  write('.fm/data/design/components/secrets/SecretsTab.prompt.md', '# Secrets tab\n');
+  write('.fm/data/design/tokens/github', 'nothing\n');
+  write('.fm/data/token.json', '{}\n');
+  write('.fm/data/client_secret.json', '{}\n');
+  write('.fm/data/auth/session.json', '{}\n');
+  write('.fm/data/secrets/passwords.md', 'nothing\n');
   write('.fm/data/leak.md', `key ghp_${'A1b2C3d4'.repeat(5)}\n`);
   write('.fm/data/flagged.md', 'FLAG-ME\n');
   write('.fm/data/node_modules/x/index.js', 'x\n');
@@ -138,6 +149,10 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
   assert.ok(!plan.leftOut.secretName.includes('.fm/data/answers.env'));
   assert.ok(plan.leftOut.secretName.includes('.fm/data/.env'));
   assert.ok(plan.leftOut.secretName.includes('.fm/data/api-token.txt'));
+  // A folder left out for its name is listed, not the files in it.
+  const leftOutForName = (p) => plan.leftOut.secretName.some((q) => `.fm/data/${p}` === q || `.fm/data/${p}`.startsWith(`${q}/`));
+  for (const p of ['design/tokens/colors.css', 'design/components/secrets/SecretsTab.prompt.md']) assert.ok(!leftOutForName(p), p);
+  for (const p of ['design/tokens/github', 'token.json', 'client_secret.json', 'auth/session.json', 'secrets/passwords.md']) assert.ok(plan.leftOut.secretName.includes(`.fm/data/${p}`), p);
   assert.deepEqual(plan.leftOut.tooLarge.map((t) => t.p), ['.fm/data/huge.bin']);
   assert.equal(plan.checkouts.length, 1);
   assert.equal(plan.checkouts[0].url, 'https://git.example.invalid/tool.git');
@@ -197,7 +212,8 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
   assert.equal(fs.readFileSync(path.join(to, '.fm/data/merged/c.txt'), 'utf8'), 'three\n');
   assert.ok(fs.existsSync(path.join(to, '.fm/data/merged/.git/HEAD')));
   assert.ok(!fs.existsSync(path.join(to, '.fm/data/old/answers.env')));
-  for (const gone of ['.env', 'api-token.txt', 'leak.md', 'flagged.md', 'node_modules', 'huge.bin', 'archive-old']) assert.ok(!fs.existsSync(path.join(to, '.fm/data', gone)), gone);
+  for (const gone of ['.env', 'api-token.txt', 'leak.md', 'flagged.md', 'node_modules', 'huge.bin', 'archive-old', 'design/tokens/github', 'token.json', 'client_secret.json', 'auth/session.json', 'secrets/passwords.md']) assert.ok(!fs.existsSync(path.join(to, '.fm/data', gone)), gone);
+  for (const kept of ['design/tokens/colors.css', 'design/components/secrets/SecretsTab.prompt.md']) assert.deepEqual(fs.readFileSync(path.join(to, '.fm/data', kept)), fs.readFileSync(path.join(home, '.fm/data', kept)), kept);
 
   // A changed file shows up in verify, and the next run stores only it.
   write('.fm/data/notes.md', 'changed\n', 0o640);
