@@ -517,6 +517,92 @@ test('unchanged submodules of a re-cloned checkout come back at their recorded c
   assert.match(verify().stdout, / 0 difference/);
 });
 
+test('a linked worktree or submodule copied whole comes back as a working repository of its own', { skip }, () => {
+  // Intent (a folder copied whole whose .git file points at a git folder the backup does not hold
+  // restores as a working git folder): `code/app-feature` is a linked worktree of a re-cloned
+  // checkout, on a branch with a commit only here; `wt/loose` is one detached at a commit only
+  // here, of a repository with no remote outside every source; `vendor/mod` is a submodule with
+  // an unpushed commit whose git folder, in the checkout's .git/modules, lies outside its source.
+  // Each must come back at its commit and branch, with the same changes, into another root.
+  // Intent (a restored checkout does not keep listing a worktree that came back as its own
+  // repository): `code/solo` has no remote, so it is copied whole, with `code/solo-wt` beside it.
+  fakeRemotes();
+  sh('git init -q --bare -b main remotes/wapp.git && git clone -q https://git.example.invalid/wapp.git wappseed && cd wappseed && echo app > app.txt && git add . && git commit -qm app && git push -q origin main');
+  const app = path.join(home, 'code/app');
+  sh(`git clone -q https://git.example.invalid/wapp.git "${app}" && git -C "${app}" worktree add -q -b feature ../app-feature`);
+  const feature = path.join(home, 'code/app-feature');
+  sh('echo feature > feature.txt && git add . && git commit -qm feature && echo changed >> app.txt && echo scratch > scratch.md', feature);
+  const solo = path.join(home, 'code/solo');
+  sh(`git init -q -b main "${solo}" && cd "${solo}" && echo solo > solo.txt && git add . && git commit -qm solo && git worktree add -q -b side ../solo-wt && cd ../solo-wt && echo side > side.txt && git add . && git commit -qm side`);
+  const lib = path.join(home, 'hidden/lib');
+  const loose = path.join(home, 'wt/loose');
+  sh(`git init -q -b main "${lib}" && cd "${lib}" && echo one > lib.txt && git add . && git commit -qm one && echo two > lib.txt && git commit -qam two && git worktree add -q --detach "${loose}" && cd "${loose}" && echo three > lib.txt && git commit -qam three`);
+  sh('git init -q --bare -b main remotes/wlib.git && git clone -q https://git.example.invalid/wlib.git wlibseed && cd wlibseed && echo lib > mod.txt && git add . && git commit -qm lib && git push -q origin main');
+  sh('git init -q --bare -b main remotes/wouter.git && git clone -q https://git.example.invalid/wouter.git wouterseed && cd wouterseed && echo outer > outer.txt && git submodule add -q https://git.example.invalid/wlib.git vendor/mod && git commit -qm outer && git push -q origin main');
+  const mod = path.join(home, 'sub/proj/vendor/mod');
+  sh(`git clone -q --recurse-submodules https://git.example.invalid/wouter.git "${path.join(home, 'sub/proj')}" && cd "${mod}" && git checkout -q main && echo mine > mod.txt && git commit -qam mine`);
+  const repos = { 'code/app-feature': feature, 'code/solo-wt': path.join(home, 'code/solo-wt'), 'wt/loose': loose, 'sub/proj/vendor/mod': mod };
+  const was = Object.fromEntries(
+    Object.entries(repos).map(([p, dir]) => [p, { head: sh('git rev-parse HEAD', dir), branch: spawnSync('git', ['-C', dir, 'symbolic-ref', '--short', '-q', 'HEAD'], { env, encoding: 'utf8' }).stdout.trim(), status: sh('git status --porcelain', dir), log: sh('git log --format=%H', dir) }]),
+  );
+  assert.equal(was['code/app-feature'].status, 'M app.txt\n?? scratch.md');
+  assert.equal(was['wt/loose'].branch, '');
+
+  sh('age-keygen -o wt-holder.txt 2>/dev/null');
+  const cfg = path.join(tmp, 'wt-config.json');
+  fs.writeFileSync(cfg, JSON.stringify({ store: path.join(tmp, 'wt-store'), state: path.join(tmp, 'wt-state'), sources: ['~/code', '~/sub/proj/vendor', '~/wt/loose'], gitleaks: fakeGitleaks, skipMetered: false }));
+  const engine = (...args) => spawnSync(process.execPath, [script, ...args, '--config', cfg], { env, encoding: 'utf8' });
+  const identity = ['--identity', path.join(tmp, 'wt-holder.txt')];
+  assert.equal(engine('init-key', '--holder', sh('age-keygen -y wt-holder.txt')).status, 0);
+  const ran = engine('run');
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.equal(ran.stdout, '');
+  const plan = JSON.parse(engine('plan', ...identity).stdout);
+  assert.deepEqual(plan.checkouts.map((c) => c.p), ['code/app']);
+  assert.deepEqual(
+    plan.rebuilt.map((r) => [r.p, r.url, r.head, r.branch]).sort(),
+    [
+      ['code/app-feature', 'https://git.example.invalid/wapp.git', was['code/app-feature'].head, 'feature'],
+      ['code/solo-wt', '', was['code/solo-wt'].head, 'side'],
+      ['sub/proj/vendor/mod', 'https://git.example.invalid/wlib.git', was['sub/proj/vendor/mod'].head, 'main'],
+      ['wt/loose', '', was['wt/loose'].head, ''],
+    ],
+  );
+
+  const to = path.join(tmp, 'wt-restored');
+  const restored = engine('restore', ...identity, '--root', to);
+  assert.equal(restored.status, 0, restored.stderr);
+  assert.match(restored.stdout, /1 checkout\(s\) cloned, .* 4 git folder\(s\) made anew/);
+  for (const [p, w] of Object.entries(was)) {
+    const dir = path.join(to, p);
+    assert.ok(fs.lstatSync(path.join(dir, '.git')).isDirectory(), `${p}/.git is a folder`);
+    assert.equal(sh('git rev-parse HEAD', dir), w.head, p);
+    assert.equal(spawnSync('git', ['-C', dir, 'symbolic-ref', '--short', '-q', 'HEAD'], { env, encoding: 'utf8' }).stdout.trim(), w.branch, p);
+    assert.equal(sh('git status --porcelain', dir), w.status, p);
+    assert.equal(sh('git log --format=%H', dir), w.log, p);
+  }
+  assert.equal(fs.readFileSync(path.join(to, 'code/app-feature/app.txt'), 'utf8'), 'app\nchanged\n');
+  assert.equal(fs.readFileSync(path.join(to, 'code/app-feature/scratch.md'), 'utf8'), 'scratch\n');
+  assert.equal(fs.readFileSync(path.join(to, 'wt/loose/lib.txt'), 'utf8'), 'three\n');
+  assert.equal(fs.readFileSync(path.join(to, 'sub/proj/vendor/mod/mod.txt'), 'utf8'), 'mine\n');
+  assert.equal(sh('git config --get remote.origin.url', path.join(to, 'sub/proj/vendor/mod')), 'https://git.example.invalid/wlib.git');
+  const verify = () => engine('verify', ...identity, '--root', to);
+  assert.match(verify().stdout, / 0 difference/);
+  // The checkout copied whole lists only itself, so the worktree's branch can be checked out there.
+  assert.equal(sh('git worktree list --porcelain', path.join(to, 'code/solo')).split('\n').filter((l) => l.startsWith('worktree ')).length, 1);
+  sh('git checkout -q side', path.join(to, 'code/solo'));
+  const before = sh(`find "${path.join(tmp, 'wt-store/blobs')}" -name "*.age" | wc -l`);
+  const again = engine('run');
+  assert.equal(again.status, 0, again.stderr);
+  assert.equal(again.stdout, '');
+  assert.equal(sh(`find "${path.join(tmp, 'wt-store/blobs')}" -name "*.age" | wc -l`), before);
+  // verify names a rebuilt folder whose commit is no longer the backed-up one.
+  sh('git checkout -q --detach HEAD~1', path.join(to, 'code/app-feature'));
+  const moved = verify();
+  assert.equal(moved.status, 1);
+  assert.match(moved.stdout, new RegExp(`code/app-feature: git folder at ${sh('git rev-parse --short=12 HEAD~1', feature)}, was ${was['code/app-feature'].head.slice(0, 12)}`));
+});
+
 test('a second backup run started while one is going does nothing', { skip }, () => {
   // Intent: the backup-only runs between daily passes never run over another one.
   const cfg = path.join(tmp, 'lock-config.json');

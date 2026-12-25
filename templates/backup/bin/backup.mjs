@@ -31,6 +31,14 @@
 // restore fetches it again at the commit its checkout records; one whose commit no remote has is
 // copied whole with its git data instead.
 //
+// A folder copied whole whose .git is a pointer file to git data the backup does not hold (a
+// linked worktree, whose commits live in the checkout it was added from, or a submodule whose
+// .git/modules folder is outside the source) comes back as a repository of its own: its remote,
+// branch and commit are recorded, the refs step below packs the commits its remote lacks (all of
+// HEAD's history when it has none), and a restore makes a new .git folder there from them. A
+// copied .git folder leaves out its list of linked worktrees, so a restored checkout does not
+// claim one.
+//
 // A clone brings back only what the remote has. So for each checkout and `repos` entry with a
 // remote, the git refs that are only here (unpushed branches and tags, the stash, and any other
 // namespace such as refs/infinitary/*) are recorded with a pack of the commits the remote does
@@ -116,6 +124,10 @@ export const EXPORT_KEPT = '*.infinitary-recovery';
 // Branch names are file and folder names under .git/refs (a submodule's under .git/modules/<name>/refs);
 // a branch called "secrets" is not a secret.
 const GIT_REFS = /(^|\/)\.git\/(modules\/.+\/)?(refs\/|logs\/refs\/|packed-refs$)/;
+// A copied git folder's record of its linked worktrees. Each linked worktree in the backup comes
+// back as a repository of its own, so a restored checkout must not still list it: git would
+// refuse to check out a branch that worktree has.
+const GIT_WORKTREES = /(^|\/)\.git\/(modules\/.+\/)?worktrees$/;
 // A SQLite database's side files; backed up only through its snapshot.
 const SQLITE_SIDE = /-(wal|shm|journal)$/;
 
@@ -335,6 +347,7 @@ function walk(config, log) {
   const isBulk = nameMatcher(config.exclude);
   const entries = new Map();
   const checkouts = [];
+  const rebuilt = [];
   const excluded = { secretName: [], tooLarge: [], other: 0 };
   const rel = (abs) => path.relative(HOME, abs).split(path.sep).join('/');
   const addDirChain = (abs) => {
@@ -358,6 +371,7 @@ function walk(config, log) {
     if (!isDir && SQLITE_SIDE.test(name) && snapshotSrc.has(r.replace(SQLITE_SIDE, ''))) return (excluded.other += 1);
     if (!src.keepAll && !(!isDir && PLAIN_NAMES.includes(name)) && !GIT_REFS.test(r) && nameFilter.leftOut(r, name, isDir, inWordFolder)) return excluded.secretName.push(r);
     if (inSrc && (isBulk(inSrc, name, isDir) || nameMatcher(src.exclude)(inSrc, name, isDir))) return (excluded.other += 1);
+    if (isDir && GIT_WORKTREES.test(r)) return (excluded.other += 1);
     if (st.isSymbolicLink()) {
       entries.set(r, { p: r, t: 'l', l: fs.readlinkSync(abs), mt: Math.floor(st.mtimeMs) });
       return;
@@ -388,12 +402,20 @@ function walk(config, log) {
           only = changedTree([...found.co.changed, ...found.alone]);
           names = [...only.keys()];
         } else {
-          // Copied whole, but a submodule's .git is a pointer file: its git data sits in the outer
-          // checkout's .git/modules, which is cloned again and not copied. Walk that folder too, or
-          // a restore brings back the pointer without the commits. Only inside the source, so the
-          // walk never reaches past it.
-          const gitdir = gitDirBehind(abs, src.abs);
-          if (gitdir && !entries.has(rel(gitdir))) visit(gitdir, src, fs.lstatSync(gitdir), inWordFolder);
+          // Copied whole, but its .git may be a pointer file to git data elsewhere, which the
+          // backup may not hold: an outer checkout's .git is cloned again, not copied.
+          const behind = gitDirBehind(abs, src.abs);
+          if (behind?.own && behind.inSource) {
+            // A submodule's own git folder (the outer checkout's .git/modules/<name>) inside the
+            // source is walked too, and the restore writes it where the relative pointer expects it.
+            if (!entries.has(rel(behind.inSource))) visit(behind.inSource, src, fs.lstatSync(behind.inSource), inWordFolder);
+          } else if (behind) {
+            // A linked worktree, whose commits live in the checkout it was added from, or a git
+            // folder outside the source: the restore makes a git folder of its own there instead,
+            // so the pointer is left out.
+            rebuilt.push(rebuildOf(abs, r, behind.own));
+            names = names.filter((n) => n !== '.git');
+          }
         }
       }
     }
@@ -425,7 +447,7 @@ function walk(config, log) {
     addDirChain(path.dirname(live));
     entries.set(p, { p, t: 'f', m: fs.statSync(live).mode & 0o7777, mt: Math.floor(st.mtimeMs), s: st.size, ino: st.ino, dev: st.dev });
   }
-  return { entries, checkouts, excluded, roots: roots.map((s) => rel(s.abs)) };
+  return { entries, checkouts, rebuilt, excluded, roots: roots.map((s) => rel(s.abs)) };
 }
 
 /**
@@ -447,9 +469,11 @@ function onRemote(abs, head) {
 }
 
 /**
- * The git folder a .git pointer file in `abs` leads to, as a path under `root`, or null when .git
- * is a folder or the pointer leads outside `root` or nowhere. git answers with the real path, so
- * both sides are compared as real paths.
+ * The git folder a .git pointer file in `abs` leads to: { inSource, own }. `inSource` is its path
+ * under `root`, or null when it lies outside. `own` is false for a linked worktree's git folder,
+ * which holds only its HEAD and index: its commits and branches are in the checkout it was added
+ * from (its `commondir`). Null when .git is a folder or git cannot follow the pointer. git answers
+ * with the real path, so both sides are compared as real paths.
  */
 function gitDirBehind(abs, root) {
   try {
@@ -461,7 +485,25 @@ function gitDirBehind(abs, root) {
   if (!dir || !fs.existsSync(dir)) return null;
   const realRoot = fs.realpathSync(root);
   const inside = path.relative(realRoot, fs.realpathSync(dir));
-  return inside && !inside.startsWith('..') && !path.isAbsolute(inside) ? path.join(root, inside) : null;
+  const inSource = inside && !inside.startsWith('..') && !path.isAbsolute(inside) ? path.join(root, inside) : null;
+  return { inSource, own: !fs.existsSync(path.join(dir, 'commondir')) };
+}
+
+/**
+ * The record of a folder copied whole whose git folder the restore makes anew: { p, url, head,
+ * branch, own }. `url` is '' when its remote is a local path or missing, which a new machine
+ * would not have; the refs step then packs all of HEAD's history. `own` (false for a linked
+ * worktree, whose branches are those of another checkout) is for the refs step only.
+ */
+function rebuildOf(abs, r, own) {
+  const url = git(abs, ['config', '--get', 'remote.origin.url']).out.trim();
+  return {
+    p: r,
+    url: url && !/^(\/|\.|file:)/.test(url) ? url : '',
+    head: git(abs, ['rev-parse', '--verify', '-q', 'HEAD']).out.trim(),
+    branch: git(abs, ['symbolic-ref', '--short', '-q', 'HEAD']).out.trim(),
+    own,
+  };
 }
 
 /** Paths relative to a checkout as a tree: folder name to the names under it, null for a listed file or folder. */
@@ -732,13 +774,15 @@ const tableOf = (text) => new Map(text.split('\n').filter(Boolean).map((l) => l.
 /**
  * The refs of one clone that a fresh clone of its origin would not bring back ({ name, sha }), and
  * the commits that clone would have (`haves`), so only what is missing is packed. When the remote
- * does not answer, its remote-tracking refs stand in for it.
+ * does not answer, its remote-tracking refs stand in for it. With `remote` false the restore has
+ * no remote to fetch from, so nothing counts as there. With `headOnly`, only the branch HEAD names
+ * (or a detached HEAD) is listed: a linked worktree shares the other branches with its checkout.
  */
-export function localRefs(dir) {
+export function localRefs(dir, { remote: useRemote = true, headOnly = false } = {}) {
   const list = git(dir, ['for-each-ref', '--format=%(objectname) %(refname) %(symref)']);
   if (list.code !== 0) throw new Error(list.err.trim().split('\n').at(-1));
   const tracking = new Map();
-  const local = [];
+  let local = [];
   for (const line of list.out.split('\n').filter(Boolean)) {
     const [sha, name, symref] = line.split(' ');
     if (symref) continue;
@@ -746,8 +790,12 @@ export function localRefs(dir) {
       if (name.startsWith('refs/remotes/origin/')) tracking.set(`refs/heads/${name.slice('refs/remotes/origin/'.length)}`, sha);
     } else local.push({ name, sha });
   }
-  const ls = git(dir, ['ls-remote', 'origin'], { timeout: 60_000 });
-  const remote = ls.code === 0 ? tableOf(ls.out) : tracking;
+  if (headOnly) {
+    const mine = git(dir, ['symbolic-ref', '-q', 'HEAD']).out.trim();
+    local = local.filter((r) => r.name === mine);
+  }
+  const ls = useRemote ? git(dir, ['ls-remote', 'origin'], { timeout: 60_000 }) : null;
+  const remote = !useRemote ? new Map() : ls.code === 0 ? tableOf(ls.out) : tracking;
   // A branch the remote moved past what was fetched is not here to compare: its remote-tracking
   // ref is the newest commit of it this clone knows.
   const known = (name) => (hasObject(dir, remote.get(name)) ? remote.get(name) : tracking.get(name));
@@ -808,12 +856,13 @@ function refsWithSecrets(config, dir, refs, haves, log) {
 }
 
 /**
- * The refs to put back in each cloned checkout and `repos` entry: [{ p, refs, held, pack }]. `pack`
+ * The refs to put back in each cloned checkout, `repos` entry and folder whose git folder is made
+ * anew: [{ p, refs, held, pack }]. `options` holds localRefs options by path. `pack`
  * names a file in state/refs with the git objects the remote does not have. It is kept and reused
  * while the same commits are missing from the remote, because packing again can give other bytes,
  * which a later run would upload as new.
  */
-function refBundles(config, paths, log) {
+function refBundles(config, paths, log, options = new Map()) {
   const dir = path.join(config.state, 'refs');
   fs.mkdirSync(dir, { recursive: true });
   const used = new Set();
@@ -821,7 +870,7 @@ function refBundles(config, paths, log) {
   for (const p of [...new Set(paths)].sort()) {
     const repo = path.join(HOME, p);
     try {
-      const { refs, haves } = localRefs(repo);
+      const { refs, haves } = localRefs(repo, options.get(p));
       if (!refs.length) continue;
       const wants = refs.map((r) => r.sha);
       // Commits and tag objects: with the wanted refs, they say what the pack has to hold.
@@ -1185,9 +1234,10 @@ async function backupRun() {
     return 0;
   }
   snapshotDatabases(config, log);
-  const { entries, checkouts, excluded, roots } = walk(config, log);
+  const { entries, checkouts, rebuilt, excluded, roots } = walk(config, log);
   const repos = repoPlan(config);
-  const cloned = [...checkouts.map((c) => c.p), ...repos.filter((r) => !r.missing && r.url).map((r) => r.p)];
+  const cloned = [...checkouts.map((c) => c.p), ...repos.filter((r) => !r.missing && r.url).map((r) => r.p), ...rebuilt.map((r) => r.p)];
+  const refOptions = new Map(rebuilt.map((r) => [r.p, { remote: Boolean(r.url), headOnly: !r.own }]));
   const cache = loadCache(config) || {};
   const salt = cache.salt || crypto.randomBytes(32).toString('hex');
   const known = cache.files || {};
@@ -1239,7 +1289,8 @@ async function backupRun() {
       for (const p of excluded.secretName) console.log(`left out (secret name): ${p}`);
       for (const t of excluded.tooLarge) console.log(`left out (${(t.size / MB).toFixed(0)} MB): ${t.p}`);
       for (const c of checkouts) console.log(`re-clone: ${c.p} ${c.url} ${c.head.slice(0, 12)} (${c.changed.length} changed, ${c.deleted.length} deleted, ${c.submodules.length} unchanged submodule(s) to fetch)`);
-      for (const p of new Set(cloned)) for (const r of localRefs(path.join(HOME, p)).refs) console.log(`ref only here: ${p} ${r.name} ${r.sha.slice(0, 12)}`);
+      for (const r of rebuilt) console.log(`new git folder: ${r.p} ${r.url || '(no remote)'} ${r.head.slice(0, 12)}`);
+      for (const p of new Set(cloned)) for (const r of localRefs(path.join(HOME, p), refOptions.get(p)).refs) console.log(`ref only here: ${p} ${r.name} ${r.sha.slice(0, 12)}`);
       // Where the new bytes are: by folder (index shard) and by file kind.
       const byShard = new Map();
       const byKind = new Map();
@@ -1257,7 +1308,7 @@ async function backupRun() {
   }
 
   ensureStore(config);
-  const bundles = refBundles(config, cloned, log);
+  const bundles = refBundles(config, cloned, log, refOptions);
   for (const bundle of bundles) {
     if (!bundle.pack) continue;
     const s = fs.statSync(bundle.pack).size;
@@ -1332,6 +1383,7 @@ async function backupRun() {
     chunkMB: config.chunkMB,
     shards,
     checkouts,
+    rebuilt: rebuilt.map(({ own: _o, ...r }) => r),
     databases: [...snapshotSrc.keys()],
     held,
     leftOut: { secretName: excluded.secretName, tooLarge: excluded.tooLarge },
@@ -1493,7 +1545,7 @@ async function restore() {
   const target = (p) => path.join(root, p);
   const inScope = (p) => !only || p === only || p.startsWith(`${only.replace(/\/$/, '')}/`);
   const aside = path.join(config.state, 'set-aside', new Date().toISOString().replace(/[:.]/g, '-'));
-  const counts = { written: 0, same: 0, setAside: 0, links: 0, cloned: 0, submodules: 0, refs: 0 };
+  const counts = { written: 0, same: 0, setAside: 0, links: 0, cloned: 0, submodules: 0, rebuilt: 0, refs: 0 };
   // Inside a checkout cloned just now, a file from the backup replaces the clone's own copy.
   const cloned = [];
   const inClone = (abs) => cloned.some((d) => abs.startsWith(d + path.sep));
@@ -1528,8 +1580,39 @@ async function restore() {
     counts.cloned += 1;
   }
 
+  // A folder copied whole whose git data stayed elsewhere gets a git folder of its own, filled
+  // from its remote and the refs step, before its files land.
+  const rebuilt = (index.rebuilt || []).filter((r) => inScope(r.p));
+  for (const r of rebuilt) {
+    const dir = target(r.p);
+    if (fs.existsSync(path.join(dir, '.git'))) continue;
+    if (dryRun) {
+      console.log(`would make a git folder in ${r.p} at ${r.head.slice(0, 12) || 'no commit'}${r.url ? ` from ${r.url}` : ''}`);
+      counts.rebuilt += 1;
+      continue;
+    }
+    fs.mkdirSync(dir, { recursive: true });
+    const init = git(dir, ['init', '-q']);
+    if (init.code !== 0) {
+      console.log(`${r.p}: no git folder made: ${init.err.trim().split('\n').at(-1)}`);
+      continue;
+    }
+    if (r.url) {
+      git(dir, ['remote', 'add', 'origin', r.url]);
+      const f = git(dir, ['fetch', '-q', 'origin'], { timeout: 3600_000 });
+      if (f.code !== 0) console.log(`${r.p}: fetch from ${r.url} failed: ${f.err.trim().split('\n').at(-1)}; run the restore again once it can be`);
+    }
+  }
+
   // Before the changed files land, so a branch that moves finds a clean worktree.
   await restoreRefs(config, identity, index, root, inScope, counts);
+
+  if (!dryRun) {
+    for (const r of rebuilt) {
+      const line = checkOutRebuilt(target(r.p), r, counts);
+      if (line) console.log(`${r.p}: ${line}`);
+    }
+  }
 
   // A -wal or -shm file left by an earlier launch of the app would be replayed onto the restored
   // database; the snapshots are whole without them.
@@ -1604,7 +1687,7 @@ async function restore() {
     fs.writeFileSync(path.join(config.state, 'cache.json'), JSON.stringify(cache));
   }
   console.log(
-    `${dryRun ? 'would restore' : 'restored'}: ${counts.written} file(s) written, ${counts.same} already the same, ${counts.links} link(s), ${counts.cloned} checkout(s) cloned, ${counts.submodules} submodule(s), ${counts.refs} ref(s) put back` +
+    `${dryRun ? 'would restore' : 'restored'}: ${counts.written} file(s) written, ${counts.same} already the same, ${counts.links} link(s), ${counts.cloned} checkout(s) cloned, ${counts.submodules} submodule(s), ${counts.rebuilt} git folder(s) made anew, ${counts.refs} ref(s) put back` +
       (counts.setAside ? `, ${counts.setAside} older file(s) set aside in ${tilde(aside)}` : ''),
   );
   if (index.held.length) console.log(`not in the backup (held back as possible secrets): ${index.held.length} file(s); run \`plan\` to list them`);
@@ -1631,6 +1714,34 @@ function restoreSubmodules(dir, c, counts) {
     if (r.code === 0) counts.submodules += 1;
     else console.log(`checkout ${c.p}: submodule ${s.p} could not be fetched: ${r.err.trim().split('\n').at(-1)}; run the restore again once it can be`);
   }
+}
+
+/**
+ * Point the HEAD of a git folder made anew at its backed-up commit and branch, and fill its index
+ * from that commit, leaving the files as the backup restores them. One whose HEAD is set already
+ * (a restore run again) is left as it is. Returns a line when it could not.
+ */
+function checkOutRebuilt(dir, r, counts) {
+  if (!fs.existsSync(path.join(dir, '.git'))) return null;
+  const now = git(dir, ['rev-parse', '--verify', '-q', 'HEAD']).out.trim();
+  if (now) return now === r.head ? null : `already a git folder at ${now.slice(0, 12)}; left as it is`;
+  const ref = r.branch && `refs/heads/${r.branch}`;
+  if (!r.head) return ref && git(dir, ['symbolic-ref', 'HEAD', ref]).code !== 0 ? `branch ${r.branch} could not be set` : null;
+  // HEAD must not name a history with holes: git would fail on it later.
+  if (git(dir, ['rev-list', '--objects', '--quiet', r.head]).code !== 0) return `no commit checked out: part of the history of ${r.head.slice(0, 12)} is neither in the backup nor on the remote`;
+  let set;
+  if (ref) {
+    // A branch the remote holds at this commit comes back as origin's only.
+    if (!git(dir, ['rev-parse', '--verify', '-q', ref]).out.trim()) git(dir, ['update-ref', ref, r.head]);
+    set = git(dir, ['symbolic-ref', 'HEAD', ref]);
+    if (r.url && git(dir, ['rev-parse', '--verify', '-q', `refs/remotes/origin/${r.branch}`]).code === 0) git(dir, ['branch', '-q', '--set-upstream-to', `origin/${r.branch}`, r.branch]);
+  } else set = git(dir, ['update-ref', '--no-deref', 'HEAD', r.head]);
+  if (set.code !== 0) return `HEAD could not be set: ${set.err.trim().split('\n').at(-1)}`;
+  // A mixed reset writes the index and never touches a file.
+  const reset = git(dir, ['reset', '-q']);
+  if (reset.code !== 0) return `its index could not be written: ${reset.err.trim().split('\n').at(-1)}`;
+  counts.rebuilt += 1;
+  return null;
 }
 
 const isLink = (abs) => {
@@ -1695,6 +1806,13 @@ async function verify() {
       if (now !== s.head) say(`${c.p}/${s.p}`, now ? `submodule at ${now.slice(0, 12)}, was ${s.head.slice(0, 12)}` : 'submodule missing');
     }
   }
+  for (const r of index.rebuilt || []) {
+    const dir = path.join(root, r.p);
+    // Without its own .git, git would answer for the checkout around it.
+    const head = fs.existsSync(path.join(dir, '.git')) ? git(dir, ['rev-parse', '--verify', '-q', 'HEAD']).out.trim() : null;
+    if (head === null) say(r.p, 'git folder missing');
+    else if (head !== r.head) say(r.p, head ? `git folder at ${head.slice(0, 12)}, was ${r.head.slice(0, 12)}` : `git folder has no commit, was ${r.head.slice(0, 12)}`);
+  }
   let refs = 0;
   for (const b of index.refs || []) {
     const dir = path.join(root, b.p);
@@ -1711,7 +1829,7 @@ async function verify() {
     const k = d.replace(/^.*?: /, '').split(' ')[0];
     kinds[k] = (kinds[k] || 0) + 1;
   }
-  console.log(`checked ${index.entries.length} entr(ies) and ${index.checkouts.length} checkout(s) and ${refs} ref(s) from the backup of ${index.at}: ${diffs.length} difference(s)${diffs.length ? ` (${Object.entries(kinds).map(([k, n]) => `${n} ${k}`).join(', ')})` : ''}`);
+  console.log(`checked ${index.entries.length} entr(ies) and ${index.checkouts.length} checkout(s) and ${(index.rebuilt || []).length} git folder(s) made anew and ${refs} ref(s) from the backup of ${index.at}: ${diffs.length} difference(s)${diffs.length ? ` (${Object.entries(kinds).map(([k, n]) => `${n} ${k}`).join(', ')})` : ''}`);
   for (const d of diffs.slice(0, Number(option('--max')) || 200)) console.log(`  ${d}`);
   if (onPurpose.length) console.log(`changed on purpose, so not compared: ${onPurpose.length} file(s)`);
   for (const p of onPurpose) console.log(`  ${p}`);

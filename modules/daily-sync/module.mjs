@@ -144,8 +144,8 @@ export const INFINITARY_EXCLUDE = [
   'forges/', 'task-browser-chrome/', 'window-profile/',
   // Rebuildable or scratch: downloaded models (some over the file cap, so half would come back), task temp
   // folders, worktree pools, caches, logs and load records.
-  // worktrees/* is anchored: task working copies are linked git worktrees whose .git file points into
-  // fleet/<repo>/.git, which a restore clones fresh, so a copied one would come back with a broken link.
+  // worktrees/* is anchored, so it means only the task working copies at the data folder's top
+  // level: linked git worktrees of fleet/<repo>.
   'worktrees/*', 'models/', 'crewmates/*/temp/', 'worktree-pool/', 'worktree-trash/', 'compile-cache/', 'cache/', 'logs/', 'load/',
 ];
 
