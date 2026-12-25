@@ -295,7 +295,9 @@ An AI assistant installing for someone follows [docs/install-with-ai.md](docs/in
 
 `./restore.sh` brings a machine back from the encrypted daily backup, in order: this setup,
 your dotfiles, your vault, the install with your saved answers, the Infinitary app, every record byte for byte, the
-pinned tool versions, then the sign-ins: [docs/restore.md](docs/restore.md).
+pinned tool versions, then the sign-ins: [docs/restore.md](docs/restore.md). To test a backup
+before you need it, `node scripts/restore-proof.mjs` restores it into a scratch home and names
+every difference in your Infinitary data ([Prove it](docs/restore.md#prove-it)).
 
 ## Sharing this setup
 
