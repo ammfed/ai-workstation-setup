@@ -465,8 +465,8 @@ test('restore.sh checks out an unpushed commit on another branch, and a detached
   assert.match(records.stdout, /branched: checked out .* on draft\. Its setup command and copied files ran on an older commit/);
 });
 
-// Intent: "Keep GitHub, and restore only the newest version". The backup repository keeps every
-// version, a restore fetches the newest alone, and backups still push from that shallow copy.
+// Intent: the backup repository keeps every version, a restore fetches only the newest, and
+// backups still push from that shallow copy.
 test('restore.sh fetches only the newest backup version, and later backups still push', { skip }, () => {
   fakeRemotes();
   sh('git init -q --bare -b main remotes/versions.git');
