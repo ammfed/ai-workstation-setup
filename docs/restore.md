@@ -105,7 +105,7 @@ restore:
 ## What is in the backup
 
 The daily backup (the daily-sync module, `DAILY_SYNC_BACKUP`) keeps what GitHub does not
-already hold: Infinitary's data folder (on Linux `~/.config/infinitary`, on macOS `~/Library/Application Support/infinitary`; without its sign-in, forge token, integration, device pairing, website sign-in, browser profile, key and Secrets folders, its models, its caches and the working folders of tasks), with `firstmate.db` and `knowledge.db` taken from a consistent snapshot, the
+already hold: Infinitary's data folder (on Linux `~/.config/infinitary`, on macOS `~/Library/Application Support/infinitary`; without its sign-in, forge token, integration, device pairing, website sign-in, browser profile, key and Secrets folders, the record a past move set aside, the copies of another computer's record it keeps when it runs work, its models, its caches and the working folders of tasks), with `firstmate.db` and `knowledge.db` taken from a consistent snapshot, the
 Secrets backup file in `backup/infinitary-export/`, Claude Code's memory folders, this setup's saved answers and state in
 `~/.config/ai-workstation-setup`, and the folders and files you add to `sources` in
 `~/.config/ai-workstation-setup/backup/config.json`. It also records the manifest of every tool

@@ -155,7 +155,7 @@ export const INFINITARY_EXCLUDE = [
   // out as a data folder, and moved-away/ the record a move set aside for its undo: the app cannot
   // tell every sign-in in them by place, and none of it is this computer's current data.
   '/integrations/', '/devices/', '/sign-in/', '/web-sign-ins/', '/task-browser-profiles/', '/task-channel/', '/pi-agent/',
-  '/joined/', '/decisions/', '/Partitions/task-browser-kept/', 'display.auth.*.part', '/moved-away/',
+  '/joined/', '/decisions/', '/Partitions/task-browser-kept/', '/display.auth.*.part', '/work/display.auth.*.part', '/moved-away/',
   '/work/home.json', '/work/claude-login.json', '/work/claude-accounts/', '/work/web-sign-ins/', '/work/sign-ins-made-since/',
   '/work/pi-agent/', '/work/task-channel/', '/work/chromium/', '/work/standby/', '/work/home-arriving/',
   // Rebuildable or scratch: downloaded models (some over the file cap, so half would come back), task temp

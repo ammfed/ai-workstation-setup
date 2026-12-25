@@ -225,20 +225,24 @@ test('the places Infinitary refuses as its sign-ins and keys stay out; same-name
   const data = '.config/inf-refused';
   const drop = [
     'integrations/connections.json', 'integrations/google.json', 'integrations/inbox/2026-12-25.json',
-    'devices/standbys.json', 'devices/abilities.json', 'sign-in/trust.json', 'web-sign-ins/3aeb002460381c6f258e8395d3026f57.json',
-    'task-browser-profiles/edge-7/Default/Preferences', 'task-channel/b0d85ba99accf7b637.key', 'pi-agent/sessions/t1.jsonl',
-    'joined/home.json', 'decisions/typesafe/key', 'Partitions/task-browser-kept/Default/Preferences', 'display.auth.4821.part',
+    'devices/standbys.json', 'devices/abilities.json', 'sign-in/trust.json',
+    'web-sign-ins/3aeb002460381c6f258e8395d3026f57.json', 'task-browser-profiles/edge-7/Default/Preferences',
+    'task-channel/b0d85ba99accf7b637.key', 'task-channel/b0d85ba99accf7b637.json', 'pi-agent/sessions/t1.jsonl',
+    'joined/home.json', 'decisions/typesafe/key', 'decisions/typesafe/state.json',
+    'Partitions/task-browser-kept/Default/Preferences', 'display.auth.4821.part',
     'moved-away/m-1766700000/web-sign-ins/a.json', 'moved-away/m-1766700000/sign-ins-left/forges.json',
-    'moved-away/m-1766700000/handed-over/made-since/integrations/connections.json',
-    'work/home.json', 'work/claude-login.json', 'work/claude-accounts/a1.json', 'work/web-sign-ins/b.json',
-    'work/sign-ins-made-since/web-sign-ins/c.json', 'work/pi-agent/sessions/t2.jsonl', 'work/task-channel/a5519289c82a0563fa.key',
-    'work/chromium/Default/Preferences', 'work/standby/copy/integrations/connections.json', 'work/standby/blobs/ab/abcdef',
-    'work/standby/redo.json', 'work/home-arriving/m-1766700000/files/devices/standbys.json',
+    'moved-away/m-1766700000/handed-over/made-since/integrations/connections.json', 'work/home.json',
+    'work/claude-login.json', 'work/claude-accounts/a1.json', 'work/web-sign-ins/b.json',
+    'work/sign-ins-made-since/web-sign-ins/c.json', 'work/pi-agent/sessions/t2.jsonl',
+    'work/task-channel/a5519289c82a0563fa.key', 'work/task-channel/a5519289c82a0563fa.json',
+    'work/display.auth.4822.part', 'work/chromium/Default/Preferences',
+    'work/standby/copy/integrations/connections.json', 'work/standby/blobs/ab/abcdef', 'work/standby/redo.json',
+    'work/home-arriving/m-1766700000/files/devices/standbys.json',
   ];
   const keep = [
     'saved-data-format.json', 'fleet/tool/docs/decisions/0001-backup.md', 'fleet/tool/src/devices/list.ts',
     'fleet/tool/src/integrations/github.ts', 'fleet/tool/work/home.json', 'crewmates/c1/evidence/sign-in/screen.txt',
-    'work/tasks/t1/notes.md',
+    'work/tasks/t1/notes.md', 'fleet/tool/test/display.auth.1.part',
   ];
   for (const p of [...drop, ...keep]) write(`${data}/${p}`, 'x\n');
   const cfg = JSON.parse(fs.readFileSync(path.join(tmp, 'config.json'), 'utf8'));
