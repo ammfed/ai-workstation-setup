@@ -115,6 +115,14 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
   sh(`git clone -q -b gone https://git.example.invalid/tool.git "${path.join(home, '.fm/data/merged')}" && cd seed && git push -q origin --delete gone`);
   write('.fm/data/tool/a.txt', 'one, changed\n');
   write('.fm/data/tool/new.txt', 'untracked\n');
+  // Intent (folder rules reach a checkout's untracked files): sign-in and key folders stay out
+  // inside a checkout that is cloned again, as anywhere else, while source files in a word folder
+  // and ordinary nested files still go in.
+  write('.fm/data/tool/auth/session.json', '{}\n');
+  write('.fm/data/tool/auth/login.js', 'export const login = () => {};\n');
+  write('.fm/data/tool/.ssh/config', 'Host *\n');
+  write('.fm/data/tool/secrets/keys.json', '{}\n');
+  write('.fm/data/tool/docs/guide.md', '# Guide\n');
 
   sh(`age-keygen -o holder.txt 2>/dev/null`);
   const holder = sh('age-keygen -y holder.txt');
@@ -154,6 +162,8 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
   const leftOutForName = (p) => plan.leftOut.secretName.some((q) => `.fm/data/${p}` === q || `.fm/data/${p}`.startsWith(`${q}/`));
   for (const p of ['design/tokens/colors.css', 'design/tokens.css', 'design/components/secrets/SecretsTab.prompt.md']) assert.ok(!leftOutForName(p), p);
   for (const p of ['design/tokens/github', 'token.json', 'client_secret.json', 'auth/session.json', 'secrets/passwords.md']) assert.ok(plan.leftOut.secretName.includes(`.fm/data/${p}`), p);
+  for (const p of ['tool/auth/session.json', 'tool/.ssh', 'tool/secrets/keys.json']) assert.ok(plan.leftOut.secretName.includes(`.fm/data/${p}`), p);
+  for (const p of ['tool/auth/login.js', 'tool/docs/guide.md']) assert.ok(!leftOutForName(p), p);
   assert.deepEqual(plan.leftOut.tooLarge.map((t) => t.p), ['.fm/data/huge.bin']);
   assert.equal(plan.checkouts.length, 1);
   assert.equal(plan.checkouts[0].url, 'https://git.example.invalid/tool.git');
@@ -214,7 +224,8 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
   assert.ok(fs.existsSync(path.join(to, '.fm/data/merged/.git/HEAD')));
   assert.ok(!fs.existsSync(path.join(to, '.fm/data/old/answers.env')));
   for (const gone of ['.env', 'api-token.txt', 'leak.md', 'flagged.md', 'node_modules', 'huge.bin', 'archive-old', 'design/tokens/github', 'token.json', 'client_secret.json', 'auth/session.json', 'secrets/passwords.md']) assert.ok(!fs.existsSync(path.join(to, '.fm/data', gone)), gone);
-  for (const kept of ['design/tokens/colors.css', 'design/tokens.css', 'design/components/secrets/SecretsTab.prompt.md']) assert.deepEqual(fs.readFileSync(path.join(to, '.fm/data', kept)), fs.readFileSync(path.join(home, '.fm/data', kept)), kept);
+  for (const gone of ['auth/session.json', '.ssh', 'secrets/keys.json']) assert.ok(!fs.existsSync(path.join(to, '.fm/data/tool', gone)), gone);
+  for (const kept of ['tool/auth/login.js', 'tool/docs/guide.md', 'design/tokens/colors.css', 'design/tokens.css', 'design/components/secrets/SecretsTab.prompt.md']) assert.deepEqual(fs.readFileSync(path.join(to, '.fm/data', kept)), fs.readFileSync(path.join(home, '.fm/data', kept)), kept);
 
   // A changed file shows up in verify, and the next run stores only it.
   write('.fm/data/notes.md', 'changed\n', 0o640);
