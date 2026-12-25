@@ -37,7 +37,7 @@ Clone this setup to the same path it had before: the backup records it there, wi
 
 | Step | What happens | Run again |
 | --- | --- | --- |
-| 1 template | Checks git and age, clones the backup to `~/.local/share/ai-workstation-setup/backup-store`, and opens its plan with your key | safe |
+| 1 template | Checks git and age, clones only the newest version of the backup (a shallow clone) to `~/.local/share/ai-workstation-setup/backup-store`, and opens its plan with your key | safe |
 | 2 dotfiles | Clones your dotfiles repository at the backed-up commit, then runs its setup script. That script asks for your password, so without a terminal it is listed for you to run instead | safe |
 | 3 vault | Clones your vault and any raw-files mirror at their backed-up commits, and copies the mirror into your raw folder when that folder is empty | safe |
 | 4 installer | Puts your `answers.env` back from the backup (into a different home folder, paths that name the old home are changed to the new one), then runs `./install.sh --yes` with it. It runs after the vault, so the installer finds your vault instead of making an empty one. Then it runs your dotfiles' `relink` command, for links that wait for a folder the installer makes | safe |
@@ -162,6 +162,9 @@ Each file is gzipped and encrypted with age before it leaves the machine. The re
 only `blobs/<id>.age` files named by a salted hash, an encrypted index, and the wrapped key, so
 even file names stay private. A file that did not change keeps its blob, so a daily run pushes
 only what changed.
+
+The repository keeps every version in its git history, so it grows with each change. A restore
+downloads only the newest version, and later daily backups push from that shallow clone as usual.
 
 ## Keys
 

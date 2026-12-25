@@ -465,6 +465,89 @@ test('restore.sh checks out an unpushed commit on another branch, and a detached
   assert.match(records.stdout, /branched: checked out .* on draft\. Its setup command and copied files ran on an older commit/);
 });
 
+// Intent: "Keep GitHub, and restore only the newest version". The backup repository keeps every
+// version, a restore fetches the newest alone, and backups still push from that shallow copy.
+test('restore.sh fetches only the newest backup version, and later backups still push', { skip }, () => {
+  fakeRemotes();
+  sh('git init -q --bare -b main remotes/versions.git');
+  // file:// goes through git's transfer protocol; a plain path would ignore the depth.
+  const url = `file://${path.join(tmp, 'remotes', 'versions.git')}`;
+  const note = write('versions/note.txt', 'first\n');
+  const config = { store: path.join(tmp, 'ver-store'), state: path.join(tmp, 'ver-state'), remote: url, sources: ['~/versions'], repos: [], gitleaks: fakeGitleaks, skipMetered: false };
+  const cfg = path.join(tmp, 'ver-config.json');
+  fs.writeFileSync(cfg, JSON.stringify(config));
+  sh('age-keygen -o ver-holder.txt 2>/dev/null');
+  const engine = (file, ...args) => {
+    const r = spawnSync(process.execPath, [script, ...args, '--config', file], { env, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+  };
+  engine(cfg, 'init-key', '--holder', sh('age-keygen -y ver-holder.txt'));
+  const blobs = () => sh('git ls-tree -r --format="%(objectname)" main blobs', path.join(tmp, 'remotes', 'versions.git')).split('\n');
+  // Backs up `text` and returns the git object of its blob.
+  const version = (text) => {
+    const before = blobs();
+    fs.writeFileSync(note, text);
+    engine(cfg, 'run');
+    const added = blobs().filter((b) => !before.includes(b));
+    assert.equal(added.length, 1);
+    return added[0];
+  };
+  const first = version('first\n');
+  const second = version('second\n');
+
+  const to = path.join(tmp, 'ver-restored');
+  fs.mkdirSync(to);
+  const copy = path.join(tmp, 'ver-copy');
+  const bin = path.join(tmp, 'ver-bin');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'pgrep'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const restore = (step) =>
+    spawnSync(path.join(repoRoot, 'restore.sh'), ['--backup', url, '--identity', path.join(tmp, 'ver-holder.txt'), '--store', copy, '--step', step], {
+      env: { ...env, HOME: to, PATH: `${bin}${path.delimiter}${env.PATH}` },
+      cwd: tmp,
+      encoding: 'utf8',
+    });
+  const has = (object) => spawnSync('git', ['-C', copy, 'cat-file', '-e', object], { env }).status === 0;
+  const tip = () => sh('git rev-parse main', path.join(tmp, 'remotes', 'versions.git'));
+
+  const restored = restore('records');
+  assert.equal(restored.status, 0, restored.stdout + restored.stderr);
+  assert.equal(fs.readFileSync(path.join(to, 'versions', 'note.txt'), 'utf8'), 'second\n');
+  assert.equal(sh('git rev-list --count HEAD', copy), '1');
+  assert.deepEqual([has(first), has(second)], [false, true]);
+
+  const third = version('third\n');
+  const fourth = version('fourth\n');
+  const again = restore('template');
+  assert.equal(again.status, 0, again.stdout + again.stderr);
+  assert.equal(sh('git rev-parse HEAD', copy), tip());
+  assert.deepEqual([has(third), has(fourth)], [false, true]);
+
+  // The restored machine's own daily backup runs from the shallow copy.
+  const here = path.join(tmp, 'ver-here.json');
+  fs.writeFileSync(here, JSON.stringify({ ...JSON.parse(fs.readFileSync(cfg, 'utf8')), store: copy, state: path.join(tmp, 'ver-here-state') }));
+  const kept = Number(sh(`git --git-dir remotes/versions.git rev-list --count main`));
+  fs.writeFileSync(note, 'fifth\n');
+  engine(here, 'run');
+  assert.equal(sh(`git --git-dir remotes/versions.git rev-list --count main`), String(kept + 1));
+  assert.equal(restore('template').status, 0);
+
+  // A backup whose push failed stays, when the repository has moved on without it.
+  const away = JSON.parse(fs.readFileSync(here, 'utf8'));
+  fs.writeFileSync(here, JSON.stringify({ ...away, remote: '' }));
+  fs.writeFileSync(note, 'never pushed\n');
+  engine(here, 'run');
+  const unpushed = sh('git rev-parse HEAD', copy);
+  const nothingNewer = restore('template');
+  assert.equal(nothingNewer.status, 0, nothingNewer.stdout + nothingNewer.stderr);
+  assert.equal(sh('git rev-parse HEAD', copy), unpushed);
+  sh('git clone -q remotes/versions.git ver-other && cd ver-other && git commit -q --allow-empty -m elsewhere && git push -q origin main');
+  const diverged = restore('template');
+  assert.notEqual(diverged.status, 0);
+  assert.match(diverged.stdout, /holds a backup that was never pushed/);
+  assert.equal(sh('git rev-parse HEAD', copy), unpushed);
+});
+
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 test('a file that grows after it is listed is backed up at its listed size', async () => {
