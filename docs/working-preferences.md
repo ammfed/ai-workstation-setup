@@ -309,8 +309,8 @@ section at the end of each file (never in a skill), so edit them in your private
   [Review pages](review-pages.md#pages-for-invited-colleagues) gives the rules.
 - **Answered-pages check**: next to the card template the module writes
   `~/.config/ai-workstation-setup/review-pages.mjs`. It reads Lavish's state file without
-  collecting anything and lists which review pages you answered, including pages that workers
-  and second mates made. The rules tell agents to run it before calling a page open or
+  collecting anything and lists which review pages you answered, including pages that other agents
+  made. The rules tell agents to run it before calling a page open or
   unanswered. [Review pages](review-pages.md#the-loop) shows how to run it.
 - **Rules check**: with the Claude Code target the module writes
   `~/.config/ai-workstation-setup/rules-check.mjs`. It lists the correction notes (memory notes

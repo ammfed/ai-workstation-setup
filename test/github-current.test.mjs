@@ -119,3 +119,55 @@ test('the command exits 1 when something is flagged, 0 when nothing is, and 2 wh
   assert.match(down.stderr, /nothing was checked \(no network\)/);
   assert.equal(run({}, path.join(dir, 'missing.json')).status, 2);
 });
+
+test('a project whose newest work is over a day ahead of its repo or issue is flagged; one that is current is not', () => {
+  const dir = box();
+  const folder = (name) => path.join(dir, 'homes', name, 'data');
+  work(folder('repo-behind'), 1);
+  work(folder('repo-current'), 1);
+  work(folder('issue-behind'), 0);
+  work(folder('issue-current'), 0);
+  work(folder('issue-named'), 0);
+  work(folder('no-issue'), 0);
+  work(folder('either'), 0);
+  work(folder('kept-here'), 0);
+  work(path.join(dir, 'garden'), 0, 'plan.html');
+
+  const lines = inspect(
+    {
+      homeRepo: 'you/home',
+      projects: {
+        'repo-behind': { repo: 'you/behind', folder: folder('repo-behind') },
+        'repo-current': { repo: 'you/current', folder: folder('repo-current') },
+        'issue-behind': { folder: folder('issue-behind') },
+        'issue-current': { folder: folder('issue-current') },
+        'issue-named': { label: 'project:other-name', folder: folder('issue-named') },
+        'no-issue': { folder: folder('no-issue') },
+        either: { repo: 'you/behind', label: 'project:either', folder: folder('either') },
+        'kept-here': { folder: folder('kept-here') },
+        garden: { folder: path.join(dir, 'garden') },
+      },
+      localOnly: { 'kept-here': 'on purpose' },
+    },
+    {
+      gh: github({
+        repos: { 'you/behind': 21, 'you/current': 1.5 },
+        // repo-behind has a fresh issue too, which must not hide its stale repo.
+        issues: { 'project:repo-behind': 0, 'project:issue-behind': 3, 'project:issue-current': 0.5, 'project:other-name': 0, 'project:either': 0, 'project:garden': 0 },
+      }),
+    },
+  );
+  assert.deepEqual(states(lines), {
+    'repo-behind': 'BEHIND',
+    'repo-current': 'ok',
+    'issue-behind': 'BEHIND',
+    'issue-current': 'ok',
+    'issue-named': 'ok',
+    'no-issue': 'NO RECORD',
+    either: 'ok',
+    'kept-here': 'local only',
+    garden: 'ok',
+  });
+  assert.deepEqual(lines.filter((l) => l.flagged).map((l) => l.name), ['repo-behind', 'issue-behind', 'no-issue']);
+  assert.match(lines[0].detail, /\(you\/behind\) newest: task[\\/]report\.md$/);
+});

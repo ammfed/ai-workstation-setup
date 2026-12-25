@@ -144,3 +144,9 @@ test('helpers: Linux user name, resume command length, clone URL', () => {
   assert.equal(cloneUrl(null), 'https://github.com/ammfed/ai-workstation-setup');
   assert.equal(cloneUrl('C:\\local\\copy'), 'https://github.com/ammfed/ai-workstation-setup');
 });
+
+test('a default Windows run exits cleanly and says how to get the Claude desktop app', { skip }, () => {
+  const { code, out } = install('windows');
+  assert.equal(code, 0, out);
+  assert.match(out, /winget install --id Anthropic\.Claude -e/, 'the Windows-only path installs the Claude desktop app');
+});

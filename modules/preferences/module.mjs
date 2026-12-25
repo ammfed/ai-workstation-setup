@@ -56,19 +56,6 @@ function readTastePreset(ctx) {
   return rules;
 }
 
-// The vault and what second-brain installs in it, from this run's answers, else from saved
-// answers whose folder exists on disk; null without a vault or when agents are kept out of it.
-function vaultSetup(ctx) {
-  const now = 'VAULT_PATH' in ctx.values;
-  const answer = (key) => (now ? ctx.values[key] : ctx.answers.get(key));
-  const dir = answer('VAULT_PATH') && ctx.path(answer('VAULT_PATH'));
-  const on = (key) => /^(y|yes|true|1)$/i.test(String(answer(key) ?? true));
-  if (!dir || (!now && !fs.existsSync(dir)) || !on('VAULT_AGENT_ACCESS')) return null;
-  const scripts = on('VAULT_SCRIPTS');
-  const tools = scripts ? String(answer('VAULT_TOOLS') ?? '').split(',').map((s) => s.trim()) : [];
-  return { path: dir, scripts, search: tools.includes('search') };
-}
-
 // Kun's pinned copy, which the skills module keeps when kun is chosen now, or is already there.
 function kunPath(ctx) {
   const dir = kunDir(ctx);
@@ -277,6 +264,7 @@ export default {
     yes('PREFS_PAGE_CHECK_BEFORE_SEND', 'Review pages: check the page by screenshot before its link is sent, and always send the link?'),
     yes('PREFS_PAGE_FIRST', 'Review pages: when a decision waits on a page, build and check the page first, send the link, then stand by until you answer?'),
     yes('PREFS_PAGES_TOGETHER', 'Review pages: hold page links until all open work is done, then send the checked set together?'),
+    // Working with a fleet
     yes('PREFS_FLEET_WORKFLOW', 'Workflow: dispatch, supervise and land work the way a supervising agent should (briefs, status lines, pull requests, what gets a review page)?'),
 
     // Building
@@ -428,7 +416,7 @@ export default {
       type: 'text',
       path: true,
       message:
-        'Private rules: a Markdown file outside this clone with your own extra rules under the headings Everywhere, Sessions, Workers, Second mates and Reviewer, read when it exists (empty for none)',
+        'Private rules: a Markdown file outside this clone with your own extra rules under the headings Everywhere, Sessions and Reviewer, read when it exists (empty for none)',
       default: PRIVATE_RULES_DEFAULT,
     },
     {

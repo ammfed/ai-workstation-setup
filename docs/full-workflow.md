@@ -3,7 +3,7 @@
 `answers.full-workflow.env` installs the setup the way the template's author runs it every day:
 every module they use and every choice they made, with nothing of theirs in it. The recommended
 set (`MODULES=default`) is a good start for most people. Pick this preset when you want the
-whole fleet workflow: Firstmate on Herdr with second mates, Gemini helpers, the daily sync, the
+whole fleet workflow: several workers at once in Herdr panes, Gemini helpers, the daily sync, the
 ledger, voice mode, ClickUp and TickTick, the backup and the taste preset.
 
 ```sh
@@ -19,7 +19,6 @@ want. Every line in the preset is a normal answer, explained in `answers.example
 
 | Part | What you get | Turn it off with |
 | --- | --- | --- |
-| Herdr backend | Firstmate runs its crew in Herdr panes instead of tmux | `FIRSTMATE_BACKEND=tmux` |
 | Gemini helpers (agy) | Bulk reading and sweeps go to `agy` on a Gemini model | `PREFS_DELEGATE_RETRIEVAL=` |
 | Extra agent CLIs | Codex, Pi, Notion, Google Workspace, Vercel, Microsoft 365, NotebookLM, Composio and more | edit `AGENT_CLIS` |
 | MCP servers | Context7, Chrome DevTools, REA | `MCP_SERVERS=` |
@@ -29,7 +28,6 @@ want. Every line in the preset is a normal answer, explained in `answers.example
 | Voice mode | Talk to your assistant with a hotkey | drop `voice-mode` |
 | OpenRouter | The decision model voice actions use | drop `openrouter` |
 | News digest, terminal, extras, backpass | A news digest every few hours, WezTerm with a Nerd Font, extra desktop tools, fixes learned from past sessions | drop each from `MODULES` |
-| Review page pickup | A timer every few minutes wakes the Firstmate home that made a review page you answered | `PREFS_PAGE_PICKUP=no` |
 | Taste preset | Screen taste, review and workflow habits as generic rules | `PREFS_TASTE_PRESET=no` |
 
 ## What you need first
@@ -42,7 +40,7 @@ want. Every line in the preset is a normal answer, explained in `answers.example
 | A Claude plan | Every agent runs on Claude Code | See "Which Claude plan" below |
 
 The installer installs everything else: Node.js 20+, Claude Code, the agent CLIs, the skills,
-Firstmate, the notes vault and its scripts.
+the notes vault and its scripts.
 
 ## Accounts and keys
 
@@ -51,8 +49,8 @@ installer's last screen lists what is left.
 
 | Account | Used by | Needed? |
 | --- | --- | --- |
-| Claude (Anthropic) | Claude Code, Firstmate, every helper | Yes |
-| GitHub | `gh`, pull requests, Firstmate, the vault and backup repositories | Yes |
+| Claude (Anthropic) | Claude Code and every helper | Yes |
+| GitHub | `gh`, pull requests, the vault and backup repositories | Yes |
 | Google (for Gemini through agy) | Bulk reading helpers | Yes for this preset; set `PREFS_DELEGATE_RETRIEVAL=` to skip |
 | Context7 (`CONTEXT7_API_KEY`) | Current library docs | Optional: works with a browser sign-in or a free key |
 | ClickUp (`CLICKUP_TOKEN`) | The ClickUp skill and daily-sync surface | Only with the clickup module |
@@ -72,8 +70,8 @@ Claude Code and Claude chat share one usage pool.
 | How you work | Plan | How sure |
 | --- | --- | --- |
 | One Claude Code session at a time, the recommended set | Pro can work; expect to hit the five-hour limit on long days | Reasoned, not measured |
-| This preset: a Firstmate main session, a few second mates and workers in parallel, most of them on Opus | Max or Ultra | Reasoned from the default routing (Opus for most work); which of the two is not yet known |
-| Several second mates running all day with high-effort work | Ultra, or Max with work paused when a limit is reached | Not yet known |
+| This preset: a main session, a few workers in parallel, most of them on Opus | Max or Ultra | Reasoned from the default routing (Opus for most work); which of the two is not yet known |
+| Several workers running all day with high-effort work | Ultra, or Max with work paused when a limit is reached | Not yet known |
 
 `quota-axi` shows how much of each window is left, and the preferences tell agents to schedule a
 resume when a limit stops them.
@@ -113,8 +111,3 @@ as your dotfiles.
   overlay's keys win (a list is replaced whole), and a backup is kept. At a terminal it asks
   first, and no is the default. `edits` never apply to
   a file this setup did not write.
-
-Firstmate's `data/captain.md` and `data/captain-shared.md` are your agents' own memory: Firstmate
-and `/stow` add to them every day. The installer writes them on a first install; once they hold
-your own lines it leaves them alone (at a terminal it asks first), so they take no overlay and
-stay yours.

@@ -1,8 +1,7 @@
-// Tests for a rerun on a machine that had the firstmate module. Intent: the captain's words for
-// DOTF-103 part template-drop-firstmate: "a rerun on a machine that had the module leaves a note
-// and removes nothing the person made". Fixture: a home folder with a Firstmate clone, its config
-// and a Claude Code hook, all invented; the installer reads a saved answers file that still lists
-// the retired module. Run: node --test test/retired-firstmate.test.mjs
+// Tests for a rerun on a machine that had the firstmate module. Intent: a rerun on such a machine
+// leaves a note and removes nothing the person made. Fixture: a home folder with a Firstmate clone,
+// its config and a Claude Code hook, all invented; the installer reads a saved answers file that
+// still lists the retired module. Run: node --test test/retired-firstmate.test.mjs
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -14,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-// Every file and folder under `dir` with its size, so a change of any kind shows up.
+// Every file and folder under `dir` with its content, so a change of any kind shows up.
 function snapshot(dir) {
   const out = {};
   const walk = (p) => {
@@ -50,15 +49,19 @@ test('a rerun with a saved firstmate module leaves a note and removes nothing th
   const { home, answers } = fixtureHome();
   try {
     const before = snapshot(home);
-    const r = spawnSync(process.execPath, [path.join(repoRoot, 'lib/installer.mjs'), '--dry-run', '--yes', '--platform', 'linux', '--answers', answers], {
+    const r = spawnSync(process.execPath, [path.join(repoRoot, 'lib/installer.mjs'), '--yes', '--platform', 'linux', '--answers', answers], {
       encoding: 'utf8',
       env: { ...process.env, HOME: home, USERPROFILE: home, NO_COLOR: '1', VAULT_PATH: '', FM_HOME: '' },
       stdin: 'ignore',
     });
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stdout, /firstmate: Firstmate was replaced by Infinitary and is no longer set up here\./);
-    assert.match(r.stdout, /Its clone, config and data folders were left as they are/);
-    assert.deepEqual(snapshot(home), before, 'nothing in the home changed');
+    assert.match(r.stdout, /Nothing was removed\./);
+    // The run may add its own record under the setup's folder; nothing that existed may change or go.
+    const after = snapshot(home);
+    for (const [file, content] of Object.entries(before)) assert.equal(after[file], content, `${file} was removed or changed`);
+    const added = Object.keys(after).filter((file) => !(file in before));
+    assert.ok(added.every((file) => file === '.config' || file.startsWith(path.join('.config', 'ai-workstation-setup'))), `added outside the setup folder: ${added}`);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }

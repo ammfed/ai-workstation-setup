@@ -66,7 +66,7 @@ test('at a terminal the screen shows a word for every state and the count', () =
   ]);
   // Redrawn in place: the last drawing on screen is the current one.
   assert.ok(plain(out.text).endsWith(`${p.lines().join('\n')}\n`));
-  assert.match(out.text, new RegExp(`\\x1b\\[${p.lines().length}F`), 'moves back up over its own lines');
+  assert.ok(out.text.includes('\x1b[8F'), 'moves back up over its eight lines');
   p.set('mcp-servers', 'did not work');
   assert.equal(p.lines()[2], '    did not work  The tools it works with');
   assert.equal(p.lines()[0], '    done          The basics');

@@ -52,14 +52,12 @@ it lives.
 
    It reads Lavish's own state file and marks each page `answered` (your answer is waiting to
    be collected), `answered-collected` (the agent that made the page already took it) or
-   `waiting`. It only reads, so a page that a worker or second mate made keeps its answer for
+   `waiting`. It only reads, so a page that another agent made keeps its answer for
    that agent. `lavish-axi` on its own is not enough: its list leaves out ended pages, so an
    answer sent with Send & End does not show, and a page whose answer was collected looks the
    same as a page nobody touched. An agent polls only the pages it made, because a poll takes
    the answer away from the agent that made the page. Each Claude Code session starts with the
    check's one count line (`--count`), not with lavish-axi's list of every open page.
-   With `PREFS_PAGE_PICKUP` on, you do not have to tell anyone that you answered: see
-   [Automatic pickup](#automatic-pickup).
 6. **Record and link.** Each answer is recorded where your decisions live (see
    `PREFS_DECISIONS_LOG`), and the finished result is linked.
 7. **Respect an ended page.** If you end the session from the browser, the agent does not

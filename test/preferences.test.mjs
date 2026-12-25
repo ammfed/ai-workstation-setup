@@ -3,7 +3,7 @@
 // grilling, status and writing-style choices change the text, how pages are opened, the one
 // phone answer, the route and its build rules, that an earlier PREFS_GRILL_ON_GAPS answer
 // carries over to PREFS_GRILL, that the card template ships its style and phone layout, and
-// how the private rules file feeds the rules file, worker briefs and the shared second-mate file.
+// how the private rules file feeds the rules file.
 // Run: node --test test/preferences.test.mjs
 
 import assert from 'node:assert/strict';
@@ -1290,3 +1290,114 @@ test('the rules check lists correction notes no rule file holds, long rule files
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('the skills are written with the claude target', { skip: process.platform === 'win32' }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    await installInto(home, { PREFS_TARGETS: 'claude', PREFS_PRIVATE_RULES: path.join(home, 'missing.md') });
+    for (const name of Object.keys(PREFERENCE_SKILLS)) assert.ok(fs.existsSync(path.join(home, '.claude', 'skills', name, 'SKILL.md')), name);
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('every helper is named a model: the rule is in the skill, and only comes with the capable routing', async () => {
+  const homes = await renderHomes();
+  const rule = /Name the model of every helper, subagent or workflow agent you start\. A helper with no model copies its parent's model and effort/;
+  assert.match(sectionOf(homes['models-and-research'], 'Models and effort'), rule);
+  assert.match(homes['models-and-research'], /size a fan-out to the work after checking `quota-axi`\. The machine default for an unnamed helper \(`CLAUDE_CODE_SUBAGENT_MODEL` in `~\/\.claude\/settings\.json`\) is a backstop only/);
+  assert.match(homes['models-and-research'], /task-type rules in the models-and-research skill/);
+  const none = await render({ PREFS_MODEL_ROUTING: 'none' });
+  assert.doesNotMatch(none, /Name the model of every helper/);
+  assert.doesNotMatch(await render({ PREFS_QUOTA: 'no' }), /fan-out to the work after checking/);
+});
+
+test('ownership: the vendor sentence is written for code agents keep building, kept out of the user\'s own files, and one answer turns it all off', async () => {
+  const homes = await renderHomes();
+  const owner = sectionOf(homes['running-workers'], 'Ownership in briefs');
+  assert.ok(owner.includes(`include this sentence word for word: "${OWNERSHIP_SENTENCE}"`));
+  assert.match(owner, /Leave the sentence out, .* the notes vault, a client's or another team's repository/);
+  assert.match(owner, /read its diff, not only its summary/);
+  assert.doesNotMatch(homes['running-workers'], /- Say who owns the code\./, 'one home for the ownership guidance');
+  assert.match((await renderHomes({ PREFS_OWNERSHIP: 'no' }))['running-workers'], /- Say who owns the code\./, 'the short form returns when ownership is off');
+  assert.match(sectionOf(homes.core, 'Decisions'), /these steps need no go-ahead: retrying a call that is safe to repeat/);
+  assert.match(sectionOf(homes['review-pages'], 'Building the page'), /How the page is built is your call/);
+  assert.match(sectionOf(homes['models-and-research'], 'Briefing helpers'), /carries no ownership sentence/);
+
+  const off = await render({ PREFS_OWNERSHIP: 'no' });
+  assert.doesNotMatch(off, /This codebase is yours|need no go-ahead|How the page is built is your call|Briefing helpers/);
+});
+
+test('the image model answer writes one rule into the models skill, and an empty answer writes none', async () => {
+  const on = await answer({ PREFS_IMAGE_MODEL: 'example/image-model' });
+  const rule = /Where a task needs generated images \(posters, slides, scenes, illustrations\), use `example\/image-model` unless the user names another model/;
+  assert.match((await renderHomes({ PREFS_IMAGE_MODEL: 'example/image-model' }))['models-and-research'], rule);
+  const off = await answer();
+  assert.equal(off.get('PREFS_IMAGE_MODEL'), '');
+  assert.doesNotMatch(await render(), /generated images/);
+});
+
+test('the /kun rule is on by default, in sessions, and can be turned off', async () => {
+  const building = sectionOf((await renderHomes()).core, 'Before you start');
+  assert.match(building, /At the start of real work \(a feature, a bug, a refactor, a plan, research or an explainer\), run \/kun once/);
+  assert.match(building, /Later checks in the same session reuse that load; run it again only in a new session or after compaction\./);
+  assert.match(building, /Skip it for small clear tasks/);
+  assert.match(building, /At that start read ENTRY\.md only; open its other files only when a check names them\./);
+  assert.doesNotMatch(await render({ PREFS_KUN: 'no' }), /run \/kun once/);
+  assert.equal((await answer()).get('PREFS_KUN'), true);
+});
+
+test('with the pinned Kun copy, sessions read Kun from it and never run the pull script', async () => {
+  const kunPath = path.join(os.tmpdir(), 'kun');
+  const building = sectionOf((await renderHomes({}, { cardsPath: CARDS, kunPath })).core, 'Before you start');
+  assert.ok(building.includes(`read Kun's ENTRY.md in \`${kunPath}\` once`), building);
+  assert.match(building, /pinned to a reviewed version, so do not run the kun skill's pull script/);
+  assert.doesNotMatch(building, /run \/kun once/);
+});
+
+test('a second unattended run with a changed answer refreshes the files this setup wrote and keeps a hand-edited one', { skip: process.platform === 'win32' }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const given = { PREFS_PRIVATE_RULES: path.join(home, 'missing.md') };
+    const prefsFile = path.join(home, '.claude', 'rules', 'working-preferences.md');
+    await installInto(home, { ...given, PREFS_KUN: 'no' });
+    assert.doesNotMatch(fs.readFileSync(prefsFile, 'utf8'), /At the start of real work \(/);
+
+    const { out } = await installInto(home, { ...given, PREFS_KUN: 'yes' });
+    assert.doesNotMatch(out, /left untouched/, out);
+    assert.match(fs.readFileSync(prefsFile, 'utf8'), /At the start of real work \(/);
+
+    // A file edited by hand since is never replaced silently.
+    const edited = `${fs.readFileSync(prefsFile, 'utf8')}- My own line.\n`;
+    fs.writeFileSync(prefsFile, edited);
+    const third = await installInto(home, { ...given, PREFS_KUN: 'no' });
+    assert.equal(fs.readFileSync(prefsFile, 'utf8'), edited);
+    assert.match(third.out, /working-preferences\.md exists with different content.*left untouched/);
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('turning the taste preset on writes its rules into the rules file', { skip: process.platform === 'win32' }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'preferences-'));
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const { rules } = parsePrivateRules(fs.readFileSync(path.join(repoRoot, 'templates', 'preferences', 'taste-preset.md'), 'utf8'));
+    const { out, ctx } = await installInto(home, { PREFS_TASTE_PRESET: 'yes', PREFS_PRIVATE_RULES: path.join(home, 'missing.md') });
+    assert.equal(ctx.record.failures.length, 0, out);
+    assert.match(out, new RegExp(`taste preset: ${rules.everywhere.length + rules.sessions.length} rules added`));
+    const prefs = fs.readFileSync(path.join(home, '.claude', 'rules', 'working-preferences.md'), 'utf8');
+    const taste = sectionOf(prefs, 'Taste preset');
+    for (const line of [...rules.everywhere, ...rules.sessions]) assert.ok(taste.includes(`- ${line}`), line);
+    const off = (await installInto(home, { PREFS_PRIVATE_RULES: path.join(home, 'missing.md') })).out;
+    assert.doesNotMatch(off, /taste preset/);
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+

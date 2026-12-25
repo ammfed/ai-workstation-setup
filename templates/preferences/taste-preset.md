@@ -34,5 +34,7 @@ already write are left out, so turning the preset on adds rules and repeats none
 - Findings pages show the real evidence (screens, how deep each source was read, numbers), not a few merged cards.
 - Requirements come first: every element names its requirement, then the research behind it. Each stage output lists the research nothing used yet, and research that serves no requirement is parked.
 - Before calling anything done, open a few real items and check them. Counts are not proof.
+- The main session stays free to talk with the user. Any task that takes time goes to a worker or a helper, and the main session relays only outcomes, links and decisions.
+- The notes vault is the authority for project history, people, meetings and earlier decisions. Nothing writes its notes by hand: new facts go in a report, and the vault's own ingest picks them up.
 - A wrong vault fact is fixed by a new dated line with its source, never by deleting the old one.
 - Dates and commitments belong to the user. Flag a date that has passed; never change it.

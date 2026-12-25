@@ -162,16 +162,13 @@ export default {
       type: 'text',
       path: true,
       message: 'Your main Firstmate home (the folder holding state/ and data/; FM_HOME when you set one)',
-      default: (ctx) => ctx.values.FIRSTMATE_HOME || process.env.FM_HOME || ctx.values.FIRSTMATE_DIR || '~/firstmate',
+      default: () => process.env.FM_HOME || '~/firstmate',
     },
     {
       key: 'LEDGER_SESSIONS',
       type: 'text',
       message: 'Other folders you run the main Firstmate session from, comma-separated (usually the Firstmate clone)',
-      default: (ctx) => {
-        const clone = ctx.values.FIRSTMATE_DIR || '~/firstmate';
-        return ctx.path(clone) === ctx.values.LEDGER_HOME ? '' : clone;
-      },
+      default: (ctx) => (ctx.path('~/firstmate') === ctx.values.LEDGER_HOME ? '' : '~/firstmate'),
     },
     { key: 'LEDGER_SECONDMATES', type: 'confirm', message: "Also read the second mates' homes listed in the main home's data/secondmates.md?", default: true },
     { key: 'LEDGER_EXTRA_HOMES', type: 'text', message: 'Any other Firstmate homes to read, comma-separated folders', default: '' },

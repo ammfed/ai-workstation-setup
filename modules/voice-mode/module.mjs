@@ -206,11 +206,7 @@ export default {
       key: 'VOICE_SOURCES',
       type: 'text',
       message: 'Files and folders it may read to answer you (comma-separated; read-only)',
-      // Firstmate keeps its records in <home>/data; its home is the clone unless FM_HOME says otherwise.
-      default: (ctx) => {
-        const home = ctx.values.FIRSTMATE_HOME || ctx.values.FIRSTMATE_DIR;
-        return home ? path.join(home, 'data') : '';
-      },
+      default: '',
     },
     {
       key: 'VOICE_NOTES',
@@ -244,7 +240,7 @@ export default {
       key: 'VOICE_QUEUE_COMMAND',
       type: 'text',
       message: 'Command that hands questions and work to your assistant; the note is added as its last argument (empty: no hand-off)',
-      default: (ctx) => (ctx.values.FIRSTMATE_DIR ? `"${path.join(ctx.values.FIRSTMATE_DIR, 'bin', 'fm-inbox.sh')}" note` : ''),
+      default: '',
     },
     { key: 'VOICE_ACTIONS', type: 'confirm', message: 'Open apps, sites, folders and records by voice (a fast decision model picks from a fixed list)?', default: true },
     {

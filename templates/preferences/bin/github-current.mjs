@@ -22,7 +22,7 @@
 //     "projects": {
 //       "website": { "repo": "you/website" },            a project with its own repo
 //       "course": { "label": "project:learning" },       its issue's label, when not project:<name>
-//       "garden": { "folder": "~/garden" },              a project that is not a second mate
+//       "garden": { "folder": "~/garden" },              a project whose work sits in a folder
 //       "tools": { "repo": "you/tools", "label": "project:tools" }   either record counts
 //     },
 //     "localOnly": { "scratch": "kept on this computer on purpose" }

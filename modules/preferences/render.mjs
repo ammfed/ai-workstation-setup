@@ -18,7 +18,7 @@ const STE_RULES = [
   'The house style does not apply to anything written as the user for other people (documents, emails, decks, pull request text): those follow the rules for outward writing.',
 ];
 
-// Rules written both for sessions and for worker briefs, so the two never drift apart.
+// Rules written to more than one file, so the copies never drift apart.
 const TEST_FIRST_RULE =
   'Build product code test-first at the seams the spec names (tdd, codebase-design skills when installed). Prototypes, docs and config are not test-first.';
 // With the pinned copy the skills module keeps (kunPath), sessions read Kun from it instead of
@@ -33,14 +33,6 @@ function kunRule(kunPath) {
     `${start}run /kun once (the kun skill, when installed) and follow the route its ENTRY.md gives for that kind of work. At that start read ENTRY.md only; open its other files only when a check names them. ` +
     `Later checks in the same session reuse that load; run it again only in a new session or after compaction. ${skip}`
   );
-}
-// Written to worker briefs only when a vault is configured; sessions get the same lines from the
-// second-brain rules file. It names the search tool that rules file names, bin/search, only when
-// second-brain installed it.
-function vaultRule(vault) {
-  if (!vault) return null;
-  const search = `search it with \`rg\`${vault.search ? ' or `bin/search`' : ''}`;
-  return `Before you start, check the notes vault at \`${vault.path}\` for past decisions, findings and rulings on the work: find a note by its folder and file name, or ${search}. Trust the newest dated line, and check an open item against the live tracker before you act on it.`;
 }
 // Ownership, after the vendor's "Prompting Claude Fable 5.2" guide ("Say who owns the code", "Keep
 // caution from piling up"). The sentence is the vendor's own, word for word: with it a model merges
@@ -58,7 +50,7 @@ const GLOSSARY_RULE =
   'When the user asks about a term or a relationship, answer from the glossary and link to the file; if the answer was missing or wrong there, write it back in the same turn, so the answer never lives only in a chat. ' +
   "Record a decision that is hard to reverse, surprising and a real trade-off as a decision record (ADR) in `docs/adr/` beside the glossary, using the domain-modeling skill's ADR-FORMAT.md, and read the decision records in an area before changing it.";
 
-// Every helper gets a model named for it, picked from the task-type rows. Shared by the skill and the worker brief.
+// Every helper gets a model named for it, picked from the task-type rows.
 function namedHelperRule(get) {
   const routing = get('PREFS_MODEL_ROUTING');
   if (!routing || routing === 'none') return '';
@@ -90,7 +82,7 @@ function delegateRule(get) {
   }`;
 }
 
-// The image model the user picked for generated images. Shared by the skill and the worker brief.
+// The image model the user picked for generated images.
 function imageModelRule(get) {
   const model = String(get('PREFS_IMAGE_MODEL') || '').trim();
   if (!model) return '';
@@ -100,9 +92,9 @@ function imageModelRule(get) {
 const PRIVATE_NOTE = "From the user's private rules file. They are changed there and the installer re-run, not edited here.";
 const TASTE_NOTE = "From the template's optional taste preset (PREFS_TASTE_PRESET). Turn it off and re-run the installer to remove these lines.";
 
-// The taste preset section: its Everywhere lines plus the lines of `also` (sessions or workers).
-function tasteSection(tastePreset, also) {
-  const lines = [...(tastePreset?.everywhere ?? []), ...(tastePreset?.[also] ?? [])];
+// The taste preset section: its Everywhere and Sessions lines.
+function tasteSection(tastePreset) {
+  const lines = [...(tastePreset?.everywhere ?? []), ...(tastePreset?.sessions ?? [])];
   return lines.length ? `## Taste preset\n\n${TASTE_NOTE}\n\n${lines.map((l) => `- ${l}`).join('\n')}\n` : '';
 }
 
@@ -433,7 +425,7 @@ function placeRules(get, { cardsPath, hideKitPath, commentCardsPath, reviewCheck
     cards && get('PREFS_CHECK_ANSWERS_FIRST') &&
       'Before calling a review page open, answered or unanswered, check whether the user already answered it. Never assume it is unanswered.',
     cards && get('PREFS_CHECK_ANSWERS_FIRST') && reviewCheckPath &&
-      `Run \`node ${reviewCheckPath}\` before calling any review page open, answered or unanswered, including pages that other agents made (workers, second mates). It reads Lavish's own state without collecting anything and marks each page answered (answer waiting to be collected), answered-collected or waiting. Narrow it with \`--under <folder>\` or \`--days <n>\`.`,
+      `Run \`node ${reviewCheckPath}\` before calling any review page open, answered or unanswered, including pages that other agents made. It reads Lavish's own state without collecting anything and marks each page answered (answer waiting to be collected), answered-collected or waiting. Narrow it with \`--under <folder>\` or \`--days <n>\`.`,
     cards && get('PREFS_CHECK_ANSWERS_FIRST') &&
       "Do not trust `lavish-axi` alone for this: its list leaves out ended pages, so an answer sent with Send & End is not shown, and a page whose answer was collected looks the same as one nobody touched.",
     cards && get('PREFS_CHECK_ANSWERS_FIRST') &&
@@ -620,7 +612,7 @@ const sectionText = (s) => `## ${s.title}\n\n${bodyText(s)}`;
 // The taste preset and private rules close the file, so they read as the user's own additions.
 function closingSections({ privateRules, tastePreset }) {
   const out = [];
-  const taste = tasteSection(tastePreset, 'sessions');
+  const taste = tasteSection(tastePreset);
   if (taste) out.push(taste.trimEnd());
   const own = [...(privateRules?.everywhere ?? []), ...(privateRules?.sessions ?? [])];
   if (own.length) out.push(`## Private rules\n\n${PRIVATE_NOTE}\n\n${own.map((l) => `- ${l}`).join('\n')}`);

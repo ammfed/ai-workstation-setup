@@ -48,7 +48,7 @@ export const SYNC_QUESTIONS = [
     type: 'text',
     path: true,
     message: "Firstmate's inbox command, for the sync's notes and cards to a home (bin/fm-inbox.sh; empty: none)",
-    default: (ctx) => (ctx.values.FIRSTMATE_DIR ? path.join(ctx.values.FIRSTMATE_DIR, 'bin', 'fm-inbox.sh') : ''),
+    default: '',
     when: on,
   },
   {

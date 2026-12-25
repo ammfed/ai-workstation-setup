@@ -1487,3 +1487,88 @@ test("the pstack pack sets every helper role to the session's model and keeps a 
     delete process.env.CLAUDE_CONFIG_DIR;
   }
 });
+
+test('question values are checked', () => {
+  assert.equal(reminderTokens('350000', 'CLAUDE_CONTEXT_REMINDER_TOKENS'), 350000);
+  assert.equal(reminderTokens('auto', 'CLAUDE_CONTEXT_REMINDER_TOKENS'), 'auto');
+  assert.throws(() => reminderTokens('35%', 'CLAUDE_CONTEXT_REMINDER_TOKENS'), /CLAUDE_CONTEXT_REMINDER_TOKENS/);
+  assert.throws(() => reminderTokens('1000', 'CLAUDE_CONTEXT_REMINDER_TOKENS'), /50000/);
+  assert.equal(cswapThreshold(''), null);
+  assert.equal(cswapThreshold('85'), 85);
+  assert.throws(() => cswapThreshold('20'), /CSWAP_AUTO_THRESHOLD/);
+  assert.equal(researchBrowserPort('9444'), 9444);
+  assert.throws(() => researchBrowserPort('80'), /RESEARCH_BROWSER_PORT/);
+  assert.equal(openGuardSeconds('7'), 7);
+  assert.throws(() => openGuardSeconds('0'), /OPEN_GUARD_SECONDS/);
+  assert.equal(cursorBlinkMs('0'), 0);
+  assert.throws(() => cursorBlinkMs('fast'), /TERMINAL_CURSOR_BLINK_MS/);
+});
+
+test('a retired file that a settings file still registers as a hook is kept, and goes once none does', { skip: !unix }, async () => {
+  const home = tempHome();
+  const claude = path.join(home, '.claude');
+  const saved = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = claude;
+  try {
+    const ctx = new Context({
+      platform: { ...detectPlatform(), os: 'linux', shell: 'bash', home },
+      dryRun: false,
+      interactive: false,
+      answers: new Map(),
+      prompter: null,
+      repoRoot,
+    });
+    ctx.beginModule('claude-code');
+    const gate = path.join(claude, 'hooks', 'stow-gate.mjs');
+    await capture(() => ctx.writeFile(gate, '// the stow gate\n'));
+    const settings = path.join(claude, 'settings.json');
+    const hook = { hooks: { PreToolUse: [{ hooks: [{ type: 'command', command: `node "${gate}" 150000` }] }] } };
+    fs.writeFileSync(settings, JSON.stringify(hook));
+    let removed;
+    await capture(() => (removed = ctx.removeShipped(gate, 'retired')));
+    assert.equal(removed, false);
+    assert.ok(fs.existsSync(gate), 'a registered hook file stays');
+    assert.ok(ctx.record.todos.some((t) => t.includes('still a hook in') && t.includes(settings)));
+    fs.writeFileSync(settings, JSON.stringify({ hooks: {} }));
+    await capture(() => (removed = ctx.removeShipped(gate, 'retired')));
+    assert.equal(removed, true);
+    assert.ok(!fs.existsSync(gate));
+  } finally {
+    if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = saved;
+  }
+});
+
+// The openrouter module with invented answers; a temporary folder stands in for the home.
+async function runOpenrouter(home, answers) {
+  const ctx = new Context({
+    platform: { ...detectPlatform(), home },
+    dryRun: false,
+    interactive: false,
+    answers: new Map(Object.entries({ OPENROUTER_MODEL: 'typesafe/jev-1.13', ...answers })),
+    prompter: null,
+    repoRoot,
+  });
+  ctx.beginModule('openrouter');
+  const key = process.env.OPENROUTER_API_KEY;
+  delete process.env.OPENROUTER_API_KEY;
+  try {
+    for (const q of openrouter.questions) if (!q.when || q.when(ctx)) await ctx.ask(q);
+    return { out: await capture(() => openrouter.install(ctx)) };
+  } finally {
+    if (key !== undefined) process.env.OPENROUTER_API_KEY = key;
+  }
+}
+
+test('with no OpenRouter model answer, nothing is picked: a to-do is listed and the key file is still handled', { skip: !unix }, async () => {
+  const home = tempHome();
+  const { out } = await runOpenrouter(home, { OPENROUTER_MODEL: '' });
+  assert.match(out, /to do: choose an OpenRouter model/);
+  assert.equal(fs.existsSync(path.join(home, '.config', 'ai-workstation-setup', 'openrouter', '.env')), true);
+});
+
+test('a typed custom OpenRouter id is accepted, and a bad id in an answers file is refused', { skip: !unix }, async () => {
+  const home = tempHome();
+  await runOpenrouter(home, { OPENROUTER_MODEL: 'acme/some-model-2.1' });
+  await assert.rejects(runOpenrouter(home, { OPENROUTER_MODEL: 'acme/some-model-latest' }), /not one of/);
+});
