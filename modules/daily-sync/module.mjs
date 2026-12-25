@@ -138,7 +138,7 @@ export function buildConfig(ctx, base) {
 const infinitaryHome = (ctx) => (ctx.os === 'macos' ? '~/Library/Application Support/infinitary' : '~/.config/infinitary');
 // A leading / anchors a pattern to the data folder's top: the app's own secrets/, logs/ and
 // run.json are left out, while a task's evidence logs and run.json and a project's components/secrets
-// source folder further down are kept (a data file in a secrets folder still stays out by its name).
+// source folder further down are kept (a data file in a secrets folder still stays out by its folder's name).
 export const INFINITARY_EXCLUDE = [
   'accounts/', 'auth/', '/secrets/', 'local-door/', 'phone-door/', 'custom-auth.json', '*.auth', '*-auth.json', 'key', '*-key', '*_key',
   '*key.json', 'pin', '/run.json', 'Singleton*', 'Cache/', 'Code Cache/', 'GPUCache/', 'Dawn*Cache/', 'Crashpad/', 'Dictionaries/',
