@@ -124,12 +124,13 @@ cannot get that commit.
 
 ### Refs that are only on this machine
 
-A clone brings back only what the remote has. So for every checkout and `repos` entry with a
-remote, the backup also keeps the git refs the remote would not give back: unpushed branches and
+A clone brings back only what the remote has. So for every checkout, every unchanged submodule
+the records step fetches again, and every `repos` entry with a remote, the backup also keeps the git refs the remote would not give back: unpushed branches and
 tags, the latest stash, and every other ref, such as the `refs/infinitary/*` refs where Infinitary
 saves a task's work. It packs only the commits the remote does not have. The records step puts each
 ref back. It never drops work a clone already has: when a ref there holds other commits, the
-backed-up one goes to `refs/restored/<name>` and the step says so. `plan` lists what is saved under
+backed-up one goes to `refs/restored/<name>` and the step says so. A submodule's refs go back once
+it is fetched; when its fetch failed, run the step again. `plan` lists what is saved under
 `refs`, and `run --dry-run --list` shows what would be.
 
 A `repos` entry whose checked-out commit was never pushed is cloned at an older one first. The

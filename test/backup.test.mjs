@@ -520,6 +520,98 @@ test('unchanged submodules of a re-cloned checkout come back at their recorded c
   assert.match(verify().stdout, / 0 difference/);
 });
 
+test('refs that exist only inside an unchanged submodule are backed up, put back and verified', { skip }, () => {
+  // Intent (a restore of a re-cloned checkout puts back the branches, tags and stash that exist
+  // only inside its unchanged submodules, as it does for the checkout itself): `lib` is unchanged
+  // at a pushed commit, with an unpushed branch, a tag and a refs/infinitary ref only here, a stash,
+  // and a branch whose commit adds a .env file; its submodule `lib/core` has an unpushed branch.
+  // The checkout has a stash of its own, so a lib that is not there must not be read as having it.
+  fakeRemotes();
+  sh('git init -q --bare -b main remotes/core.git && git clone -q https://git.example.invalid/core.git coreseed && cd coreseed && echo core > core.txt && git add . && git commit -qm core && git push -q origin main');
+  sh('git init -q --bare -b main remotes/lib.git && git clone -q https://git.example.invalid/lib.git libseed && cd libseed && echo lib > lib.txt && git submodule add -q https://git.example.invalid/core.git core && git add . && git commit -qm lib && git push -q origin main && git tag pushed && git push -q origin pushed && git checkout -qb done && echo done > done.txt && git add . && git commit -qm done && git push -q origin done');
+  sh('git init -q --bare -b main remotes/site.git && git clone -q https://git.example.invalid/site.git siteseed && cd siteseed && echo site > site.txt && git submodule add -q https://git.example.invalid/lib.git lib && git add . && git commit -qm site && git push -q origin main');
+  const site = path.join(home, 'sites', 'site');
+  sh(`git clone -q https://git.example.invalid/site.git "${site}" && cd "${site}" && git submodule update -q --init --recursive`);
+  const lib = path.join(site, 'lib');
+  const core = path.join(lib, 'core');
+  const branch = (dir, name, file, text) => {
+    sh(`git checkout -qb ${name} && printf '%s\n' '${text}' > ${file} && git add -f ${file} && git commit -qm ${name}`, dir);
+    const sha = sh('git rev-parse HEAD', dir);
+    sh('git checkout -q --detach HEAD@{1}', dir);
+    return sha;
+  };
+  const wip = branch(lib, 'wip', 'wip.txt', 'lib work in progress');
+  const kept = branch(lib, 'tmp-kept', 'task.md', 'lib task saved');
+  sh(`git update-ref refs/infinitary/kept/5e6f7a8b ${kept} && git branch -qD tmp-kept`, lib);
+  branch(lib, 'env-file', '.env', 'X=1');
+  sh('git branch -q done origin/done && git tag -a -m local v2 HEAD && echo stashed >> lib.txt && git stash push -q', lib);
+  const tag = sh('git rev-parse v2', lib);
+  const stash = sh('git rev-parse refs/stash', lib);
+  const coreWip = branch(core, 'core-wip', 'more.txt', 'core work in progress');
+  sh('echo mine >> site.txt && git stash push -q', site);
+  const libHead = sh('git rev-parse HEAD', lib);
+  assert.equal(sh('git status --porcelain --ignore-submodules=none', site), '');
+
+  sh('age-keygen -o subrefs-holder.txt 2>/dev/null');
+  const cfg = path.join(tmp, 'subrefs-config.json');
+  fs.writeFileSync(cfg, JSON.stringify({ store: path.join(tmp, 'subrefs-store'), state: path.join(tmp, 'subrefs-state'), sources: ['~/sites'], gitleaks: fakeGitleaks, skipMetered: false }));
+  const engine = (...args) => spawnSync(process.execPath, [script, ...args, '--config', cfg], { env, encoding: 'utf8' });
+  const identity = ['--identity', path.join(tmp, 'subrefs-holder.txt')];
+  assert.equal(engine('init-key', '--holder', sh('age-keygen -y subrefs-holder.txt')).status, 0);
+  const ran = engine('run');
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.match(ran.stdout, /add what looks like a secret: sites\/site\/lib refs\/heads\/env-file /);
+  const plan = JSON.parse(engine('plan', ...identity).stdout);
+  const names = Object.fromEntries(plan.refs.map((b) => [b.p, b.refs.map((r) => r.name).sort()]));
+  assert.deepEqual(names, {
+    'sites/site': ['refs/stash'],
+    'sites/site/lib': ['refs/heads/wip', 'refs/infinitary/kept/5e6f7a8b', 'refs/stash', 'refs/tags/v2'],
+    'sites/site/lib/core': ['refs/heads/core-wip'],
+  });
+  const blobs = () => sh('find subrefs-store/blobs -name "*.age" | sort');
+  const before = blobs();
+  const again = engine('run');
+  assert.equal(again.stdout, '', again.stderr);
+  assert.equal(blobs(), before);
+
+  // lib's remote is away: its refs and core's are named, and verify does not take the checkout's
+  // own stash for lib's.
+  const to = path.join(tmp, 'subrefs-restored');
+  fs.renameSync(path.join(tmp, 'remotes/lib.git'), path.join(tmp, 'remotes/lib-away.git'));
+  const failed = engine('restore', ...identity, '--root', to);
+  assert.equal(failed.status, 0, failed.stderr);
+  assert.match(failed.stdout, /sites\/site\/lib: 4 ref\(s\) not put back, because the submodule is not fetched/);
+  assert.match(failed.stdout, /sites\/site\/lib\/core: 1 ref\(s\) not put back, because the submodule is not fetched/);
+  const at = (repo, ref) => sh(`git -C "${path.join(to, 'sites/site', repo)}" rev-parse ${ref}`);
+  assert.equal(at('', 'refs/stash'), sh('git rev-parse refs/stash', site));
+  const verify = () => engine('verify', ...identity, '--root', to);
+  const away = verify();
+  assert.equal(away.status, 1);
+  assert.match(away.stdout, /sites\/site\/lib: ref refs\/stash missing/);
+  assert.match(away.stdout, /sites\/site\/lib\/core: ref refs\/heads\/core-wip missing/);
+
+  fs.renameSync(path.join(tmp, 'remotes/lib-away.git'), path.join(tmp, 'remotes/lib.git'));
+  const restored = engine('restore', ...identity, '--root', to);
+  assert.equal(restored.status, 0, restored.stderr);
+  assert.match(restored.stdout, /2 submodule\(s\), 0 git folder\(s\) made anew, 5 ref\(s\) put back/);
+  assert.equal(at('lib', 'HEAD'), libHead);
+  assert.equal(at('lib', 'refs/heads/wip'), wip);
+  assert.equal(at('lib', 'refs/infinitary/kept/5e6f7a8b'), kept);
+  assert.equal(at('lib', 'refs/tags/v2'), tag);
+  assert.equal(at('lib', 'refs/stash'), stash);
+  assert.match(sh(`git -C "${path.join(to, 'sites/site/lib')}" stash list`), /^stash@\{0\}/);
+  assert.equal(at('lib/core', 'refs/heads/core-wip'), coreWip);
+  assert.notEqual(spawnSync('git', ['-C', path.join(to, 'sites/site/lib'), 'rev-parse', '--verify', '-q', 'refs/heads/env-file'], { env }).status, 0, 'a held-back ref is not put back');
+  sh(`git -C "${path.join(to, 'sites/site/lib')}" fsck --connectivity-only`);
+  assert.match(verify().stdout, /and 6 ref\(s\) .*: 0 difference/);
+
+  sh('git update-ref -d refs/heads/core-wip', path.join(to, 'sites/site/lib/core'));
+  const missing = verify();
+  assert.equal(missing.status, 1);
+  assert.match(missing.stdout, /sites\/site\/lib\/core: ref refs\/heads\/core-wip missing/);
+  assert.match(missing.stdout, /: 1 difference/);
+});
+
 test('a linked worktree or submodule copied whole comes back as a working repository of its own', { skip }, () => {
   // Intent (a folder copied whole whose .git file points at a git folder the backup does not hold
   // restores as a working git folder): `code/app-feature` is a linked worktree of a re-cloned
