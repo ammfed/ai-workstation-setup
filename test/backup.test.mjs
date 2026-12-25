@@ -623,6 +623,18 @@ test('a linked worktree or submodule copied whole comes back as a working reposi
   assert.match(moved.stdout, new RegExp(`code/app-feature: git folder at ${sh('git rev-parse --short=12 HEAD~1', feature)}, was ${was['code/app-feature'].head.slice(0, 12)}`));
 });
 
+test('a run whose only new file the built-in patterns flag holds it back and goes on', { skip }, () => {
+  // Intent (bug found in live proof: with every file to scan flagged before gitleaks, no file was
+  // staged for it and gitleaks failed on the missing folder, which stopped the run).
+  const token = `deploy with ghp_${'aB3dE5fG7h'.repeat(4)}\n`;
+  write('flagged-only/deploy.md', token);
+  const cfg = path.join(tmp, 'flagged-config.json');
+  fs.writeFileSync(cfg, JSON.stringify({ store: path.join(tmp, 'flagged-store'), state: path.join(tmp, 'flagged-state'), sources: ['~/flagged-only'], recipients: [sh('age-keygen -o flagged-holder.txt 2>/dev/null && age-keygen -y flagged-holder.txt')], gitleaks: fakeGitleaks, skipMetered: false }));
+  const ran = spawnSync(process.execPath, [script, 'run', '--config', cfg], { env, encoding: 'utf8' });
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.match(ran.stdout, /held back 1 new file\(s\) that look like they hold a secret: flagged-only\/deploy\.md/);
+});
+
 test('a second backup run started while one is going does nothing', { skip }, () => {
   // Intent: the backup-only runs between daily passes never run over another one.
   const cfg = path.join(tmp, 'lock-config.json');

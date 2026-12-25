@@ -733,6 +733,8 @@ function secretScan(config, files, log) {
   tempDirs.push(tmp);
   try {
     const stage = path.join(tmp, 'files');
+    // Made even when every file was flagged above: gitleaks fails on a folder that is not there.
+    fs.mkdirSync(stage);
     for (const f of files) {
       if (flagged.has(f.p) || f.s > 64 * MB || MEDIA.test(f.p)) continue;
       const to = path.join(stage, f.p);
