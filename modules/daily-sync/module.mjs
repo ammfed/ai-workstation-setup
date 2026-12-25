@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { Skip, withoutPath } from '../../lib/context.mjs';
 import { placeMarker, setHook } from '../../lib/claude.mjs';
@@ -128,6 +129,8 @@ export function buildConfig(ctx, base) {
   if (ctx.get('DAILY_SYNC_BACKUP')) {
     const script = path.join(backupDir(ctx), 'backup.mjs');
     (config.commands ??= []).push({ name: 'backup', run: `"${process.execPath}" "${script}" run`, timeoutSec: BACKUP_TIMEOUT_SEC });
+    // Warns when the Secrets backup file the backup carries is missing or out of date.
+    config.secretsBackup = { store: `${infinitaryHome(ctx)}/secrets`, export: path.join(backupDir(ctx), 'infinitary-export') };
   }
   config.versions = [];
   // The session-start version lines: the installer's record of this setup, and the dotfiles
@@ -190,14 +193,27 @@ const sq = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
 const unitQuote = (s) => `"${String(s).replace(/%/g, '%%').replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 const xml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+// The hours of the backup-only runs: every `every` hours from the daily pass, which already backs up.
+const backupHours = (time, every) =>
+  Array.from({ length: every ? 24 / every - 1 : 0 }, (_, i) => (time.hour + (i + 1) * every) % 24).sort((a, b) => a - b);
+const BACKUP_JOB = `${NAME}-backup`;
+
 const beforeCatchUp = (time) => time.hour * 60 + time.minute < 9 * 60 + 30;
 
-export async function systemdTimer(ctx, script, time) {
+export async function systemdTimer(ctx, script, time, every = 0) {
   const unitDir = path.join(ctx.home, '.config', 'systemd', 'user');
   const catchUp = parseTime(CATCHUP_TIME);
   const units = [{ name: NAME, time, args: '', what: 'Run daily-sync every day at' }];
   if (beforeCatchUp(time)) units.push({ name: `${NAME}-catchup`, time: catchUp, args: ' --catch-up', what: 'Run daily-sync again if the morning run did not succeed, at' });
   else ctx.info(`no catch-up run: it would start at ${CATCHUP_TIME}, before your ${time.text} run`);
+  const hours = backupHours(time, every);
+  const minute = String(time.minute).padStart(2, '0');
+  if (hours.length) {
+    const at = `${hours.map((h) => String(h).padStart(2, '0')).join(',')}:${minute}`;
+    units.push({ name: BACKUP_JOB, time: { text: at }, args: ' --backup', what: 'Back up again between daily passes, at', about: 'Backup between daily passes' });
+  } else if (fs.existsSync(path.join(unitDir, `${BACKUP_JOB}.timer`))) {
+    ctx.run(`systemctl --user disable --now ${BACKUP_JOB}.timer; rm -f "${path.join(unitDir, `${BACKUP_JOB}.service`)}" "${path.join(unitDir, `${BACKUP_JOB}.timer`)}"; systemctl --user daemon-reload`);
+  }
   // A user timer cannot wait for network-online.target (a system unit), so the script itself
   // waits, for a bounded time, until the repos it pulls and pushes can be resolved.
   let wrote = false;
@@ -205,7 +221,7 @@ export async function systemdTimer(ctx, script, time) {
   for (const u of units) {
     const service = [
       '[Unit]',
-      `Description=Daily alignment pass${u.args ? ' (catch-up)' : ''} (${TAG})`,
+      `Description=${u.about || `Daily alignment pass${u.args ? ' (catch-up)' : ''}`} (${TAG})`,
       '',
       '[Service]',
       'Type=oneshot',
@@ -241,20 +257,49 @@ export async function systemdTimer(ctx, script, time) {
   ctx.info(`disable it with: systemctl --user disable --now ${timers}`);
 }
 
-export function cronLine(ctx, script, time) {
+export function cronLine(ctx, script, time, every = 0) {
   const entry = (t, args) => `${t.minute} ${t.hour} * * * PATH=${sq(process.env.PATH)} ${sq(process.execPath)} ${sq(script)}${args} >/dev/null 2>&1 # ${TAG}`;
   const wanted = [entry(time, '')];
   if (beforeCatchUp(time)) wanted.push(entry(parseTime(CATCHUP_TIME), ' --catch-up'));
+  const hours = backupHours(time, every);
+  if (hours.length) wanted.push(entry({ minute: time.minute, hour: hours.join(',') }, ' --backup'));
   const current = ctx.capture('crontab -l 2>/dev/null') || '';
-  if (wanted.every((l) => current.split('\n').includes(l))) return ctx.ok('daily-sync is already in your crontab');
+  const ours = current.split('\n').filter((l) => l.includes(`# ${TAG}`));
+  if (ours.length === wanted.length && wanted.every((l) => ours.includes(l))) return ctx.ok('daily-sync is already in your crontab');
   const kept = current.split('\n').filter((l) => l && !l.includes(`# ${TAG}`));
   ctx.run('crontab -', { input: `${[...kept, ...wanted].join('\n')}\n` });
   ctx.info(`cron does not catch up on a missed run${wanted.length > 1 ? `; the ${CATCHUP_TIME} run covers a morning run that failed, and a machine that was off` : ''}, so the next run reports it as FAILED (no successful run for over a day)`);
   ctx.info(`disable it by removing the lines marked "# ${TAG}" with: crontab -e`);
 }
 
-async function launchdAgent(ctx, script, time) {
-  const plist = path.join(ctx.home, 'Library', 'LaunchAgents', `${LAUNCHD_LABEL}.plist`);
+async function launchdAgent(ctx, script, time, every) {
+  const agents = path.join(ctx.home, 'Library', 'LaunchAgents');
+  const plist = path.join(agents, `${LAUNCHD_LABEL}.plist`);
+  const backupLabel = `${LAUNCHD_LABEL}-backup`;
+  const backupPlist = path.join(agents, `${backupLabel}.plist`);
+  const hours = backupHours(time, every);
+  if (hours.length) {
+    const at = hours.map((h) => `<dict><key>Hour</key><integer>${h}</integer><key>Minute</key><integer>${time.minute}</integer></dict>`).join('');
+    const backupContent = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>${backupLabel}</string>
+  <key>ProgramArguments</key>
+  <array><string>${xml(process.execPath)}</string><string>${xml(script)}</string><string>--backup</string></array>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>${xml(process.env.PATH)}</string></dict>
+  <key>StartCalendarInterval</key>
+  <array>${at}</array>
+</dict>
+</plist>
+`;
+    if (await ctx.writeFile(backupPlist, backupContent, { onConflict: 'ask', same: withoutPath })) {
+      ctx.run(`launchctl bootout gui/$(id -u)/${backupLabel} 2>/dev/null; launchctl bootstrap gui/$(id -u) "${backupPlist}"`);
+    }
+  } else if (fs.existsSync(backupPlist)) {
+    ctx.run(`launchctl bootout gui/$(id -u)/${backupLabel} 2>/dev/null; rm -f "${backupPlist}"`);
+  }
   const content = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -276,7 +321,7 @@ async function launchdAgent(ctx, script, time) {
   ctx.info(`disable it with: launchctl bootout gui/$(id -u)/${LAUNCHD_LABEL} (and delete ${plist})`);
 }
 
-async function schedule(ctx, script, time) {
+async function schedule(ctx, script, time, every) {
   if (ctx.os === 'windows') {
     ctx.todo(
       `schedule it with Task Scheduler: schtasks /Create /SC DAILY /ST ${time.text} /TN "${NAME}" /TR "\\"${process.execPath}\\" \\"${script}\\"" /F` +
@@ -284,13 +329,13 @@ async function schedule(ctx, script, time) {
     );
     return;
   }
-  if (ctx.os === 'macos') return launchdAgent(ctx, script, time);
+  if (ctx.os === 'macos') return launchdAgent(ctx, script, time, every);
   if (ctx.platform.simulated) {
-    ctx.info(`would use a systemd user timer at ${time.text} when \`systemctl --user\` works, else a crontab line`);
+    ctx.info(`would use a systemd user timer at ${time.text}${every ? `, with a backup every ${every} hours,` : ''} when \`systemctl --user\` works, else a crontab line`);
     return;
   }
-  if (ctx.capture('systemctl --user show-environment') !== null) return systemdTimer(ctx, script, time);
-  if (ctx.has('crontab')) return cronLine(ctx, script, time);
+  if (ctx.capture('systemctl --user show-environment') !== null) return systemdTimer(ctx, script, time, every);
+  if (ctx.has('crontab')) return cronLine(ctx, script, time, every);
   const hint = ctx.os === 'wsl' ? ' (in WSL, turn on systemd in /etc/wsl.conf, or install and start cron)' : '';
   throw new Skip(`no systemd user session and no crontab found${hint}; run \`node "${script}"\` once a day yourself`);
 }
@@ -434,6 +479,14 @@ export default {
       when: (ctx) => ctx.get('DAILY_SYNC_BACKUP'),
     },
     {
+      key: 'DAILY_SYNC_BACKUP_HOURS',
+      type: 'choice',
+      message: 'Back up how often, in hours? Below 24, extra runs between the daily passes only back up',
+      default: '24',
+      choices: ['24', '12', '8', '6', '4', '3', '2', '1'].map((v) => ({ value: v, label: v === '24' ? '24 - with the daily pass only' : `${v} - every ${v} hour(s)` })),
+      when: (ctx) => ctx.get('DAILY_SYNC_BACKUP'),
+    },
+    {
       key: 'DAILY_SYNC_NOTIFY',
       type: 'text',
       message: 'Command that receives the report on stdin when something changed, needs you or failed (empty: report file only)',
@@ -495,7 +548,8 @@ export default {
       });
     }
 
-    if (ctx.get('DAILY_SYNC_SCHEDULE') === 'auto') await ctx.step('schedule', () => schedule(ctx, script, time));
+    const hours = ctx.get('DAILY_SYNC_BACKUP') ? Number(ctx.get('DAILY_SYNC_BACKUP_HOURS')) || 24 : 24;
+    if (ctx.get('DAILY_SYNC_SCHEDULE') === 'auto') await ctx.step('schedule', () => schedule(ctx, script, time, hours < 24 ? hours : 0));
     // Replaced by its marker, not added beside: a restore into a new home leaves the old home's copy.
     // The marker is the installed script's place under any home, so another daily-sync.mjs is kept.
     const marker = `${placeMarker('.config', 'ai-workstation-setup', NAME, 'daily-sync.mjs')} --status`;

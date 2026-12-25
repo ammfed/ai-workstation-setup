@@ -48,6 +48,8 @@ const write = (rel, text, mode) => {
   if (mode) fs.chmodSync(f, mode);
   return f;
 };
+// https://git.example.invalid/ stands for the bare repositories under tmp/remotes.
+const fakeRemotes = () => fs.writeFileSync(gitconfig, `[url "${path.join(tmp, 'remotes')}/"]\n\tinsteadOf = https://git.example.invalid/\n`);
 const blobCount = () => sh('find store/blobs -name "*.age" | wc -l');
 
 // A stand-in for gitleaks: flags every file whose text says FLAG-ME, in gitleaks' JSON report form.
@@ -69,7 +71,7 @@ fs.writeFileSync(out, JSON.stringify(found));
 );
 
 test('backup, restore and verify, byte for byte, with nothing in plain text', { skip }, () => {
-  fs.writeFileSync(gitconfig, `[url "${path.join(tmp, 'remotes')}/"]\n\tinsteadOf = https://git.example.invalid/\n`);
+  fakeRemotes();
   // The records: text, a binary bigger than one chunk, a link, odd modes and times.
   write('.fm/data/notes.md', 'the captain said hello\n', 0o640);
   sh(`touch -d '2024-02-03 04:05:06' "${path.join(home, '.fm/data/notes.md')}"`);
@@ -284,6 +286,183 @@ test('readIndex reads a shard of 181625 entries, and several shards in order', {
   assert.equal(index.entries[0].path, '/home/u/f0');
   assert.equal(index.entries[181624].path, '/home/u/f181624');
   assert.equal(index.entries[181627].path, '/home/u/f181627');
+});
+
+// Intent: the backup carries every git ref that is on no remote (saved task work under
+// refs/infinitary/, unpushed branches) for each backed-up checkout that has a remote, a restore
+// puts them back, and verify names any that is missing.
+test('refs that are on no remote are backed up, put back and verified', { skip }, () => {
+  fakeRemotes();
+  sh('git init -q --bare -b main remotes/work.git && git clone -q https://git.example.invalid/work.git wseed && cd wseed && echo base > a.txt && git add . && git commit -qm base && git push -q origin main && git checkout -qb done && echo done > done.txt && git add . && git commit -qm done && git push -q origin done');
+  // `src/work` is found by the walk of a source; `dots` is only a `repos` entry, like a dotfiles clone.
+  const work = path.join(home, 'src', 'work');
+  const dots = path.join(home, 'dots');
+  sh(`git clone -q https://git.example.invalid/work.git "${work}" && git clone -q https://git.example.invalid/work.git "${dots}"`);
+  const commit = (dir, branch, file, text) => {
+    sh(`git checkout -qb ${branch} origin/main && mkdir -p "$(dirname ${file})" && printf '%s\n' '${text}' > ${file} && git add -f ${file} && git commit -qm ${branch}`, dir);
+    const sha = sh('git rev-parse HEAD', dir);
+    sh('git checkout -q main', dir);
+    return sha;
+  };
+  const kept = commit(work, 'tmp-kept', 'task.md', 'work a task saved');
+  sh(`git update-ref refs/infinitary/kept/1a2b3c4d ${kept} && git branch -qD tmp-kept`, work);
+  const feature = commit(work, 'feature', 'lib/password.mjs', 'export const askPassword = () => {};');
+  // Source files and filled-in-elsewhere templates are not held back for their names.
+  sh('git checkout -q feature && echo "MODULES=core" > answers.full-workflow.env && echo "API_URL=" > .env.example && git add -f . && git commit -qm templates && git checkout -q main', work);
+  const featureTip = sh('git rev-parse feature', work);
+  commit(work, 'env-file', '.env', 'X=1');
+  commit(work, 'flagged', 'notes.md', 'FLAG-ME');
+  sh('git tag -a -m release v1 main', work);
+  const tag = sh('git rev-parse v1', work);
+  sh('echo stashed >> a.txt && git stash push -q', work);
+  const stash = sh('git rev-parse refs/stash', work);
+  sh('git branch -q done origin/done', work);
+  // dots: main holds a commit that was never pushed, and the remote has moved on since.
+  sh('echo mine > mine.txt && git add . && git commit -qm mine', dots);
+  const mine = sh('git rev-parse HEAD', dots);
+  sh('cd wseed && git checkout -q main && echo later > later.txt && git add . && git commit -qm later && git push -q origin main');
+
+  sh('age-keygen -o refs-holder.txt 2>/dev/null');
+  const holder = sh('age-keygen -y refs-holder.txt');
+  const cfg = path.join(tmp, 'refs-config.json');
+  fs.writeFileSync(cfg, JSON.stringify({ store: path.join(tmp, 'refs-store'), state: path.join(tmp, 'refs-state'), sources: ['~/src'], repos: [{ name: 'dotfiles', path: '~/dots' }], gitleaks: fakeGitleaks, skipMetered: false }));
+  const engine = (...args) => spawnSync(process.execPath, [script, ...args, '--config', cfg], { env, encoding: 'utf8' });
+  const identity = ['--identity', path.join(tmp, 'refs-holder.txt')];
+  assert.equal(engine('init-key', '--holder', holder).status, 0);
+
+  const first = engine('run');
+  assert.equal(first.status, 0, first.stderr);
+  // The two refs whose commits add a secret are named; the unpushed commit of dots is saved, so it
+  // is not reported as one a restore cannot get.
+  assert.match(first.stdout, /add what looks like a secret: src\/work refs\/heads\/env-file, src\/work refs\/heads\/flagged /);
+  assert.ok(!/is on no remote branch/.test(first.stdout), first.stdout);
+  const plan = JSON.parse(engine('plan', ...identity).stdout);
+  const names = Object.fromEntries(plan.refs.map((b) => [b.p, b.refs.map((r) => r.name).sort()]));
+  assert.deepEqual(names, {
+    dots: ['refs/heads/main'],
+    'src/work': ['refs/heads/feature', 'refs/infinitary/kept/1a2b3c4d', 'refs/stash', 'refs/tags/v1'],
+  });
+
+  // Nothing changed: no new blob, and the held refs are not reported again.
+  const blobs = () => sh('find refs-store/blobs -name "*.age" | sort');
+  const before = blobs();
+  const again = engine('run');
+  assert.equal(again.stdout, '', again.stderr);
+  assert.equal(blobs(), before);
+
+  // A held-back ref stays held back, and named, under a new name.
+  sh('git branch -m flagged renamed', work);
+  assert.match(engine('run').stdout, /add what looks like a secret: src\/work refs\/heads\/renamed /);
+  const held = JSON.parse(engine('plan', ...identity).stdout).refs.find((b) => b.p === 'src/work');
+  assert.ok(!held.refs.some((r) => r.name === 'refs/heads/renamed'), 'its commits are not in the backup');
+
+  // A restore elsewhere: restore.sh clones the `repos` entries first, then the records step.
+  const to = path.join(tmp, 'refs-restored');
+  sh(`git clone -q https://git.example.invalid/work.git "${path.join(to, 'dots')}"`);
+  const restored = engine('restore', ...identity, '--root', to);
+  assert.equal(restored.status, 0, restored.stderr);
+  assert.match(restored.stdout, /5 ref\(s\) put back/);
+  const at = (repo, ref) => sh(`git -C "${path.join(to, repo)}" rev-parse ${ref}`);
+  assert.equal(at('src/work', 'refs/infinitary/kept/1a2b3c4d'), kept);
+  assert.equal(at('src/work', 'refs/heads/feature'), featureTip);
+  assert.equal(at('src/work', 'refs/tags/v1'), tag);
+  assert.equal(at('src/work', 'refs/stash'), stash);
+  assert.match(sh(`git -C "${path.join(to, 'src/work')}" stash list`), /^stash@\{0\}/);
+  assert.equal(at('dots', 'refs/heads/main'), mine);
+  assert.equal(fs.readFileSync(path.join(to, 'dots', 'mine.txt'), 'utf8'), 'mine\n');
+  sh(`git -C "${path.join(to, 'src/work')}" fsck --connectivity-only`);
+  const verify = () => engine('verify', ...identity, '--root', to);
+  const clean = verify();
+  assert.match(clean.stdout, /and 5 ref\(s\) .*: 0 difference/, clean.stdout);
+
+  // verify names a missing ref; one that only moved on still counts.
+  const restoredWork = path.join(to, 'src', 'work');
+  sh(`git update-ref -d refs/infinitary/kept/1a2b3c4d && git update-ref refs/heads/feature "$(git commit-tree -p feature -m more 'feature^{tree}')"`, restoredWork);
+  const missing = verify();
+  assert.equal(missing.status, 1);
+  assert.match(missing.stdout, /src\/work: ref refs\/infinitary\/kept\/1a2b3c4d missing/);
+  assert.match(missing.stdout, /: 1 difference/);
+
+  // A ref that holds other work is never moved: the backed-up one goes beside it.
+  sh(`git update-ref refs/infinitary/kept/1a2b3c4d ${feature}`, restoredWork);
+  const second = engine('restore', ...identity, '--root', to);
+  assert.match(second.stdout, /refs\/infinitary\/kept\/1a2b3c4d has other work here; the backed-up one is at refs\/restored\/infinitary\/kept\/1a2b3c4d/);
+  assert.equal(at('src/work', 'refs/infinitary/kept/1a2b3c4d'), feature);
+  assert.equal(at('src/work', 'refs/restored/infinitary/kept/1a2b3c4d'), kept);
+});
+
+test('a second backup run started while one is going does nothing', { skip }, () => {
+  // Intent: the backup-only runs between daily passes never run over another one.
+  const cfg = path.join(tmp, 'lock-config.json');
+  const state = path.join(tmp, 'lock-state');
+  fs.writeFileSync(cfg, JSON.stringify({ store: path.join(tmp, 'lock-store'), state, sources: [], recipients: [sh('age-keygen -o lock-holder.txt 2>/dev/null && age-keygen -y lock-holder.txt')], gitleaks: fakeGitleaks, skipMetered: false }));
+  fs.mkdirSync(state);
+  const engine = () => spawnSync(process.execPath, [script, 'run', '--verbose', '--config', cfg], { env, encoding: 'utf8' });
+  const lock = path.join(state, 'run.lock');
+  fs.writeFileSync(lock, String(process.pid));
+  const busy = engine();
+  assert.equal(busy.status, 0, busy.stderr);
+  assert.match(busy.stderr, /another backup run is in progress/);
+  assert.ok(fs.existsSync(lock), 'the other run keeps its lock');
+  // A lock whose process is gone is taken over.
+  fs.writeFileSync(lock, String(spawnSync(process.execPath, ['-e', '']).pid));
+  const taken = engine();
+  assert.ok(!/another backup run/.test(taken.stderr), taken.stderr);
+  assert.ok(!fs.existsSync(lock), 'the lock goes when the run ends');
+  // So is an old lock whose process number now belongs to another user's process (number 1).
+  fs.writeFileSync(lock, '1');
+  fs.utimesSync(lock, new Date(Date.now() - 7 * 3600_000), new Date(Date.now() - 7 * 3600_000));
+  const reused = engine();
+  assert.ok(!/another backup run/.test(reused.stderr), reused.stderr);
+});
+
+// Intent: restore.sh gives a clone back "the same as this exact moment", also when the commit it had
+// checked out was never pushed.
+test('restore.sh checks out an unpushed commit on another branch, and a detached one', { skip }, () => {
+  fakeRemotes();
+  sh('git init -q --bare -b main remotes/notes.git && git clone -q https://git.example.invalid/notes.git nseed && cd nseed && echo base > a.txt && git add . && git commit -qm base && git push -q origin main');
+  const branched = path.join(home, 'branched');
+  const detached = path.join(home, 'detached');
+  sh(`git clone -q https://git.example.invalid/notes.git "${branched}" && git clone -q https://git.example.invalid/notes.git "${detached}"`);
+  sh('git checkout -qb draft && echo draft > draft.txt && git add . && git commit -qm draft', branched);
+  // Its default branch holds an unpushed commit too, so the records step moves that one first.
+  sh('git checkout -q main && echo ahead > ahead.txt && git add . && git commit -qm ahead && git checkout -q draft', branched);
+  const ahead = sh('git rev-parse main', branched);
+  sh('git checkout -q --detach && echo loose > loose.txt && git add . && git commit -qm loose', detached);
+  const draft = sh('git rev-parse HEAD', branched);
+  const loose = sh('git rev-parse HEAD', detached);
+
+  const cfg = path.join(tmp, 'head-config.json');
+  fs.writeFileSync(cfg, JSON.stringify({ store: path.join(tmp, 'head-store'), state: path.join(tmp, 'head-state'), sources: [], repos: [{ name: 'branched', path: '~/branched' }, { name: 'detached', path: '~/detached' }], gitleaks: fakeGitleaks, skipMetered: false }));
+  sh('age-keygen -o head-holder.txt 2>/dev/null');
+  const engine = (...args) => spawnSync(process.execPath, [script, ...args, '--config', cfg], { env, encoding: 'utf8' });
+  assert.equal(engine('init-key', '--holder', sh('age-keygen -y head-holder.txt')).status, 0);
+  const ran = engine('run');
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.ok(!/is on no remote branch/.test(ran.stdout), ran.stdout);
+
+  const to = path.join(tmp, 'head-restored');
+  // The records step refuses while the app runs; this machine's own processes must not decide that.
+  const bin = path.join(tmp, 'no-app-bin');
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(path.join(bin, 'pgrep'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const restore = (step) =>
+    spawnSync(path.join(repoRoot, 'restore.sh'), ['--backup', path.join(tmp, 'head-store'), '--identity', path.join(tmp, 'head-holder.txt'), '--store', path.join(tmp, 'head-copy'), '--step', step], {
+      env: { ...env, HOME: to, PATH: `${bin}${path.delimiter}${env.PATH}` },
+      // As a person runs it from anywhere: the script finds its own files.
+      cwd: tmp,
+      encoding: 'utf8',
+    });
+  fs.mkdirSync(to);
+  assert.equal(restore('vault').status, 0);
+  const records = restore('records');
+  assert.equal(records.status, 0, records.stdout + records.stderr);
+  const at = (repo) => [sh(`git -C "${path.join(to, repo)}" rev-parse HEAD`), sh(`git -C "${path.join(to, repo)}" rev-parse --abbrev-ref HEAD`)];
+  assert.deepEqual(at('branched'), [draft, 'draft']);
+  assert.equal(sh(`git -C "${path.join(to, 'branched')}" rev-parse main`), ahead);
+  assert.deepEqual(at('detached'), [loose, 'HEAD']);
+  assert.equal(fs.readFileSync(path.join(to, 'detached', 'loose.txt'), 'utf8'), 'loose\n');
+  assert.match(records.stdout, /branched: checked out .* on draft\. Its setup command and copied files ran on an older commit/);
 });
 
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));

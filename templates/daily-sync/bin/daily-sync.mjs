@@ -23,6 +23,7 @@
 //   node daily-sync.mjs              the scheduled run
 //   node daily-sync.mjs --dry-run    no fetch, pull, ingest, command, model call, notify or state change
 //   node daily-sync.mjs --status     the version lines, and one FAILED line when the job needs you
+//   node daily-sync.mjs --backup     only the backup command, between daily passes
 //   node daily-sync.mjs --catch-up   the scheduled run, skipped when a run already succeeded today
 //   node daily-sync.mjs --config F   use another config file (default: config.json next to this script)
 // Pause it by creating a file named "off" next to config.json; delete it to resume.
@@ -58,6 +59,7 @@ const FILES = {
   state: path.join(BASE, 'state.json'),
   log: path.join(BASE, 'daily-sync.log'),
   reports: path.join(BASE, 'reports'),
+  backup: path.join(BASE, 'backup-run.json'),
 };
 const HOUR = 3_600_000;
 const LOG_CAP = 512 * 1024;
@@ -687,6 +689,48 @@ function mateBriefs(backlogFile) {
 
 // ---------------------------------------------------------------- commands and versions
 
+// Infinitary keeps one sealed record per secret under values/, in its Secrets folder or, after a
+// restore, under recovered/<id>/. Adding, replacing or removing one changes that folder. Its use
+// history changes on every use and says nothing about what a backup holds. Only names and times
+// are read, never a record.
+function secretsChanged(store) {
+  const listed = (dir) => {
+    try {
+      return fs.readdirSync(dir);
+    } catch (err) {
+      if (err.code === 'ENOENT') return [];
+      throw err;
+    }
+  };
+  const recovered = path.join(store, 'recovered');
+  let count = 0;
+  let newest = 0;
+  for (const home of [store, ...listed(recovered).map((n) => path.join(recovered, n))]) {
+    const values = path.join(home, 'values');
+    const records = listed(values).filter((n) => n.endsWith('.json'));
+    count += records.length;
+    if (!fs.existsSync(values)) continue;
+    for (const f of [values, ...records.map((n) => path.join(values, n))]) newest = Math.max(newest, fs.statSync(f).mtimeMs);
+  }
+  return { count, newest };
+}
+
+function secretsBackup(spec) {
+  const { count, newest } = secretsChanged(expandHome(spec.store));
+  const dir = expandHome(spec.export);
+  const saved = (fs.existsSync(dir) ? fs.readdirSync(dir) : [])
+    .filter((n) => n.endsWith('.infinitary-recovery'))
+    .map((n) => fs.statSync(path.join(dir, n)).mtimeMs);
+  const last = Math.max(0, ...saved);
+  const how = `save one into ${tilde(dir)} (Infinitary: Secrets, Access, history & recovery, Backup and restore)`;
+  if (!saved.length) {
+    // With no secret kept there is nothing a backup file could hold.
+    if (count) add('attention', 'secrets:backup', `Secrets backup: there is none, so your ${count} Infinitary secret(s) cannot be restored; ${how}`, { track: 'text' });
+  } else if (newest > last) {
+    add('attention', 'secrets:backup', `Secrets backup: saved ${stamp(last)}, before the last change to your Secrets (${stamp(newest)}); ${how}`, { track: 'text' });
+  }
+}
+
 // A command that prints nothing when all is well and one line per finding when not, such as
 // a tool-update check. Its output is reported again only when it changes.
 function command(c) {
@@ -975,6 +1019,7 @@ function run() {
     soft('vault use', () => vaultUse(config.vault));
   }
   if (config.reviewPages) soft('review pages', () => reviewPages(config.reviewPages));
+  if (config.secretsBackup) soft('secrets backup', () => secretsBackup(config.secretsBackup));
   for (const f of config.backlogs || []) soft('backlog', () => backlog(f));
   for (const f of config.backlogs || []) soft('second-mate homes', () => mateBriefs(f));
   for (const c of config.commands || []) check(c.name || 'command', () => command(c));
@@ -1057,6 +1102,43 @@ function run() {
   fs.rmSync(FILES.lock, { force: true });
   log(`end: ${text.split('\n')[0]}`);
   return failed.length || notifyError ? 1 : 0;
+}
+
+// ---------------------------------------------------------------- the backup on its own
+
+// The extra scheduled runs between two daily passes (`--backup`): only the backup command, with its
+// own record, so they never count as the daily pass. What it prints is sent once, when it changes.
+function backupOnly() {
+  const config = readJson(configFile, null);
+  if (!config) {
+    log(`FAILED daily-sync backup: ${tilde(configFile)} is missing or not valid JSON`);
+    return 2;
+  }
+  const c = (config.commands || []).find((x) => x.name === 'backup');
+  if (fs.existsSync(FILES.off) || !c) {
+    log(c ? 'backup skipped: paused (an "off" file is next to config.json)' : 'backup skipped: config.json has no backup command');
+    return 0;
+  }
+  if (dryRun) {
+    command(c);
+    return 0;
+  }
+  waitForNetwork(config);
+  const before = readJson(FILES.backup, {});
+  const startedAt = Date.now();
+  const r = sh(c.run, { env: expandEnv(c.env), timeoutSec: Number(c.timeoutSec) || 300 });
+  const failed = r.code !== 0;
+  const text = failed ? `backup: ${exitText(r)}: ${clip(lastLine(r.err || r.out))}` : clip(lines(r.out).join('; '), 600);
+  let told = text === before.told ? before.told : '';
+  if (text && !told) {
+    const message = `${failed ? 'FAILED ' : ''}daily-sync ${stamp(startedAt)}: ${text}`;
+    const sent = config.notify ? sh(config.notify, { input: `${message}\n`, timeoutSec: 60 }) : { code: 0 };
+    if (sent.code === 0) told = text;
+    else log(`FAILED to deliver the backup report: ${exitText(sent)}`);
+  }
+  writeJson(FILES.backup, { at: startedAt, failed, text, told });
+  log(`backup: ${text || 'done'}`);
+  return failed ? 1 : 0;
 }
 
 // ---------------------------------------------------------------- release lines
@@ -1153,6 +1235,9 @@ function status() {
   }
   if (fs.existsSync(FILES.off)) return 0;
   const state = readJson(FILES.state, null);
+  const backup = readJson(FILES.backup, {});
+  // A later daily pass runs the backup too, and its own line covers it.
+  if (backup.failed && backup.at > (state?.lastRun?.at || 0)) console.log(`FAILED daily-sync: the backup run of ${stamp(backup.at)} failed; read ${tilde(FILES.log)}`);
   const staleMs = (Number(config.staleHours) || 26) * HOUR;
   const say = (line) => console.log(`FAILED daily-sync: ${line}`);
   if (!state?.lastRun) {
@@ -1174,7 +1259,7 @@ function status() {
 
 let code;
 try {
-  code = flag('--status') ? status() : run();
+  code = flag('--status') ? status() : flag('--backup') ? backupOnly() : run();
 } catch (err) {
   // Something this script did not expect: still loud, still in the log and the state.
   const line = `FAILED daily-sync: ${err.stack || err.message}`;

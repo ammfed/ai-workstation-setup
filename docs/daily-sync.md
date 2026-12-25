@@ -16,6 +16,7 @@ Every step is plain scripting, in this order:
 | `watch` | Repos another tool updates (for example a Firstmate clone): reported when their remote has moved on, with read-only probes. | fetch, pull or any other change |
 | `vault` | Checks the raw folder exists and holds files, runs the vault's ingest in dry-run mode, and when there are new raw files runs the vault's command (the ingest, or its daily script) on at most `limit` of them a day (50 by default). A missing or empty raw folder is a failure, not "nothing new". | ingest into a vault with uncommitted changes (`requireClean`) |
 | `commands` | Runs each command (such as Firstmate's tool-update check) and reports what it prints. The `sync` choice adds the ledger's task sync check (`sync.mjs check`), which fixes settled drift between linked items and prints one line ([task sync](ledger.md#the-task-sync)). `DAILY_SYNC_BACKUP` adds the encrypted backup (`backup.mjs run`), silent when all is well ([restore](restore.md#what-is-in-the-backup)). | install anything |
+| `secretsBackup` | With `DAILY_SYNC_BACKUP`: lists under "Needs you" a missing Infinitary Secrets backup file, or one older than the last added, replaced or removed secret ([restore](restore.md#infinitary-on-the-new-laptop)). Reads file names and times only. | open a secret |
 | `versions` | Compares the version you have on record (a note, a lock file) with the folder or command that holds the thing itself. | change either side |
 | `clickup` | Reads a space's active lists with `clickup-axi` and compares them with the lists you expect. | write to ClickUp |
 | `ticktick` | Runs your read-only command that prints your TickTick lists as JSON (by default the official CLI: `ticktick-cli project list --json`) and compares them with the lists you expect. | write to TickTick |
@@ -128,10 +129,21 @@ is reported as no successful run. One service that fails while another network s
 still its own failure. On Linux, a system clock that is not synced to network time adds one
 plain note to the report (`clockCommand` `""` turns that check off).
 
+### Backing up more often
+
+The daily run backs up once a day. `DAILY_SYNC_BACKUP_HOURS` (12, 8, 6, 4, 3, 2 or 1) adds runs of
+`daily-sync.mjs --backup` that only run the backup, counted from the daily time: with `07:30` and
+`6`, at 13:30, 19:30 and 01:30. They are a second timer (`daily-sync-backup.timer`), crontab line or
+launchd agent; answering `24` and installing again removes it. Such a run sends what the backup
+prints to `notify`, once until it changes, and the session-start check names one that failed. It
+does not count as the daily pass. Two backups never run at once: the second does nothing. On
+Windows there is no backup, so nothing is added.
+
 ## Pausing and removing it
 
 - Pause: create an empty file named `off` next to `config.json`; delete it to resume.
-- systemd: `systemctl --user disable --now daily-sync.timer daily-sync-catchup.timer`
+- systemd: `systemctl --user disable --now daily-sync.timer daily-sync-catchup.timer`, and
+  `daily-sync-backup.timer` when you back up more often
 - cron: remove the marked line with `crontab -e`
 - macOS: `launchctl bootout gui/$(id -u)/local.ai-workstation-setup.daily-sync`
 - The session-start check is the `daily-sync.mjs --status` entry under `hooks.SessionStart` in
@@ -170,6 +182,7 @@ Paths may start with `~`.
       "evidence": "~/design-systems/CHANGELOG.md"
     }
   ],
+  "secretsBackup": { "store": "~/.config/infinitary/secrets", "export": "~/.config/ai-workstation-setup/backup/infinitary-export" },
   "clickup": { "workspace": "<workspace id>", "space": "<space name or id>", "lists": ["<list id>", "<list id>"] },
   "ticktick": { "command": "ticktick-cli project list --json", "authCommand": "ticktick-cli auth status", "lists": ["Work", "Personal"] }
 }
