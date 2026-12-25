@@ -147,6 +147,17 @@ export const INFINITARY_EXCLUDE = [
   // The two -kept ones are an installed Chrome's or Edge's kept profile, where the person signs in to
   // websites for the crew; the app never moves them to another computer.
   'forges/', 'task-browser-chrome/', 'task-browser-chrome-kept/', 'task-browser-edge-kept/', 'window-profile/',
+  // The rest of the places the app's files command refuses as its sign-ins and keys (Infinitary's
+  // docs/files.md, "What is refused"): integration sign-ins, the home's pairing key, website
+  // sign-ins, task keys, a display key's part file, and in work/ the sign-ins of a computer that
+  // runs work. Each is anchored to its place, because projects have folders named devices,
+  // integrations or decisions too. standby/ and home-arriving/ hold another computer's record laid
+  // out as a data folder, and moved-away/ the record a move set aside for its undo: the app cannot
+  // tell every sign-in in them by place, and none of it is this computer's current data.
+  '/integrations/', '/devices/', '/sign-in/', '/web-sign-ins/', '/task-browser-profiles/', '/task-channel/', '/pi-agent/',
+  '/joined/', '/decisions/', '/Partitions/task-browser-kept/', '/display.auth.*.part', '/work/display.auth.*.part', '/moved-away/',
+  '/work/home.json', '/work/claude-login.json', '/work/claude-accounts/', '/work/web-sign-ins/', '/work/sign-ins-made-since/',
+  '/work/pi-agent/', '/work/task-channel/', '/work/chromium/', '/work/standby/', '/work/home-arriving/',
   // Rebuildable or scratch: downloaded models (some over the file cap, so half would come back), task temp
   // folders, worktree pools, caches, logs and load records.
   // worktrees/* is anchored, so it means only the task working copies at the data folder's top
