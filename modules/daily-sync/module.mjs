@@ -143,8 +143,10 @@ export const INFINITARY_EXCLUDE = [
   'accounts/', 'auth/', '/secrets/', 'local-door/', 'phone-door/', 'custom-auth.json', '*.auth', '*-auth.json', 'key', '*-key', '*_key',
   '*key.json', 'pin', '/run.json', 'Singleton*', 'Cache/', 'Code Cache/', 'GPUCache/', 'Dawn*Cache/', 'Crashpad/', 'Dictionaries/',
   'blob_storage/', 'Shared Dictionary/', 'Local Storage/', 'Session Storage/', 'SharedStorage*', 'Network Persistent State',
-  // forges/ holds the forge sign-in tokens; the two browser profiles keep the crew browser's sign-ins.
-  'forges/', 'task-browser-chrome/', 'window-profile/',
+  // forges/ holds the forge sign-in tokens; the browser profiles keep the crew browser's sign-ins.
+  // The two -kept ones are the profiles where the person signs in to websites for the crew (Chrome's
+  // or Edge's, whichever engine the app uses); the app never moves them to another computer.
+  'forges/', 'task-browser-chrome/', 'task-browser-chrome-kept/', 'task-browser-edge-kept/', 'window-profile/',
   // Rebuildable or scratch: downloaded models (some over the file cap, so half would come back), task temp
   // folders, worktree pools, caches, logs and load records.
   // worktrees/* is anchored, so it means only the task working copies at the data folder's top

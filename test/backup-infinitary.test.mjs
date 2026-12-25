@@ -200,6 +200,13 @@ test('the Infinitary data folder is backed up without task working folders, sign
     '.config/inf/worktrees/t1/src/a.txt', '.config/inf/worktrees/t1/.git', '.config/inf/forges/github.com/sign-in.json', '.config/inf/models/m.bin',
     '.config/inf/logs/a.log', '.config/inf/run.json', '.config/inf/secrets/README.md', '.config/inf/fleet/tool/src/components/secrets/values.json',
   ];
+  // Intent (the backup holds no kept crew browser profile, Chrome's or Edge's): files the engine
+  // would otherwise take from a real kept profile, its open tabs, site storage and sync state.
+  for (const profile of ['task-browser-chrome-kept', 'task-browser-edge-kept']) {
+    for (const p of ['Default/Sessions/Session_13442678839484863', 'Default/IndexedDB/https_github.com_0.indexeddb.leveldb/000003.log', 'Default/Sync Data/LevelDB/000003.log', 'Default/History']) {
+      drop.push(`.config/inf/${profile}/${p}`);
+    }
+  }
   for (const p of [...keep, ...drop]) write(p, 'x\n');
   const cfg = JSON.parse(fs.readFileSync(path.join(tmp, 'config.json'), 'utf8'));
   fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ ...cfg, databases: [], sources: [{ path: '~/.config/inf', exclude: INFINITARY_EXCLUDE }] }));
