@@ -25,7 +25,9 @@
 //
 // A folder that is a git checkout with a remote is not copied: its remote, branch and commit
 // are recorded, plus its changed and untracked files, so a restore clones it again at the same
-// commit. A checkout whose commit is on no remote branch is copied whole, .git included.
+// commit. A checkout whose commit is on no remote branch is copied whole, .git included. A
+// repository inside a checkout that git lists as one folder (untracked, or a changed submodule)
+// is treated the same way on its own.
 //
 // A clone brings back only what the remote has. So for each checkout and `repos` entry with a
 // remote, the git refs that are only here (unpushed branches and tags, the stash, and any other
@@ -342,7 +344,7 @@ function walk(config, log) {
   };
 
   // `only`: inside a checkout that is cloned again, the paths git lists as changed or untracked,
-  // as a tree of folder name to the names under it (null for a listed file). The walk goes down
+  // as a tree of folder name to the names under it (null for a listed file or folder). The walk goes down
   // through each folder on their way, so folder rules (secret names, word folders, excludes) apply
   // to them as anywhere else.
   const visit = (abs, src, st, inWordFolder = false, only = null) => {
@@ -393,10 +395,11 @@ function walk(config, log) {
         continue; // removed while walking
       }
       const below = only ? only.get(n) : null;
-      // A listed folder is a nested repository or submodule, which git lists whole and the walk
-      // does not copy; a folder on the way to a listed file that is no longer one changed while
-      // walking.
-      if (only && (below ? !cst.isDirectory() : cst.isDirectory())) continue;
+      // A folder on the way to a listed file that is no longer one changed while walking.
+      if (below && !cst.isDirectory()) continue;
+      // A listed folder is one git lists whole: a nested repository (untracked, or added as a
+      // gitlink) or a changed submodule. Without `below` it is walked like any other folder, so it
+      // is recorded as a checkout of its own or copied whole.
       visit(path.join(abs, n), src, cst, nextInWordFolder, below);
     }
   };
@@ -433,7 +436,7 @@ function onRemote(abs, head) {
   });
 }
 
-/** Paths relative to a checkout as a tree: folder name to the names under it, null for a file. */
+/** Paths relative to a checkout as a tree: folder name to the names under it, null for a listed file or folder. */
 function changedTree(files) {
   const root = new Map();
   for (const f of files) {

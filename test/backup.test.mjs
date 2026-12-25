@@ -123,6 +123,18 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
   write('.fm/data/tool/.ssh/config', 'Host *\n');
   write('.fm/data/tool/secrets/keys.json', '{}\n');
   write('.fm/data/tool/docs/guide.md', '# Guide\n');
+  // Intent (a repository git lists as one folder inside a checkout is backed up): an untracked
+  // repository with no remote is copied whole, with folder rules applied inside it, and one whose
+  // commit is on its remote, below an untracked folder, is cloned again at its commit.
+  const notes = path.join(home, '.fm/data/tool/notes');
+  sh(`git init -q -b main "${notes}" && cd "${notes}" && echo kept > kept.md && git add . && git commit -qm notes`);
+  write('.fm/data/tool/notes/draft.md', 'not committed\n');
+  write('.fm/data/tool/notes/.env', 'X=1\n');
+  write('.fm/data/tool/notes/auth/session.json', '{}\n');
+  sh(`git init -q --bare -b main remotes/lib.git && git clone -q https://git.example.invalid/lib.git libseed && cd libseed && echo lib > lib.txt && git add . && git commit -qm lib && git push -q origin main`);
+  sh(`git clone -q https://git.example.invalid/lib.git "${path.join(home, '.fm/data/tool/vendor/lib')}"`);
+  write('.fm/data/tool/vendor/lib/local.txt', 'only here\n');
+  write('.fm/data/tool/vendor/README.md', '# Vendor\n');
 
   sh(`age-keygen -o holder.txt 2>/dev/null`);
   const holder = sh('age-keygen -y holder.txt');
@@ -165,8 +177,14 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
   for (const p of ['tool/auth/session.json', 'tool/.ssh', 'tool/secrets/keys.json']) assert.ok(plan.leftOut.secretName.includes(`.fm/data/${p}`), p);
   for (const p of ['tool/auth/login.js', 'tool/docs/guide.md']) assert.ok(!leftOutForName(p), p);
   assert.deepEqual(plan.leftOut.tooLarge.map((t) => t.p), ['.fm/data/huge.bin']);
-  assert.equal(plan.checkouts.length, 1);
-  assert.equal(plan.checkouts[0].url, 'https://git.example.invalid/tool.git');
+  for (const p of ['tool/notes/.env', 'tool/notes/auth/session.json']) assert.ok(plan.leftOut.secretName.includes(`.fm/data/${p}`), p);
+  assert.deepEqual(
+    plan.checkouts.map((c) => [c.p, c.url]),
+    [
+      ['.fm/data/tool', 'https://git.example.invalid/tool.git'],
+      ['.fm/data/tool/vendor/lib', 'https://git.example.invalid/lib.git'],
+    ],
+  );
 
   // A run with nothing changed writes no new blob.
   const before = blobCount();
@@ -225,7 +243,9 @@ test('backup, restore and verify, byte for byte, with nothing in plain text', { 
   assert.ok(!fs.existsSync(path.join(to, '.fm/data/old/answers.env')));
   for (const gone of ['.env', 'api-token.txt', 'leak.md', 'flagged.md', 'node_modules', 'huge.bin', 'archive-old', 'design/tokens/github', 'token.json', 'client_secret.json', 'auth/session.json', 'secrets/passwords.md']) assert.ok(!fs.existsSync(path.join(to, '.fm/data', gone)), gone);
   for (const gone of ['auth/session.json', '.ssh', 'secrets/keys.json']) assert.ok(!fs.existsSync(path.join(to, '.fm/data/tool', gone)), gone);
-  for (const kept of ['tool/auth/login.js', 'tool/docs/guide.md', 'design/tokens/colors.css', 'design/tokens.css', 'design/components/secrets/SecretsTab.prompt.md']) assert.deepEqual(fs.readFileSync(path.join(to, '.fm/data', kept)), fs.readFileSync(path.join(home, '.fm/data', kept)), kept);
+  for (const gone of ['notes/.env', 'notes/auth/session.json']) assert.ok(!fs.existsSync(path.join(to, '.fm/data/tool', gone)), gone);
+  for (const repo of ['tool/notes', 'tool/vendor/lib']) assert.equal(sh('git rev-parse HEAD', path.join(to, '.fm/data', repo)), sh('git rev-parse HEAD', path.join(home, '.fm/data', repo)), repo);
+  for (const kept of ['tool/notes/kept.md', 'tool/notes/draft.md', 'tool/vendor/lib/local.txt', 'tool/vendor/README.md', 'tool/auth/login.js', 'tool/docs/guide.md','design/tokens/colors.css', 'design/tokens.css', 'design/components/secrets/SecretsTab.prompt.md']) assert.deepEqual(fs.readFileSync(path.join(to, '.fm/data', kept)), fs.readFileSync(path.join(home, '.fm/data', kept)), kept);
 
   // A changed file shows up in verify, and the next run stores only it.
   write('.fm/data/notes.md', 'changed\n', 0o640);
