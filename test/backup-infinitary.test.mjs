@@ -173,7 +173,9 @@ test('the Secrets archive in infinitary-export is kept, the key file the app sav
 
 test('the Infinitary data folder is backed up without task working folders, sign-ins and scratch', { skip }, async () => {
   const { INFINITARY_EXCLUDE } = await import('../modules/daily-sync/module.mjs');
-  const keep = ['.config/inf/saved-data-format.json', '.config/inf/fleet/tool/.git/worktrees/t1/HEAD', '.config/inf/knowledge/notes.md'];
+  // Intent (INFINITARY_EXCLUDE anchors worktrees/* to the data folder's top): a folder named
+  // worktrees further down is kept.
+  const keep = ['.config/inf/saved-data-format.json', '.config/inf/fleet/tool/worktrees/t1/notes.md', '.config/inf/knowledge/notes.md'];
   const drop = ['.config/inf/worktrees/t1/src/a.txt', '.config/inf/worktrees/t1/.git', '.config/inf/forges/github.com/sign-in.json', '.config/inf/models/m.bin', '.config/inf/logs/a.log'];
   for (const p of [...keep, ...drop]) write(p, 'x\n');
   const cfg = JSON.parse(fs.readFileSync(path.join(tmp, 'config.json'), 'utf8'));
