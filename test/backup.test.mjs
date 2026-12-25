@@ -527,11 +527,11 @@ test('refs that exist only inside an unchanged submodule are backed up, put back
   // and a branch whose commit adds a .env file; its submodule `lib/core` has an unpushed branch.
   // The checkout has a stash of its own, so a lib that is not there must not be read as having it.
   fakeRemotes();
-  sh('git init -q --bare -b main remotes/core.git && git clone -q https://git.example.invalid/core.git coreseed && cd coreseed && echo core > core.txt && git add . && git commit -qm core && git push -q origin main');
-  sh('git init -q --bare -b main remotes/lib.git && git clone -q https://git.example.invalid/lib.git libseed && cd libseed && echo lib > lib.txt && git submodule add -q https://git.example.invalid/core.git core && git add . && git commit -qm lib && git push -q origin main && git tag pushed && git push -q origin pushed && git checkout -qb done && echo done > done.txt && git add . && git commit -qm done && git push -q origin done');
-  sh('git init -q --bare -b main remotes/site.git && git clone -q https://git.example.invalid/site.git siteseed && cd siteseed && echo site > site.txt && git submodule add -q https://git.example.invalid/lib.git lib && git add . && git commit -qm site && git push -q origin main');
+  sh('git init -q --bare -b main remotes/subcore.git && git clone -q https://git.example.invalid/subcore.git subcoreseed && cd subcoreseed && echo core > core.txt && git add . && git commit -qm core && git push -q origin main');
+  sh('git init -q --bare -b main remotes/sublib.git && git clone -q https://git.example.invalid/sublib.git sublibseed && cd sublibseed && echo lib > lib.txt && git submodule add -q https://git.example.invalid/subcore.git core && git add . && git commit -qm lib && git push -q origin main && git tag pushed && git push -q origin pushed && git checkout -qb done && echo done > done.txt && git add . && git commit -qm done && git push -q origin done');
+  sh('git init -q --bare -b main remotes/subsite.git && git clone -q https://git.example.invalid/subsite.git subsiteseed && cd subsiteseed && echo site > site.txt && git submodule add -q https://git.example.invalid/sublib.git lib && git add . && git commit -qm site && git push -q origin main');
   const site = path.join(home, 'sites', 'site');
-  sh(`git clone -q https://git.example.invalid/site.git "${site}" && cd "${site}" && git submodule update -q --init --recursive`);
+  sh(`git clone -q https://git.example.invalid/subsite.git "${site}" && cd "${site}" && git submodule update -q --init --recursive`);
   const lib = path.join(site, 'lib');
   const core = path.join(lib, 'core');
   const branch = (dir, name, file, text) => {
@@ -577,7 +577,7 @@ test('refs that exist only inside an unchanged submodule are backed up, put back
   // lib's remote is away: its refs and core's are named, and verify does not take the checkout's
   // own stash for lib's.
   const to = path.join(tmp, 'subrefs-restored');
-  fs.renameSync(path.join(tmp, 'remotes/lib.git'), path.join(tmp, 'remotes/lib-away.git'));
+  fs.renameSync(path.join(tmp, 'remotes/sublib.git'), path.join(tmp, 'remotes/sublib-away.git'));
   const failed = engine('restore', ...identity, '--root', to);
   assert.equal(failed.status, 0, failed.stderr);
   assert.match(failed.stdout, /sites\/site\/lib: 4 ref\(s\) not put back, because the submodule is not fetched/);
@@ -590,7 +590,7 @@ test('refs that exist only inside an unchanged submodule are backed up, put back
   assert.match(away.stdout, /sites\/site\/lib: ref refs\/stash missing/);
   assert.match(away.stdout, /sites\/site\/lib\/core: ref refs\/heads\/core-wip missing/);
 
-  fs.renameSync(path.join(tmp, 'remotes/lib-away.git'), path.join(tmp, 'remotes/lib.git'));
+  fs.renameSync(path.join(tmp, 'remotes/sublib-away.git'), path.join(tmp, 'remotes/sublib.git'));
   const restored = engine('restore', ...identity, '--root', to);
   assert.equal(restored.status, 0, restored.stderr);
   assert.match(restored.stdout, /2 submodule\(s\), 0 git folder\(s\) made anew, 5 ref\(s\) put back/);
