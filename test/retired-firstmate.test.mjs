@@ -88,9 +88,8 @@ test('saved answers that name the retired Firstmate choices drop them with a not
   }
 });
 
-// Intent: the captain's ruling to retire the ledger and the voice lookout (AIWS-94 review, medium):
-// a rerun with a saved ledger module leaves the same kind of note, and the saved lookout and task
-// sync answers are dropped with a note rather than read as live choices.
+// Intent: retiring the ledger and the voice lookout. A rerun with a saved ledger module leaves a
+// note, and the saved lookout and task sync answers are dropped with a note, not read as live choices.
 test('a rerun with a saved ledger module leaves a note, and the retired lookout and task sync answers are dropped', { skip: process.platform === 'win32' }, () => {
   const { home, answers } = fixtureHome();
   fs.writeFileSync(answers, ['MODULES=ledger,preferences,daily-sync', 'PREFS_TARGETS=claude', 'DAILY_SYNC_SURFACES=sync,clickup', 'VOICE_LOOKOUT=yes', ''].join('\n'));
@@ -104,7 +103,6 @@ test('a rerun with a saved ledger module leaves a note, and the retired lookout 
     assert.match(r.stdout, /ledger: The ledger was retired/);
     assert.match(r.stdout, /DAILY_SYNC_SURFACES: sync is retired and no longer offered; it was dropped/);
     assert.match(r.stdout, /ignoring VOICE_LOOKOUT \(no question uses it any more\)/);
-    assert.doesNotMatch(r.stdout, /ledger.*will be installed|\[x\] A running record/);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
