@@ -4,7 +4,9 @@
 //    restore target is set aside;
 //  - a git branch called "secrets" survives in a checkout that is copied whole;
 //  - the Secrets archive Infinitary saves in backup/infinitary-export/ is kept, and the key file
-//    it saves beside it is not.
+//    it saves beside it is not;
+//  - a leading / anchors an exclude pattern to the source's top, so the data folder's own
+//    secrets/, logs/ and run.json stay out while the same names further down come back.
 // Needs git, age and node:sqlite (Node 22.5+). Run: node --test test/backup-infinitary.test.mjs
 
 import assert from 'node:assert/strict';
@@ -171,12 +173,33 @@ test('the Secrets archive in infinitary-export is kept, the key file the app sav
   fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify(cfg));
 });
 
+test('a pattern with a leading slash matches only at the top of the source', async () => {
+  // Intent (nameMatcher's leading-slash anchor): /logs/ and /run.json name the source's own logs
+  // folder and run.json, not ones further down; logs/ without the slash still matches anywhere.
+  const { nameMatcher } = await import('../templates/backup/bin/backup.mjs');
+  const anchored = nameMatcher(['/logs/', '/run.json']);
+  assert.equal(anchored('logs', 'logs', true), true);
+  assert.equal(anchored('run.json', 'run.json', false), true);
+  assert.equal(anchored('crewmates/a1/evidence/logs', 'logs', true), false);
+  assert.equal(anchored('crewmates/a1/evidence/run.json', 'run.json', false), false);
+  assert.equal(anchored('logs', 'logs', false), false);
+  assert.equal(nameMatcher(['logs/'])('crewmates/a1/evidence/logs', 'logs', true), true);
+});
+
 test('the Infinitary data folder is backed up without task working folders, sign-ins and scratch', { skip }, async () => {
   const { INFINITARY_EXCLUDE } = await import('../modules/daily-sync/module.mjs');
-  // Intent (INFINITARY_EXCLUDE anchors worktrees/* to the data folder's top): a folder named
-  // worktrees further down is kept.
-  const keep = ['.config/inf/saved-data-format.json', '.config/inf/fleet/tool/worktrees/t1/notes.md', '.config/inf/knowledge/notes.md'];
-  const drop = ['.config/inf/worktrees/t1/src/a.txt', '.config/inf/worktrees/t1/.git', '.config/inf/forges/github.com/sign-in.json', '.config/inf/models/m.bin', '.config/inf/logs/a.log'];
+  // Intent (INFINITARY_EXCLUDE anchors worktrees/*, /secrets/, /logs/ and /run.json to the data
+  // folder's top): the same names further down are kept, and a data file in a secrets folder there
+  // is still left out by its folder's name.
+  const keep = [
+    '.config/inf/saved-data-format.json', '.config/inf/fleet/tool/worktrees/t1/notes.md', '.config/inf/knowledge/notes.md',
+    '.config/inf/crewmates/a1/evidence/run.json', '.config/inf/crewmates/a1/evidence/logs/check.log',
+    '.config/inf/fleet/tool/src/components/secrets/SecretsTab.tsx',
+  ];
+  const drop = [
+    '.config/inf/worktrees/t1/src/a.txt', '.config/inf/worktrees/t1/.git', '.config/inf/forges/github.com/sign-in.json', '.config/inf/models/m.bin',
+    '.config/inf/logs/a.log', '.config/inf/run.json', '.config/inf/secrets/README.md', '.config/inf/fleet/tool/src/components/secrets/values.json',
+  ];
   for (const p of [...keep, ...drop]) write(p, 'x\n');
   const cfg = JSON.parse(fs.readFileSync(path.join(tmp, 'config.json'), 'utf8'));
   fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ ...cfg, databases: [], sources: [{ path: '~/.config/inf', exclude: INFINITARY_EXCLUDE }] }));
