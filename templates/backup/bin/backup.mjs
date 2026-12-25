@@ -27,6 +27,12 @@
 // are recorded, plus its changed and untracked files, so a restore clones it again at the same
 // commit. A checkout whose commit is on no remote branch is copied whole, .git included.
 //
+// A clone brings back only what the remote has. So for each checkout and `repos` entry with a
+// remote, the git refs that are only here (unpushed branches and tags, the stash, and any other
+// namespace such as refs/infinitary/*) are recorded with a pack of the commits the remote does
+// not have, and a restore puts them back. A ref whose own commits add what looks like a secret is
+// left out and named. See docs/restore.md, "Refs that are only on this machine".
+//
 // Usage:
 //   node backup.mjs run [--dry-run]           back up now (daily-sync runs this); silent when all is well
 //   node backup.mjs manifest                  print the pinned tool manifest (JSON)
@@ -553,7 +559,7 @@ function secretScan(config, files, log) {
     if (f.s > 8 * MB) continue;
     let buf;
     try {
-      buf = fs.readFileSync(srcOf(f.p));
+      buf = fs.readFileSync(f.abs || srcOf(f.p));
     } catch {
       flagged.add(f.p);
       continue;
@@ -577,7 +583,7 @@ function secretScan(config, files, log) {
       const to = path.join(stage, f.p);
       fs.mkdirSync(path.dirname(to), { recursive: true });
       try {
-        fs.copyFileSync(srcOf(f.p), to);
+        fs.copyFileSync(f.abs || srcOf(f.p), to);
       } catch {
         flagged.add(f.p); // removed since the walk
       }
@@ -596,6 +602,212 @@ function secretScan(config, files, log) {
   }
   if (flagged.size) log(`held back ${flagged.size} file(s) that look like they hold a secret or were removed during the run (${gone} before the scan)`);
   return flagged;
+}
+
+// ---------------------------------------------------------------- refs that are only here
+
+// The name filter for committed files: the SECRET_NAMES that can only be a key or sign-in file.
+// The word patterns (*secret*, *token*, *password*, *credential*, auth/) also match ordinary source
+// files, and holding a ref back for one would lose the work; the content scan still reads them all.
+export const COMMITTED_SECRET_NAMES = SECRET_NAMES.filter((p) => !/^\*[a-z]+\*$/.test(p) && p !== 'auth/');
+
+const committedSecretName = (file) => {
+  const match = nameMatcher(COMMITTED_SECRET_NAMES);
+  const parts = file.split('/');
+  if (PLAIN_NAMES.includes(parts.at(-1))) return false;
+  return parts.some((name, i) => match(name, name, i < parts.length - 1));
+};
+
+const isAncestor = (dir, a, b) => git(dir, ['merge-base', '--is-ancestor', a, b]).code === 0;
+const hasObject = (dir, sha) => git(dir, ['cat-file', '-e', sha]).code === 0;
+const tableOf = (text) => new Map(text.split('\n').filter(Boolean).map((l) => l.split(/\s+/)).map(([sha, ref]) => [ref, sha]));
+
+/**
+ * The refs of one clone that a fresh clone of its origin would not bring back ({ name, sha }), and
+ * the commits that clone would have (`haves`), so only what is missing is packed. When the remote
+ * does not answer, its remote-tracking refs stand in for it.
+ */
+export function localRefs(dir) {
+  const list = git(dir, ['for-each-ref', '--format=%(objectname) %(refname) %(symref)']);
+  if (list.code !== 0) throw new Error(list.err.trim().split('\n').at(-1));
+  const tracking = new Map();
+  const local = [];
+  for (const line of list.out.split('\n').filter(Boolean)) {
+    const [sha, name, symref] = line.split(' ');
+    if (symref) continue;
+    if (name.startsWith('refs/remotes/')) {
+      if (name.startsWith('refs/remotes/origin/')) tracking.set(`refs/heads/${name.slice('refs/remotes/origin/'.length)}`, sha);
+    } else local.push({ name, sha });
+  }
+  const ls = git(dir, ['ls-remote', 'origin'], { timeout: 60_000 });
+  const remote = ls.code === 0 ? tableOf(ls.out) : tracking;
+  // A branch the remote moved past what was fetched is not here to compare: its remote-tracking
+  // ref is the newest commit of it this clone knows.
+  const known = (name) => (hasObject(dir, remote.get(name)) ? remote.get(name) : tracking.get(name));
+  const haves = new Set();
+  for (const name of remote.keys()) {
+    if (name.startsWith('refs/heads/') && known(name)) haves.add(known(name));
+    if (name.startsWith('refs/tags/') && hasObject(dir, remote.get(name))) haves.add(remote.get(name));
+  }
+  const refs = local.filter(({ name, sha }) => {
+    // Only branches and tags come with a clone; every other namespace is kept even if pushed.
+    if (name.startsWith('refs/heads/')) return !(remote.has(name) && known(name) && isAncestor(dir, sha, known(name)));
+    if (name.startsWith('refs/tags/')) return remote.get(name) !== sha;
+    return true;
+  });
+  return { refs, haves: [...haves] };
+}
+
+/** `git rev-list` over `wants` without what `haves` reach, the revisions on stdin (no length limit). */
+function revList(dir, wants, haves, args = []) {
+  const r = run('git', ['-C', dir, 'rev-list', ...args, '--stdin'], { stdio: ['pipe', 'pipe', 'pipe'], input: [...wants, ...haves.map((h) => `^${h}`)].join('\n') + '\n' });
+  if (r.code !== 0) throw new Error(`git rev-list failed: ${r.err.trim().split('\n').at(-1)}`);
+  return r.out.split('\n').filter(Boolean);
+}
+
+/** The refs whose own commits add a secret-named file or one the secret scan flags. */
+function refsWithSecrets(config, dir, refs, haves, work, log) {
+  // Each line is "<sha>" or "<sha> <path>".
+  const listed = revList(dir, refs.map((r) => r.sha), haves, ['--objects']).map((l) => [l.split(' ')[0], l.split(' ').slice(1).join(' ')]);
+  const types = run('git', ['-C', dir, 'cat-file', '--batch-check=%(objecttype) %(objectsize)'], { stdio: ['pipe', 'pipe', 'pipe'], input: listed.map(([sha]) => sha).join('\n') + '\n' }).out.split('\n');
+  const flagged = new Set();
+  const files = [];
+  const scratch = fs.mkdtempSync(path.join(config.state, 'refs-scan-'));
+  tempDirs.push(scratch);
+  try {
+    listed.forEach(([sha, file], i) => {
+      const [type, size] = (types[i] || '').split(' ');
+      if (type !== 'blob') return;
+      if (committedSecretName(file)) return flagged.add(sha);
+      if (Number(size) > 64 * MB || MEDIA.test(file)) return;
+      const abs = path.join(scratch, sha);
+      const fd = fs.openSync(abs, 'w', 0o600);
+      const r = spawnSync('git', ['-C', dir, 'cat-file', 'blob', sha], { stdio: ['ignore', fd, 'pipe'] });
+      fs.closeSync(fd);
+      if (r.status !== 0) throw new Error(`git cat-file failed for ${sha}`);
+      // Under its own name, so the scanner's rules for that kind of file apply.
+      files.push({ p: `${sha}/${path.basename(file) || 'file'}`, s: Number(size), abs });
+    });
+    for (const p of secretScan(config, files, log)) flagged.add(p.split('/')[0]);
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+  if (!flagged.size) return [];
+  return refs.filter((r) => revList(dir, [r.sha], haves, ['--objects']).some((l) => flagged.has(l.split(' ')[0])));
+}
+
+/**
+ * The refs to put back in each cloned checkout and `repos` entry: [{ p, refs, held, pack }]. `pack`
+ * names a file in state/refs with the git objects the remote does not have. It is kept and reused
+ * while the same commits are missing from the remote, because packing again can give other bytes,
+ * which a later run would upload as new.
+ */
+function refBundles(config, paths, log) {
+  const dir = path.join(config.state, 'refs');
+  fs.mkdirSync(dir, { recursive: true });
+  const used = new Set();
+  const bundles = [];
+  for (const p of [...new Set(paths)].sort()) {
+    const repo = path.join(HOME, p);
+    try {
+      const { refs, haves } = localRefs(repo);
+      if (!refs.length) continue;
+      const wants = refs.map((r) => r.sha);
+      // Commits and tag objects: with the wanted refs, they say what the pack has to hold.
+      const missing = [...revList(repo, wants, haves), ...wants.filter((w) => git(repo, ['cat-file', '-t', w]).out.trim() === 'tag')].sort();
+      const key = crypto.createHash('sha256').update(JSON.stringify([p, [...wants].sort(), missing])).digest('hex');
+      const pack = path.join(dir, `${key}.pack`);
+      const note = path.join(dir, `${key}.json`);
+      let done;
+      try {
+        done = JSON.parse(fs.readFileSync(note, 'utf8'));
+        if (done.packed && !fs.existsSync(pack)) done = null;
+      } catch {
+        done = null;
+      }
+      if (!done) {
+        const held = missing.length ? refsWithSecrets(config, repo, refs, haves, dir, log).map((r) => r.name) : [];
+        const keep = refs.filter((r) => !held.includes(r.name));
+        const packed = keep.length > 0 && revList(repo, keep.map((r) => r.sha), haves, ['--objects']).length > 0;
+        if (packed) {
+          const fd = fs.openSync(`${pack}.tmp`, 'w', 0o600);
+          const input = [...keep.map((r) => r.sha), ...haves.map((h) => `^${h}`)].join('\n') + '\n';
+          const r = spawnSync('git', ['-C', repo, 'pack-objects', '-q', '--revs', '--stdout'], { input, stdio: ['pipe', fd, 'pipe'] });
+          fs.closeSync(fd);
+          if (r.status !== 0) throw new Error(`git pack-objects failed: ${String(r.stderr).trim().split('\n').at(-1)}`);
+          fs.renameSync(`${pack}.tmp`, pack);
+        }
+        done = { held, packed };
+        fs.writeFileSync(note, JSON.stringify(done));
+      }
+      used.add(key);
+      bundles.push({ p, refs: refs.filter((r) => !done.held.includes(r.name)), held: done.held, ...(done.packed ? { pack } : {}) });
+    } catch (err) {
+      console.log(`backup: ${p}: could not bundle the refs that are only here: ${err.message}`);
+    }
+  }
+  for (const n of fs.readdirSync(dir)) if (!used.has(n.replace(/\.(pack|json|pack\.tmp)$/, ''))) fs.rmSync(path.join(dir, n), { recursive: true, force: true });
+  return bundles;
+}
+
+/** Whether `ref` in the clone at `dir` is the backed-up commit, or has moved on from it with it inside. */
+function holdsRef(dir, ref, sha) {
+  const now = git(dir, ['rev-parse', '--verify', '-q', ref]).out.trim();
+  return now === sha || (Boolean(now) && isAncestor(dir, sha, now));
+}
+
+/** Set one ref of a restored clone, never dropping a commit the clone alone has. Returns a line when it went elsewhere. */
+function putRef(dir, { name, sha }) {
+  const now = git(dir, ['rev-parse', '--verify', '-q', name]).out.trim();
+  if (holdsRef(dir, name, sha)) return null;
+  const set = (ref) => git(dir, ['update-ref', ref, sha]);
+  if (!now) {
+    // `git stash list` reads the ref's log, which update-ref does not write for refs/stash.
+    const r = name === 'refs/stash' ? git(dir, ['stash', 'store', '-m', 'restored from the backup', sha]) : set(name);
+    return r.code === 0 ? null : `${name} could not be set: ${r.err.trim().split('\n').at(-1)}`;
+  }
+  // A branch still at a commit the remote has (a fresh clone's default branch) can move.
+  if (name.startsWith('refs/heads/') && git(dir, ['for-each-ref', '--contains', now, '--count=1', 'refs/remotes']).out.trim()) {
+    const checkedOut = git(dir, ['symbolic-ref', '-q', 'HEAD']).out.trim() === name;
+    // --keep refuses when a changed file would be overwritten.
+    if ((checkedOut ? git(dir, ['reset', '-q', '--keep', sha]) : set(name)).code === 0) return null;
+  }
+  const aside = `refs/restored/${name.slice('refs/'.length)}`;
+  if (holdsRef(dir, aside, sha)) return `${name} has other work here; the backed-up one is at ${aside}`;
+  return set(aside).code === 0 ? `${name} has other work here; the backed-up one is at ${aside}` : `${name} could not be put back`;
+}
+
+async function restoreRefs(config, identity, index, root, inScope, counts) {
+  for (const b of (index.refs || []).filter((x) => inScope(x.p))) {
+    const dir = path.join(root, b.p);
+    if (!fs.existsSync(path.join(dir, '.git'))) {
+      if (dryRun) console.log(`would put back ${b.refs.length} ref(s) in ${b.p}`);
+      else console.log(`${b.p}: ${b.refs.length} ref(s) not put back, because there is no clone there; clone it, then run the restore again`);
+      continue;
+    }
+    const wanted = b.refs.filter((r) => !holdsRef(dir, r.name, r.sha));
+    if (!wanted.length) continue;
+    if (dryRun) {
+      console.log(`would put back ${wanted.length} ref(s) in ${b.p}`);
+      continue;
+    }
+    if (b.pack && wanted.some((r) => !hasObject(dir, r.sha))) {
+      const parts = [];
+      for (const id of b.pack.b) parts.push(zlib.gunzipSync(await ageDecrypt(config, identity, blobPath(config.store, id))));
+      const r = spawnSync('git', ['-C', dir, 'index-pack', '--stdin'], { input: Buffer.concat(parts), stdio: ['pipe', 'ignore', 'pipe'] });
+      if (r.status !== 0) console.log(`${b.p}: the saved commits could not be read: ${String(r.stderr).trim().split('\n').at(-1)}`);
+    }
+    for (const ref of wanted) {
+      // A ref must not be set on a history with holes: git would fail on it later.
+      if (git(dir, ['rev-list', '--objects', '--quiet', ref.sha]).code !== 0) {
+        console.log(`${b.p}: ${ref.name} not put back: part of its history is neither in the backup nor on the remote`);
+        continue;
+      }
+      const line = putRef(dir, ref);
+      if (line) console.log(`${b.p}: ${line}`);
+      else counts.refs += 1;
+    }
+  }
 }
 
 // ---------------------------------------------------------------- the restore plan
@@ -804,6 +1016,31 @@ function commitAndPush(config, message) {
   if (p.code !== 0) die(`push failed: ${(p.err || p.out).trim().split('\n').at(-1)}`);
 }
 
+// A run still going after this long is taken as stuck (or its process number as reused).
+const LOCK_STALE_MS = 6 * 3600_000;
+
+/** Two runs would rewrite each other's snapshots and store; the lock goes when the process ends. */
+function takeRunLock(config) {
+  const lock = path.join(config.state, 'run.lock');
+  for (let again = 0; again < 2; again++) {
+    try {
+      fs.writeFileSync(lock, String(process.pid), { flag: 'wx' });
+      tempDirs.push(lock);
+      return true;
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err;
+    }
+    try {
+      process.kill(Number(fs.readFileSync(lock, 'utf8')), 0);
+      if (Date.now() - fs.statSync(lock).mtimeMs < LOCK_STALE_MS) return false;
+    } catch (err) {
+      if (err.code === 'EPERM') return false;
+    }
+    fs.rmSync(lock, { force: true });
+  }
+  return false;
+}
+
 async function backupRun() {
   const config = loadConfig();
   const log = (line) => (flag('--verbose') || dryRun ? console.error(`backup: ${line}`) : undefined);
@@ -821,8 +1058,14 @@ async function backupRun() {
   }
 
   const started = Date.now();
+  if (!takeRunLock(config)) {
+    log('another backup run is in progress; this one does nothing');
+    return 0;
+  }
   snapshotDatabases(config, log);
   const { entries, checkouts, excluded, roots } = walk(config, log);
+  const repos = repoPlan(config);
+  const cloned = [...checkouts.map((c) => c.p), ...repos.filter((r) => !r.missing && r.url).map((r) => r.p)];
   const cache = loadCache(config) || {};
   const salt = cache.salt || crypto.randomBytes(32).toString('hex');
   const known = cache.files || {};
@@ -874,6 +1117,7 @@ async function backupRun() {
       for (const p of excluded.secretName) console.log(`left out (secret name): ${p}`);
       for (const t of excluded.tooLarge) console.log(`left out (${(t.size / MB).toFixed(0)} MB): ${t.p}`);
       for (const c of checkouts) console.log(`re-clone: ${c.p} ${c.url} ${c.head.slice(0, 12)} (${c.changed.length} changed, ${c.deleted.length} deleted)`);
+      for (const p of new Set(cloned)) for (const r of localRefs(path.join(HOME, p)).refs) console.log(`ref only here: ${p} ${r.name} ${r.sha.slice(0, 12)}`);
       // Where the new bytes are: by folder (index shard) and by file kind.
       const byShard = new Map();
       const byKind = new Map();
@@ -891,6 +1135,17 @@ async function backupRun() {
   }
 
   ensureStore(config);
+  const bundles = refBundles(config, cloned, log);
+  for (const bundle of bundles) {
+    if (!bundle.pack) continue;
+    const s = fs.statSync(bundle.pack).size;
+    const b = chunkIds(bundle.pack, s, salt, config.chunkMB);
+    b.forEach((id, i) => {
+      want.add(id);
+      if (!stored.has(id) && !unique.some((t) => t.id === id)) unique.push({ id, abs: bundle.pack, i, size: Math.min(config.chunkMB * MB, s - i * config.chunkMB * MB) });
+    });
+    bundle.pack = { b, s };
+  }
   // Write new blobs in batches that stay under GitHub's 2 GB push limit.
   const batches = [[]];
   let batchBytes = 0;
@@ -906,7 +1161,7 @@ async function backupRun() {
       fs.mkdirSync(path.dirname(out), { recursive: true });
       let data;
       try {
-        data = readChunk(srcOf(t.p), t.i, config.chunkMB, t.size);
+        data = readChunk(t.abs || srcOf(t.p), t.i, config.chunkMB, t.size);
       } catch {
         return; // removed since it was hashed
       }
@@ -958,7 +1213,8 @@ async function backupRun() {
     databases: [...snapshotSrc.keys()],
     held,
     leftOut: { secretName: excluded.secretName, tooLarge: excluded.tooLarge },
-    repos: repoPlan(config),
+    repos,
+    refs: bundles,
     signins: config.signins,
     manifest: manifest(config),
   };
@@ -974,12 +1230,23 @@ async function backupRun() {
     else if (entries.has(f.p)) nextCache.files[f.p] = { s: f.s, mt: f.mt, ino: f.ino, b: f.b };
   }
   fs.writeFileSync(path.join(config.state, 'cache.json'), JSON.stringify(nextCache));
-  fs.writeFileSync(path.join(config.state, 'last.json'), JSON.stringify({ at: index.at, seconds: Math.round((Date.now() - started) / 1000), summary, held, leftOut: index.leftOut }, null, 2));
+  const lastFile = path.join(config.state, 'last.json');
+  let heldBefore = [];
+  try {
+    heldBefore = JSON.parse(fs.readFileSync(lastFile, 'utf8')).refsHeld || [];
+  } catch {
+    // no earlier run
+  }
+  const refsHeld = bundles.flatMap((b) => b.held.map((name) => `${b.p} ${name}`));
+  const refCount = bundles.reduce((n, b) => n + b.refs.length, 0);
+  fs.writeFileSync(lastFile, JSON.stringify({ at: index.at, seconds: Math.round((Date.now() - started) / 1000), summary: `${summary}, ${refCount} ref(s) only here`, held, refsHeld, leftOut: index.leftOut }, null, 2));
   // daily-sync reports any output; a quiet backup prints nothing.
   // A repository the restore clones must have its commit on its remote, or a restore cannot get it.
+  const newlyHeldRefs = refsHeld.filter((r) => !heldBefore.includes(r));
+  if (newlyHeldRefs.length) console.log(`backup: not backed up, because their commits add what looks like a secret: ${newlyHeldRefs.slice(0, 5).join(', ')}${newlyHeldRefs.length > 5 ? ', ...' : ''} (all ${refsHeld.length} in ${tilde(lastFile)})`);
   for (const r of index.repos) {
     if (r.missing) console.log(`backup: ${r.name || r.p}: no git clone at ~/${r.p}, so a restore cannot clone it`);
-    else if (!r.pushed) console.log(`backup: ${r.name || r.p}: commit ${r.head.slice(0, 12)} is on no remote branch; push it, or a restore gets an older one`);
+    else if (!r.pushed && !bundles.some((b) => b.p === r.p && b.refs.some((x) => x.sha === r.head))) console.log(`backup: ${r.name || r.p}: commit ${r.head.slice(0, 12)} is on no remote branch; push it, or a restore gets an older one`);
   }
   // Only files held back for the first time are news; the full list stays in last.json.
   const newlyHeld = held.filter((p) => !known[p]?.held);
@@ -1104,7 +1371,7 @@ async function restore() {
   const target = (p) => path.join(root, p);
   const inScope = (p) => !only || p === only || p.startsWith(`${only.replace(/\/$/, '')}/`);
   const aside = path.join(config.state, 'set-aside', new Date().toISOString().replace(/[:.]/g, '-'));
-  const counts = { written: 0, same: 0, setAside: 0, links: 0, cloned: 0 };
+  const counts = { written: 0, same: 0, setAside: 0, links: 0, cloned: 0, refs: 0 };
   // Inside a checkout cloned just now, a file from the backup replaces the clone's own copy.
   const cloned = [];
   const inClone = (abs) => cloned.some((d) => abs.startsWith(d + path.sep));
@@ -1135,6 +1402,9 @@ async function restore() {
     cloned.push(dir);
     counts.cloned += 1;
   }
+
+  // Before the changed files land, so a branch that moves finds a clean worktree.
+  await restoreRefs(config, identity, index, root, inScope, counts);
 
   // A -wal or -shm file left by an earlier launch of the app would be replayed onto the restored
   // database; the snapshots are whole without them.
@@ -1209,7 +1479,7 @@ async function restore() {
     fs.writeFileSync(path.join(config.state, 'cache.json'), JSON.stringify(cache));
   }
   console.log(
-    `${dryRun ? 'would restore' : 'restored'}: ${counts.written} file(s) written, ${counts.same} already the same, ${counts.links} link(s), ${counts.cloned} checkout(s) cloned` +
+    `${dryRun ? 'would restore' : 'restored'}: ${counts.written} file(s) written, ${counts.same} already the same, ${counts.links} link(s), ${counts.cloned} checkout(s) cloned, ${counts.refs} ref(s) put back` +
       (counts.setAside ? `, ${counts.setAside} older file(s) set aside in ${tilde(aside)}` : ''),
   );
   if (index.held.length) console.log(`not in the backup (held back as possible secrets): ${index.held.length} file(s); run \`plan\` to list them`);
@@ -1271,12 +1541,23 @@ async function verify() {
     const head = git(path.join(root, c.p), ['rev-parse', 'HEAD']).out.trim();
     if (head !== c.head) say(c.p, head ? `checkout at ${head.slice(0, 12)}, was ${c.head.slice(0, 12)}` : 'checkout missing');
   }
+  let refs = 0;
+  for (const b of index.refs || []) {
+    const dir = path.join(root, b.p);
+    for (const r of b.refs) {
+      refs += 1;
+      if (!holdsRef(dir, r.name, r.sha)) {
+        const now = git(dir, ['rev-parse', '--verify', '-q', r.name]).out.trim();
+        say(b.p, now ? `ref ${r.name} at ${now.slice(0, 12)}, was ${r.sha.slice(0, 12)}` : `ref ${r.name} missing (was ${r.sha.slice(0, 12)})`);
+      }
+    }
+  }
   const kinds = {};
   for (const d of diffs) {
     const k = d.replace(/^.*?: /, '').split(' ')[0];
     kinds[k] = (kinds[k] || 0) + 1;
   }
-  console.log(`checked ${index.entries.length} entr(ies) and ${index.checkouts.length} checkout(s) from the backup of ${index.at}: ${diffs.length} difference(s)${diffs.length ? ` (${Object.entries(kinds).map(([k, n]) => `${n} ${k}`).join(', ')})` : ''}`);
+  console.log(`checked ${index.entries.length} entr(ies) and ${index.checkouts.length} checkout(s) and ${refs} ref(s) from the backup of ${index.at}: ${diffs.length} difference(s)${diffs.length ? ` (${Object.entries(kinds).map(([k, n]) => `${n} ${k}`).join(', ')})` : ''}`);
   for (const d of diffs.slice(0, Number(option('--max')) || 200)) console.log(`  ${d}`);
   if (onPurpose.length) console.log(`changed on purpose, so not compared: ${onPurpose.length} file(s)`);
   for (const p of onPurpose) console.log(`  ${p}`);

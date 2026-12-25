@@ -1065,3 +1065,112 @@ for (const earlier of [false, true]) {
     }
   });
 }
+
+// Intent: daily-sync warns when backup/infinitary-export holds no *.infinitary-recovery file, or
+// one older than the newest change to the Infinitary Secrets store.
+test('a missing or outdated Secrets backup is reported, a current one is not', () => {
+  const base = path.join(tmp, `secrets${++n}`);
+  const store = path.join(base, 'secrets');
+  const out = path.join(base, 'infinitary-export');
+  fs.mkdirSync(out, { recursive: true });
+  const j = job({ secretsBackup: { store, export: out } });
+  const said = () => j.latest().split('\n').filter((l) => l.includes('Secrets backup:'));
+  const dated = (file, ago) => fs.utimesSync(file, (Date.now() - ago) / 1000, (Date.now() - ago) / 1000);
+
+  // No store, or a store with no secret: there is nothing to back up.
+  assert.equal(j.run().code, 0);
+  assert.deepEqual(said(), []);
+
+  // The app's layout: one sealed record per secret under values/.
+  const record = path.join(store, 'values', '0123456789abcdef0123456789abcdef.json');
+  fs.mkdirSync(path.dirname(record), { recursive: true });
+  fs.writeFileSync(record, '{}');
+  dated(record, 48 * HOUR_MS);
+  dated(path.dirname(record), 48 * HOUR_MS);
+  assert.equal(j.run().code, 0);
+  assert.match(said().join(), /there is none, so your 1 Infinitary secret\(s\) cannot be restored; save one into .*infinitary-export/);
+
+  // Saved after the last change. Using a secret only grows the history, which does not count.
+  const archive = path.join(out, 'Secrets.infinitary-recovery');
+  fs.writeFileSync(archive, 'archive');
+  dated(archive, 24 * HOUR_MS);
+  fs.writeFileSync(path.join(store, 'history.jsonl'), '{}\n');
+  assert.equal(j.run().code, 0);
+  assert.deepEqual(said(), []);
+
+  // A replaced secret, then a removed one (only its folder changes).
+  dated(record, HOUR_MS);
+  assert.equal(j.run().code, 0);
+  assert.match(said().join(), /Secrets backup: saved .*, before the last change to your Secrets/);
+  dated(record, 48 * HOUR_MS);
+  assert.equal(j.run().code, 0);
+  assert.deepEqual(said(), []);
+  fs.rmSync(record);
+  assert.equal(j.run().code, 0);
+  assert.match(said().join(), /before the last change to your Secrets/);
+
+  // After a restore the app keeps its records under recovered/<id>/values.
+  dated(archive, -HOUR_MS);
+  assert.equal(j.run().code, 0);
+  assert.deepEqual(said(), []);
+  const recovered = path.join(store, 'recovered', 'g1', 'values', 'ff.json');
+  fs.mkdirSync(path.dirname(recovered), { recursive: true });
+  fs.writeFileSync(recovered, '{}');
+  dated(recovered, -2 * HOUR_MS);
+  assert.equal(j.run().code, 0);
+  assert.match(said().join(), /before the last change to your Secrets/);
+});
+
+// Intent: the backup interval setting backs up between the daily passes, and a failing run is told.
+test('a backup-only run runs only the backup, tells a failure once and keeps out of the daily record', () => {
+  const marker = path.join(tmp, `other-ran${++n}`);
+  const commands = (backup) => ({ commands: [{ name: 'backup', run: backup }, { name: 'other', run: node('lines.cjs', marker, '1') }] });
+  const j = job(commands(node('fail.cjs', 'backup: push failed: rejected')));
+  assert.equal(j.run('--backup').code, 1);
+  assert.equal(j.run('--backup').code, 1);
+  assert.equal(j.notified().length, 1, 'the same failure is told once');
+  assert.match(j.notified()[0], /^FAILED daily-sync .*: backup: exit 1: backup: push failed: rejected/);
+  assert.ok(!fs.existsSync(path.join(j.dir, 'state.json')), 'not a daily pass');
+  assert.ok(!j.run('--backup').out.includes(marker), 'no other command runs');
+  assert.match(j.run('--status').out, /FAILED daily-sync: the backup run of .* failed/);
+
+  j.write(commands(node('say.cjs')));
+  assert.equal(j.run('--backup').code, 0);
+  assert.doesNotMatch(j.run('--status').out, /backup run/);
+  // Output of a run that ended well (a ref held back) is sent too.
+  j.write(commands(node('print.cjs', 'backup: held back 1 new file(s)')));
+  assert.equal(j.run('--backup').code, 0);
+  assert.match(j.notified().at(-1), /^daily-sync .*: backup: held back 1 new file/);
+});
+
+test('an interval of 6 hours adds a backup-only timer or cron line, and 24 takes it away again', async () => {
+  const ctx = recordingCtx();
+  await systemdTimer(ctx, '/x/daily-sync.mjs', at('07:30'), 6);
+  const unit = (name) => [...ctx.written].find(([f]) => f.endsWith(name))?.[1];
+  assert.match(unit('daily-sync-backup.service'), /ExecStart="[^"]+" "\/x\/daily-sync\.mjs" --backup\n/);
+  // The daily pass at 07:30 backs up itself; the other three runs of the day are the extra ones.
+  assert.match(unit('daily-sync-backup.timer'), /OnCalendar=\*-\*-\* 01,13,19:30:00\nPersistent=true/);
+  assert.match(ctx.ran[0][0], /enable --now daily-sync\.timer daily-sync-catchup\.timer daily-sync-backup\.timer/);
+
+  const cron = recordingCtx();
+  cronLine(cron, '/x/daily-sync.mjs', at('07:30'), 6);
+  const table = cron.ran[0][1];
+  assert.match(table, /\n30 1,13,19 \* \* \* PATH=.* '\/x\/daily-sync\.mjs' --backup >\/dev\/null/);
+  const back = recordingCtx(table);
+  cronLine(back, '/x/daily-sync.mjs', at('07:30'));
+  assert.ok(!back.ran[0][1].includes('--backup'), back.ran[0][1]);
+
+  const gone = recordingCtx();
+  gone.home = path.join(tmp, `timer-home${++n}`);
+  fs.mkdirSync(path.join(gone.home, '.config', 'systemd', 'user'), { recursive: true });
+  fs.writeFileSync(path.join(gone.home, '.config', 'systemd', 'user', 'daily-sync-backup.timer'), '');
+  await systemdTimer(gone, '/x/daily-sync.mjs', at('07:30'));
+  assert.match(gone.ran[0][0], /disable --now daily-sync-backup\.timer; rm -f .*daily-sync-backup\.service" ".*daily-sync-backup\.timer"/);
+});
+
+test('the installer writes the Secrets backup check only with the backup', async () => {
+  const on = await configFor({ DAILY_SYNC_BACKUP: 'yes' });
+  assert.match(on.secretsBackup.store, /infinitary\/secrets$/);
+  assert.match(on.secretsBackup.export, /ai-workstation-setup[\\/]backup[\\/]infinitary-export$/);
+  assert.equal((await configFor({ DAILY_SYNC_BACKUP: 'no' })).secretsBackup, undefined);
+});

@@ -42,10 +42,10 @@ Clone this setup to the same path it had before: the backup records it there, wi
 | 3 vault | Clones your vault and any raw-files mirror at their backed-up commits, and copies the mirror into your raw folder when that folder is empty | safe |
 | 4 installer | Puts your `answers.env` back from the backup (into a different home folder, paths that name the old home are changed to the new one), then runs `./install.sh --yes` with it. It runs after the vault, so the installer finds your vault instead of making an empty one. Then it runs your dotfiles' `relink` command, for links that wait for a folder the installer makes | safe |
 | 5 infinitary | Installs the Infinitary app on Debian and Ubuntu: the version the backup recorded, or a newer one when that release is no longer listed, never an older one (an older app refuses a data folder a newer app wrote). It reads the downloads page at getinfinitary.com, checks the file against the SHA-256 published there, then runs `sudo apt-get install`. That asks for your password, so without a terminal the exact command is left for you. On other systems it lists the download to install by hand. Do not open the app yet | safe |
-| 6 records | Puts every backed-up file back with its content, mode and time, and links as links. A git checkout found inside a record folder is cloned again at its commit, with its changed files on top. Into a different home folder, paths that name the old home are changed to the new one in the restored files under `~/.config/systemd/user` and `~/.config/ai-workstation-setup`, state files included, and systemd reloads the user units. Logs, reports, the installer's kept `backups/` copies and binary files are left as they were | safe |
+| 6 records | Puts every backed-up file back with its content, mode and time, and links as links. A git checkout found inside a record folder is cloned again at its commit, with its changed files on top. Then it puts back the [refs that are only on this machine](#refs-that-are-only-on-this-machine). Into a different home folder, paths that name the old home are changed to the new one in the restored files under `~/.config/systemd/user` and `~/.config/ai-workstation-setup`, state files included, and systemd reloads the user units. Logs, reports, the installer's kept `backups/` copies and binary files are left as they were | safe |
 | 7 tools | Installs the pinned versions: Node versions and global npm packages, uv, pipx and cargo tools, and the Claude Code version. Then it lists every program in `~/.local/bin` that differs from the backup, and the apt packages and snaps the backed-up machine had that are missing here, with the command to install them (it needs your password, so you run it) | safe |
 | 8 sign-ins | Lists what to sign in to again | safe |
-| 9 verify | Compares every restored file with the backup, byte for byte, and each checkout's commit. Links into the old home are expected to point into the new one. When the home changed, the installer answers and the files step 6 rewrote are listed as changed on purpose and not compared; a rewritten file that changed again after step 6 is compared | safe |
+| 9 verify | Compares every restored file with the backup, byte for byte, and each checkout's commit, and names every saved ref that is missing or at another commit (a ref that only moved on from it counts as there). Links into the old home are expected to point into the new one. When the home changed, the installer answers and the files step 6 rewrote are listed as changed on purpose and not compared; a rewritten file that changed again after step 6 is compared | safe |
 
 `--step <name>` runs one step, and `--from <name>` runs from that step on. A file that is
 already right is left alone. A file in the way is moved to
@@ -79,8 +79,9 @@ other files, `Secrets.infinitary-recovery-key` included, are left out on purpose
 
 Open tasks: a task's working folder is not in the backup. It is a linked copy of a repository that
 a restore clones fresh, so a restored copy would have a broken link. After a restore, each open
-task starts again from its pushed branch. Work a task had not committed and pushed is lost, so
-push work you care about before the laptop is at risk.
+task starts again from its branch or saved ref, which the backup keeps even when it was never
+pushed. Work a task had not committed is lost, so commit work you care about before the laptop is
+at risk.
 
 ## Sign in again
 
@@ -118,8 +119,24 @@ that cannot be copied this way stops the run; it is never copied raw. The snapsh
 The repositories a restore clones first are `repos` in the same file: each has a `name`
 (`dotfiles`, `template`, `vault`, or your own), a `path`, and optionally `setup` (a command run
 in the clone after step 2), `relink` (a command run after the installer, such as your dotfiles'
-links-only mode) and `copyTo` (a folder the clone's files are copied into). Each daily run names
-a repository whose commit is on no branch of its remote, because a restore cannot get that commit.
+links-only mode) and `copyTo` (a folder the clone's files are copied into). Each run names a
+repository whose commit is on no branch of its remote and at no saved ref, because a restore
+cannot get that commit.
+
+### Refs that are only on this machine
+
+A clone brings back only what the remote has. So for every checkout and `repos` entry with a
+remote, the backup also keeps the git refs the remote would not give back: unpushed branches and
+tags, the latest stash, and every other ref, such as the `refs/infinitary/*` refs where Infinitary
+saves a task's work. It packs only the commits the remote does not have. The records step puts each
+ref back. It never drops work a clone already has: when a ref there holds other commits, the
+backed-up one goes to `refs/restored/<name>` and the step says so. `plan` lists what is saved under
+`refs`, and `run --dry-run --list` shows what would be.
+
+The secret scan reads the files those commits add. A ref that adds a secret-named key or sign-in
+file (`.env`, `*.pem`, `id_*` and the like) or content the scan flags is left out, and the run
+names it. Commit messages are not scanned. Only the newest stash is a ref; older stash entries are
+not kept, and neither are commits no ref points at.
 
 It always leaves out:
 
@@ -131,7 +148,8 @@ It always leaves out:
 - rebuildable folders (`node_modules`, `.venv`, caches) and files over `maxFileMB` (100 MB);
 - one exception, per source: a source with `keepAll: true` (and its own `maxFileMB`) skips the secret-name filter, the secret scan and the size cap above, for material that may leave the machine only inside this encrypted backup, such as a folder of emails and transcripts. Name only such a folder; every file in it is encrypted and stored;
 - everything in `backup/infinitary-export/` except `*.infinitary-recovery` files (the recovery key file included);
-- the files of a git checkout whose commit is on its remote: the restore clones it again.
+- the files of a git checkout whose commit is on its remote: the restore clones it again;
+- a ref whose unpushed commits add what looks like a secret (see above).
 
 Each file is gzipped and encrypted with age before it leaves the machine. The repository holds
 only `blobs/<id>.age` files named by a salted hash, an encrypted index, and the wrapped key, so
@@ -178,4 +196,6 @@ restore notes. No file is encrypted again when holders change.
 
 - `node ~/.config/ai-workstation-setup/backup/backup.mjs verify --identity <key file>` compares
   this machine with the last backup.
+- The daily report asks you for a new Secrets backup when `backup/infinitary-export/` holds no
+  `*.infinitary-recovery` file, or one older than the last change to your Secrets.
 - Do one test restore into a throwaway virtual machine before you need it for real.
