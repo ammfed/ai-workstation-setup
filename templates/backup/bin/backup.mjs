@@ -516,18 +516,20 @@ function cloneUrl(abs, head) {
 }
 
 /**
- * The initialized submodules of a checkout that git status does not list, nested ones included:
- * a clone brings them back only as empty folders. Each one whose commit its remote has goes in
+ * The initialized submodules of a checkout that are unchanged, nested ones included: a clone
+ * brings them back only as empty folders. Each one whose commit its remote has goes in
  * `submodules` ({ p, head }, p relative to the checkout, parents before children), for the restore
- * to fetch again. One whose commit is on no remote goes in `alone`, for the walk to copy whole
- * with its git data like a changed one. Submodules never initialized here are left as they are.
+ * to fetch again. One whose commit is on no remote, or that git status missed as changed, goes in
+ * `alone`, for the walk to clone again or copy whole like a changed one. Submodules never
+ * initialized here are left as they are.
  */
 function unchangedSubmodules(abs, r, changed) {
   const submodules = [];
   const alone = [];
   if (!fs.existsSync(path.join(abs, '.gitmodules'))) return { submodules, alone };
   // foreach visits only checked-out submodules, and lists a submodule before the ones inside it.
-  const list = git(abs, ['submodule', 'foreach', '--quiet', '--recursive', 'printf "%s\\0%s\\0" "$displaypath" "$(git rev-parse HEAD)"']);
+  // $sha1 is the commit its parent records.
+  const list = git(abs, ['submodule', 'foreach', '--quiet', '--recursive', 'printf "%s\\0%s\\0%s\\0" "$displaypath" "$sha1" "$(git rev-parse HEAD)"']);
   if (list.code !== 0) {
     console.log(`backup: ${r}: could not list its submodules, so a restore brings them back empty: ${list.err.trim().split('\n').at(-1)}`);
     return { submodules, alone };
@@ -535,11 +537,17 @@ function unchangedSubmodules(abs, r, changed) {
   const fields = list.out.split('\0');
   const listed = changed.map((f) => f.replace(/\/$/, ''));
   const under = (p, dirs) => dirs.some((d) => p === d || p.startsWith(`${d}/`));
-  for (let i = 0; i + 1 < fields.length; i += 2) {
-    const [p, head] = [fields[i], fields[i + 1]];
+  for (let i = 0; i + 2 < fields.length; i += 3) {
+    const [p, recorded, head] = [fields[i], fields[i + 1], fields[i + 2]];
     // A changed submodule, and anything inside it or inside one copied whole, is the walk's.
     if (!p || under(p, listed) || under(p, alone)) continue;
-    if (cloneUrl(path.join(abs, p), head)) submodules.push({ p, head });
+    // The checkout's status reads its own submodules whatever their ignore setting, but a nested
+    // one is read by its parent's status, which keeps the parent's setting. So each submodule is
+    // checked here: one moved off its recorded commit, or with changed files, is the walk's too.
+    const sub = path.join(abs, p);
+    const own = run('git', ['-C', sub, 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=all']);
+    if (head !== recorded || own.code !== 0 || own.out) alone.push(p);
+    else if (cloneUrl(sub, head)) submodules.push({ p, head });
     else alone.push(p);
   }
   return { submodules, alone };

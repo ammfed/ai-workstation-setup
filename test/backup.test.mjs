@@ -450,15 +450,23 @@ test('unchanged submodules of a re-cloned checkout come back at their recorded c
   // Intent (a restore brings back a re-cloned checkout's submodules at their recorded commits, not
   // empty folders): `dep` sits at an older commit than its remote's newest, with its own submodule
   // `leaf`; `own` is at a commit only this machine has; `other` was never initialized here.
+  // Intent (review finding: a nested submodule's change hidden by its parent's ignore setting is
+  // not taken for an unchanged one): `dep/drift` has moved past the commit dep records, under
+  // ignore = all, and must come back at its own commit; `dep/dirt` has a changed file, under
+  // ignore = dirty, and must come back with it.
   fakeRemotes();
   sh('git init -q --bare -b main remotes/leaf.git && git clone -q https://git.example.invalid/leaf.git leafseed && cd leafseed && echo leaf > leaf.txt && git add . && git commit -qm leaf && git push -q origin main');
-  sh('git init -q --bare -b main remotes/dep.git && git clone -q https://git.example.invalid/dep.git depseed && cd depseed && echo one > dep.txt && git submodule add -q https://git.example.invalid/leaf.git leaf && git add . && git commit -qm one && git push -q origin main');
+  sh('git init -q --bare -b main remotes/dep.git && git clone -q https://git.example.invalid/dep.git depseed && cd depseed && echo one > dep.txt && git submodule add -q https://git.example.invalid/leaf.git leaf && git submodule add -q https://git.example.invalid/leaf.git drift && git config -f .gitmodules submodule.drift.ignore all && git submodule add -q https://git.example.invalid/leaf.git dirt && git config -f .gitmodules submodule.dirt.ignore dirty && git add . && git commit -qm one && git push -q origin main');
   const pinned = sh('git rev-parse HEAD', path.join(tmp, 'depseed'));
   sh('cd depseed && echo two > dep.txt && git commit -qam two && git push -q origin main');
+  sh('cd leafseed && echo newer > leaf.txt && git commit -qam newer && git push -q origin main');
+  const leafTip = sh('git rev-parse HEAD', path.join(tmp, 'leafseed'));
   sh(`git init -q --bare -b main remotes/app.git && git clone -q https://git.example.invalid/app.git appseed && cd appseed && echo app > app.txt && git submodule add -q https://git.example.invalid/dep.git dep && git -C dep checkout -q ${pinned} && git submodule add -q https://git.example.invalid/leaf.git other && git add . && git commit -qm app && git push -q origin main`);
   const app = path.join(home, 'apps', 'app');
   sh(`git clone -q https://git.example.invalid/app.git "${app}" && cd "${app}" && git submodule update -q --init --recursive -- dep`);
   sh('git submodule add -q https://git.example.invalid/leaf.git own && cd own && echo mine > mine.txt && git add . && git commit -qm mine && cd .. && git add . && git commit -qm own && git push -q origin main', app);
+  sh(`git -C dep/drift checkout -q ${leafTip} && echo edited > dep/dirt/leaf.txt`, app);
+  const leafFirst = sh('git rev-parse HEAD', path.join(app, 'dep/dirt'));
   const leafHead = sh('git rev-parse HEAD', path.join(app, 'dep/leaf'));
   const ownHead = sh('git rev-parse HEAD', path.join(app, 'own'));
   assert.equal(sh('git status --porcelain --ignore-submodules=none', app), '');
@@ -473,17 +481,25 @@ test('unchanged submodules of a re-cloned checkout come back at their recorded c
   assert.equal(ran.status, 0, ran.stderr);
   assert.equal(ran.stdout, '');
   const plan = JSON.parse(engine('plan', ...identity).stdout);
-  assert.deepEqual(plan.checkouts.map((c) => [c.p, c.submodules]), [['apps/app', [{ p: 'dep', head: pinned }, { p: 'dep/leaf', head: leafHead }]]]);
+  assert.deepEqual(plan.checkouts.map((c) => [c.p, c.head, c.submodules]), [
+    ['apps/app', sh('git rev-parse HEAD', app), [{ p: 'dep', head: pinned }, { p: 'dep/leaf', head: leafHead }]],
+    ['apps/app/dep/dirt', leafFirst, []],
+    ['apps/app/dep/drift', leafTip, []],
+  ]);
 
   const to = path.join(tmp, 'sub-restored');
   const restored = engine('restore', ...identity, '--root', to);
   assert.equal(restored.status, 0, restored.stderr);
-  assert.match(restored.stdout, /1 checkout\(s\) cloned, 2 submodule\(s\)/);
+  assert.match(restored.stdout, /3 checkout\(s\) cloned, 2 submodule\(s\)/);
   const at = (repo) => path.join(to, 'apps/app', repo);
   assert.equal(sh('git rev-parse HEAD', at('dep')), pinned);
   assert.equal(fs.readFileSync(at('dep/dep.txt'), 'utf8'), 'one\n');
   assert.equal(sh('git rev-parse HEAD', at('dep/leaf')), leafHead);
   assert.equal(fs.readFileSync(at('dep/leaf/leaf.txt'), 'utf8'), 'leaf\n');
+  assert.equal(sh('git rev-parse HEAD', at('dep/drift')), leafTip);
+  assert.equal(fs.readFileSync(at('dep/drift/leaf.txt'), 'utf8'), 'newer\n');
+  assert.equal(sh('git rev-parse HEAD', at('dep/dirt')), leafFirst);
+  assert.equal(fs.readFileSync(at('dep/dirt/leaf.txt'), 'utf8'), 'edited\n');
   // Copied whole, since its remote cannot give that commit back.
   assert.equal(sh('git rev-parse "HEAD^{commit}"', at('own')), ownHead);
   assert.equal(fs.readFileSync(at('own/mine.txt'), 'utf8'), 'mine\n');
