@@ -144,8 +144,8 @@ export const INFINITARY_EXCLUDE = [
   '*key.json', 'pin', '/run.json', 'Singleton*', 'Cache/', 'Code Cache/', 'GPUCache/', 'Dawn*Cache/', 'Crashpad/', 'Dictionaries/',
   'blob_storage/', 'Shared Dictionary/', 'Local Storage/', 'Session Storage/', 'SharedStorage*', 'Network Persistent State',
   // forges/ holds the forge sign-in tokens; the browser profiles keep the crew browser's sign-ins.
-  // The two -kept ones are the profiles where the person signs in to websites for the crew (Chrome's
-  // or Edge's, whichever engine the app uses); the app never moves them to another computer.
+  // The two -kept ones are an installed Chrome's or Edge's kept profile, where the person signs in to
+  // websites for the crew; the app never moves them to another computer.
   'forges/', 'task-browser-chrome/', 'task-browser-chrome-kept/', 'task-browser-edge-kept/', 'window-profile/',
   // Rebuildable or scratch: downloaded models (some over the file cap, so half would come back), task temp
   // folders, worktree pools, caches, logs and load records.
