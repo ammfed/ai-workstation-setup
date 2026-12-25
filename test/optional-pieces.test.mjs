@@ -27,7 +27,7 @@ import { MARKITDOWN_SPEC, findOpenWhisprAppImage, installMarkitdown, openGuardSe
 import openrouter, { MODEL_CHOICES, withEnv } from '../modules/openrouter/module.mjs';
 import dotfiles, { parseLinks } from '../modules/dotfiles/module.mjs';
 import preferences from '../modules/preferences/module.mjs';
-import skills, { removeRetiredPlaybooks, writeBundledSkill } from '../modules/skills/module.mjs';
+import skills, { KUN_REF, KUN_REPO, removeRetiredPlaybooks, writeBundledSkill } from '../modules/skills/module.mjs';
 import { cursorBlinkMs } from '../modules/terminal/module.mjs';
 import { officeNames } from '../templates/pixel-agents/bin/pixel-office-names.mjs';
 
@@ -957,7 +957,19 @@ test('a skill whose download fails is reported as failed, and the others still i
     ctx.run = (cmd) => {
       if (cmd.includes('--skill tdd')) throw new Error('command failed (exit 1)');
     };
-    await capture(() => skills.install(ctx));
+    // Kun's install also downloads its pinned files with fetch, not ctx.run, so fetch is stood in
+    // too and the test never reaches the network.
+    const kunFiles = `https://raw.githubusercontent.com/${KUN_REPO}/${KUN_REF}/`;
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+      if (!String(url).startsWith(kunFiles)) throw new Error(`unexpected download: ${url}`);
+      return new Response(`# ${path.basename(String(url), '.md')}\n`);
+    };
+    try {
+      await capture(() => skills.install(ctx));
+    } finally {
+      globalThis.fetch = realFetch;
+    }
     assert.deepEqual(ctx.record.failures, ['tdd: command failed (exit 1)']);
     assert.ok(ctx.record.report.some((l) => /^installed: kun$/.test(l)), ctx.record.report.join('\n'));
     assert.ok(ctx.record.report.some((l) => /^failed: tdd: command failed \(exit 1\)$/.test(l)), ctx.record.report.join('\n'));
