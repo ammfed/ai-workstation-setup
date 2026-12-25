@@ -39,10 +39,10 @@
 // copied .git folder leaves out its list of linked worktrees, so a restored checkout does not
 // claim one.
 //
-// A clone brings back only what the remote has. So for each checkout and `repos` entry with a
-// remote, the git refs that are only here (unpushed branches and tags, the stash, and any other
-// namespace such as refs/infinitary/*) are recorded with a pack of the commits the remote does
-// not have, and a restore puts them back. A ref whose own commits add what looks like a secret is
+// A clone brings back only what the remote has. So for each checkout, unchanged submodule and
+// `repos` entry with a remote, the git refs that are only here (unpushed branches and tags, the
+// stash, and any other namespace such as refs/infinitary/*) are recorded with a pack of the
+// commits the remote does not have, and a restore puts them back. A ref whose own commits add what looks like a secret is
 // left out and named. See docs/restore.md, "Refs that are only on this machine".
 //
 // Usage:
@@ -865,11 +865,11 @@ function refsWithSecrets(config, dir, refs, haves, log) {
 }
 
 /**
- * The refs to put back in each cloned checkout, `repos` entry and folder whose git folder is made
- * anew: [{ p, refs, held, pack }]. `options` holds localRefs options by path. `pack`
- * names a file in state/refs with the git objects the remote does not have. It is kept and reused
- * while the same commits are missing from the remote, because packing again can give other bytes,
- * which a later run would upload as new.
+ * The refs to put back in each cloned checkout, unchanged submodule, `repos` entry and folder
+ * whose git folder is made anew: [{ p, refs, held, pack }]. `options` holds localRefs options by
+ * path. `pack` names a file in state/refs with the git objects the remote does not have. It is
+ * kept and reused while the same commits are missing from the remote, because packing again can
+ * give other bytes, which a later run would upload as new.
  */
 function refBundles(config, paths, log, options = new Map()) {
   const dir = path.join(config.state, 'refs');
@@ -948,10 +948,13 @@ function putRef(dir, { name, sha }) {
 }
 
 async function restoreRefs(config, identity, index, root, inScope, counts) {
+  const subs = new Set(index.checkouts.flatMap((c) => (c.submodules || []).map((s) => `${c.p}/${s.p}`)));
   for (const b of (index.refs || []).filter((x) => inScope(x.p))) {
     const dir = path.join(root, b.p);
+    // In an empty submodule folder git would act on the checkout around it.
     if (!fs.existsSync(path.join(dir, '.git'))) {
       if (dryRun) console.log(`would put back ${b.refs.length} ref(s) in ${b.p}`);
+      else if (subs.has(b.p)) console.log(`${b.p}: ${b.refs.length} ref(s) not put back, because the submodule is not fetched; run the restore again once it can be`);
       else console.log(`${b.p}: ${b.refs.length} ref(s) not put back, because there is no clone there; clone it, then run the restore again`);
       continue;
     }
@@ -1245,7 +1248,10 @@ async function backupRun() {
   snapshotDatabases(config, log);
   const { entries, checkouts, rebuilt, excluded, roots } = walk(config, log);
   const repos = repoPlan(config);
-  const cloned = [...checkouts.map((c) => c.p), ...repos.filter((r) => !r.missing && r.url).map((r) => r.p), ...rebuilt.map((r) => r.p)];
+  // An unchanged submodule comes back as a fresh clone too, so its refs that are only here are
+  // packed like a checkout's.
+  const subs = checkouts.flatMap((c) => c.submodules.map((s) => `${c.p}/${s.p}`));
+  const cloned = [...checkouts.map((c) => c.p), ...subs, ...repos.filter((r) => !r.missing && r.url).map((r) => r.p), ...rebuilt.map((r) => r.p)];
   const refOptions = new Map(rebuilt.map((r) => [r.p, { remote: Boolean(r.url), headOnly: !r.own }]));
   const cache = loadCache(config) || {};
   const salt = cache.salt || crypto.randomBytes(32).toString('hex');
@@ -1841,9 +1847,12 @@ async function verify() {
   let refs = 0;
   for (const b of index.refs || []) {
     const dir = path.join(root, b.p);
+    // Without its own .git, git would answer for the checkout around it.
+    const there = fs.existsSync(path.join(dir, '.git'));
     for (const r of b.refs) {
       refs += 1;
-      if (!holdsRef(dir, r.name, r.sha)) {
+      if (!there) say(b.p, `ref ${r.name} missing (was ${r.sha.slice(0, 12)})`);
+      else if (!holdsRef(dir, r.name, r.sha)) {
         const now = git(dir, ['rev-parse', '--verify', '-q', r.name]).out.trim();
         say(b.p, now ? `ref ${r.name} at ${now.slice(0, 12)}, was ${r.sha.slice(0, 12)}` : `ref ${r.name} missing (was ${r.sha.slice(0, 12)})`);
       }
