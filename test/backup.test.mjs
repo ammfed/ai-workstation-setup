@@ -425,6 +425,9 @@ test('restore.sh checks out an unpushed commit on another branch, and a detached
   const detached = path.join(home, 'detached');
   sh(`git clone -q https://git.example.invalid/notes.git "${branched}" && git clone -q https://git.example.invalid/notes.git "${detached}"`);
   sh('git checkout -qb draft && echo draft > draft.txt && git add . && git commit -qm draft', branched);
+  // Its default branch holds an unpushed commit too, so the records step moves that one first.
+  sh('git checkout -q main && echo ahead > ahead.txt && git add . && git commit -qm ahead && git checkout -q draft', branched);
+  const ahead = sh('git rev-parse main', branched);
   sh('git checkout -q --detach && echo loose > loose.txt && git add . && git commit -qm loose', detached);
   const draft = sh('git rev-parse HEAD', branched);
   const loose = sh('git rev-parse HEAD', detached);
@@ -454,6 +457,7 @@ test('restore.sh checks out an unpushed commit on another branch, and a detached
   assert.equal(records.status, 0, records.stdout + records.stderr);
   const at = (repo) => [sh(`git -C "${path.join(to, repo)}" rev-parse HEAD`), sh(`git -C "${path.join(to, repo)}" rev-parse --abbrev-ref HEAD`)];
   assert.deepEqual(at('branched'), [draft, 'draft']);
+  assert.equal(sh(`git -C "${path.join(to, 'branched')}" rev-parse main`), ahead);
   assert.deepEqual(at('detached'), [loose, 'HEAD']);
   assert.equal(fs.readFileSync(path.join(to, 'detached', 'loose.txt'), 'utf8'), 'loose\n');
   assert.match(records.stdout, /branched: checked out .* on draft\. Its setup command and copied files ran on an older commit/);

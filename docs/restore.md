@@ -135,7 +135,8 @@ backed-up one goes to `refs/restored/<name>` and the step says so. `plan` lists 
 
 A `repos` entry whose checked-out commit was never pushed is cloned at an older one first. The
 records step then checks that commit out, on its branch or detached (a detached one is saved as
-`refs/restored/HEAD-<commit>`), unless the clone has work of its own. Its `setup` command and
+`refs/restored/HEAD-<commit>`), unless the clone has uncommitted changes or sits on a detached
+commit no remote has. Its `setup` command and
 `copyTo` files ran on the older commit, so run them again if they matter.
 
 The secret scan reads the files those commits add. A ref that adds a secret-named key or sign-in
