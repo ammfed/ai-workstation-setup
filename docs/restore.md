@@ -151,10 +151,11 @@ It always leaves out:
   `.claude.json`, `.ssh/` and others), whatever the config says;
 - data files with `token`, `secret`, `password` or `credential` in their name (`token.json`,
   `client_secret.json`, `api-token.txt`), and every data file in a folder named with one of those
-  words or `auth/`. Source code, markup, stylesheets and documents are judged by their own name
-  alone, and only when the word stands on its own in it: `secrets.md` and `get-token.sh` are left
-  out, while a design system's `tokens/colors.css` and a `SecretsTab.prompt.md` are kept. The
-  secret scan still reads every kept file. Two names are not judged this way: the branch names
+  words or `auth/`. Source code, markup and documents are judged by their own name alone, and only
+  when the word stands on its own in it: `secrets.md` and `get-token.sh` are left out, while a
+  `SecretsTab.prompt.md` is kept. Stylesheets are never left out for these words, so a design
+  system's `tokens.css` and `tokens/colors.css` are kept. The secret scan still reads every kept
+  file. Two names are not judged this way: the branch names
   under a git checkout's `.git/refs`, so a branch called `secrets` is kept, and the Secrets archive
   in `backup/infinitary-export/`;
 - any file gitleaks or the backup's own patterns flag. Only its path is reported;
@@ -235,7 +236,7 @@ It prints each difference by name, never a value from a file or a database, and 
 is one, 0 when there is none and 2 when it could not run. A backup without Infinitary's app
 database (`firstmate.db`) always fails, with the reason the backup recorded. Work done since the
 backup shows as a difference, and so does a file the backup leaves out, named with the reason:
-its name, or the secret scan held it back. It reads your files,
+its name, its size, or the secret scan held it back. It reads your files,
 copies the two databases before it opens them, and never reads `secrets/` or the keyring. The
 scratch home holds your restored data, so it is deleted at the end; `--keep` keeps it.
 

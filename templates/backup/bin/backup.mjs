@@ -91,11 +91,13 @@ export const SECRET_NAMES = [
 // Names that say a file may hold a secret, but that ordinary source files and design systems use
 // too: a design system's tokens/ folder, a SecretsTab component, a PasswordField. A data file
 // (token.json, credentials, api-token.txt) with one of these words anywhere in its name is left out,
-// and so is every data file in a folder named with one. Source code, markup, stylesheets and
-// documents (READABLE) are left out only when the word stands alone in their own name (secrets.md,
-// api-token.js), never for their folder. The content scan still reads every file that goes in.
+// and so is every data file in a folder named with one. Source code, markup and documents
+// (READABLE) are left out only when the word stands alone in their own name (secrets.md,
+// api-token.js), never for their folder. Stylesheets (STYLESHEET) are never left out for these
+// words: a design system names them tokens.css. The content scan still reads every file that goes in.
 export const SECRET_WORDS = ['*credential*', '*secret*', '*token*', '*password*', 'auth/'];
-const READABLE = /\.(md|mdx|markdown|rst|adoc|html?|css|scss|sass|less|svg|jsx?|mjs|cjs|tsx?|mts|cts|vue|svelte|astro|py|rb|go|rs|java|kt|swift|c|h|cc|cpp|hpp|cs|php|sh|bash|zsh|ps1)$/i;
+const STYLESHEET = /\.(css|scss|sass|less)$/i;
+const READABLE = /\.(md|mdx|markdown|rst|adoc|html?|svg|jsx?|mjs|cjs|tsx?|mts|cts|vue|svelte|astro|py|rb|go|rs|java|kt|swift|c|h|cc|cpp|hpp|cs|php|sh|bash|zsh|ps1)$/i;
 // A word stands alone between the name's start or end and a character that is not a letter or
 // digit, so SecretsTab.prompt.md and tokenizer.py are not caught.
 const SECRET_WORD = /(^|[^a-z0-9])(credentials?|secrets?|tokens?|passwords?)([^a-z0-9]|$)/i;
@@ -210,7 +212,7 @@ export function secretNameTest() {
     if (rel === EXPORT_DIR) return false;
     if (path.posix.dirname(rel) === EXPORT_DIR) return isDir || !kept(rel, name, false);
     if (secret(rel, name, isDir)) return true;
-    if (isDir) return false;
+    if (isDir || STYLESHEET.test(name)) return false;
     if (READABLE.test(name)) return SECRET_WORD.test(name);
     return inWordFolder || word(rel, name, false);
   };
