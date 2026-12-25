@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // restore-proof - prove that a backup brings your Infinitary setup back.
 //
-// Restores the encrypted backup into a new scratch home (your repositories and the records step of
-// restore.sh only: no installer, no apt, no sign-ins) and compares that home's Infinitary data
-// with this one. Every difference is printed by name; no value from a file or database ever is.
-// Your own data is only read, and the keyring is never opened. See docs/restore.md, "Prove it".
+// Restores the encrypted backup into a new scratch home (your repositories, the records step of
+// restore.sh and your dotfiles' relink command only: no installer, no apt, no sign-ins) and
+// compares that home's Infinitary data with this one. Every difference is printed by name; no
+// value from a file or database ever is. Your own data is only read, and the keyring is never
+// opened. See docs/restore.md, "Prove it".
 //
 // Usage: node scripts/restore-proof.mjs --backup <repo URL or path> --identity <key file>
 //          [--home <new folder>] [--keep] [--screenshot <file.png>] [--app <Infinitary command>]
@@ -47,8 +48,8 @@ function scratchEnv(home) {
 // A remote URL can carry a password or token.
 const redact = (text) => text.replace(/(\w+:\/\/)[^/\s@]+@/g, '$1');
 
-function child(args, env, { quiet = false } = {}) {
-  const r = spawnSync(args[0], args.slice(1), { env, encoding: 'utf8', maxBuffer: 256 << 20 });
+function child(args, env, { quiet = false, cwd } = {}) {
+  const r = spawnSync(args[0], args.slice(1), { env, cwd, encoding: 'utf8', maxBuffer: 256 << 20 });
   const out = redact(`${r.stdout || ''}${r.stderr || ''}`);
   if (!quiet || r.status !== 0) process.stdout.write(out.replace(/^(?=.)/gm, '  '));
   return { ok: r.status === 0, stdout: r.stdout };
@@ -104,6 +105,17 @@ async function main() {
       const r = step(name);
       if (!r.ok) failed.push(`the ${name} step`);
       else for (const line of r.stdout.split('\n')) if (line.startsWith('restored:')) console.log(`  ${line}`);
+    }
+    // The records step puts the dotfile links back pointing into this home's ~/.dotfiles, which only
+    // the dotfiles' own relink command makes. It runs after the records, not after the clone,
+    // because its links wait for folders such as ~/.claude that the installer makes and this proof
+    // leaves to the records step.
+    for (const r of plan.repos.filter((x) => x.name === 'dotfiles' && x.relink && !x.missing)) {
+      const dir = path.join(home, r.p);
+      // A clone that failed is already named by its step.
+      if (!fs.existsSync(dir)) continue;
+      if (child(['sh', '-c', r.relink], env, { quiet: true, cwd: dir }).ok) console.log(`  relinked: ran ${r.relink} in ~/${r.p}`);
+      else failed.push(`the dotfiles relink command (${r.relink})`);
     }
 
     console.log(`\ncompare with ${LIVE}, backup of ${plan.at}`);
