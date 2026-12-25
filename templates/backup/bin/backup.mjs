@@ -200,18 +200,23 @@ const snapshotSrc = new Map();
 const keepAllPaths = new Set();
 const srcOf = (p) => snapshotSrc.get(p) || path.join(HOME, p);
 
-/** Glob for one name: `*` is any run of characters, a trailing `/` means folders only. */
+/**
+ * Glob for one name: `*` is any run of characters, a trailing `/` means folders only, and a
+ * leading `/` anchors the pattern to the source's root (`/logs/` is the source's own logs folder,
+ * not a logs folder further down).
+ */
 export function nameMatcher(patterns) {
   const compiled = patterns.map((p) => {
     const dirOnly = p.endsWith('/');
-    const body = dirOnly ? p.slice(0, -1) : p;
+    const anchored = p.startsWith('/');
+    const body = p.slice(anchored ? 1 : 0, dirOnly ? -1 : undefined);
     const re = new RegExp(`^${body.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 'i');
-    return { re, dirOnly, hasSlash: body.includes('/') };
+    return { re, dirOnly, fromRoot: anchored || body.includes('/') };
   });
   return (rel, name, isDir) =>
     // A pattern with a slash is a path from the source's root; the walk stops at a match, so its
     // contents are never visited.
-    compiled.some((c) => (c.dirOnly && !isDir ? false : c.re.test(c.hasSlash ? rel : name)));
+    compiled.some((c) => (c.dirOnly && !isDir ? false : c.re.test(c.fromRoot ? rel : name)));
 }
 
 /**

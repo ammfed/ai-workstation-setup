@@ -136,9 +136,12 @@ export function buildConfig(ctx, base) {
 
 // The app's data folder: Linux keeps it in ~/.config, macOS in Application Support.
 const infinitaryHome = (ctx) => (ctx.os === 'macos' ? '~/Library/Application Support/infinitary' : '~/.config/infinitary');
+// A leading / anchors a pattern to the data folder's top: the app's own secrets/, logs/ and
+// run.json are left out, while a task's evidence logs and run.json and a project's components/secrets
+// source folder further down are kept (a data file in a secrets folder still stays out by its name).
 export const INFINITARY_EXCLUDE = [
-  'accounts/', 'auth/', 'secrets/', 'local-door/', 'phone-door/', 'custom-auth.json', '*.auth', '*-auth.json', 'key', '*-key', '*_key',
-  '*key.json', 'pin', 'run.json', 'Singleton*', 'Cache/', 'Code Cache/', 'GPUCache/', 'Dawn*Cache/', 'Crashpad/', 'Dictionaries/',
+  'accounts/', 'auth/', '/secrets/', 'local-door/', 'phone-door/', 'custom-auth.json', '*.auth', '*-auth.json', 'key', '*-key', '*_key',
+  '*key.json', 'pin', '/run.json', 'Singleton*', 'Cache/', 'Code Cache/', 'GPUCache/', 'Dawn*Cache/', 'Crashpad/', 'Dictionaries/',
   'blob_storage/', 'Shared Dictionary/', 'Local Storage/', 'Session Storage/', 'SharedStorage*', 'Network Persistent State',
   // forges/ holds the forge sign-in tokens; the two browser profiles keep the crew browser's sign-ins.
   'forges/', 'task-browser-chrome/', 'window-profile/',
@@ -146,7 +149,7 @@ export const INFINITARY_EXCLUDE = [
   // folders, worktree pools, caches, logs and load records.
   // worktrees/* is anchored, so it means only the task working copies at the data folder's top
   // level: linked git worktrees of fleet/<repo>.
-  'worktrees/*', 'models/', 'crewmates/*/temp/', 'worktree-pool/', 'worktree-trash/', 'compile-cache/', 'cache/', 'logs/', 'load/',
+  'worktrees/*', 'models/', 'crewmates/*/temp/', 'worktree-pool/', 'worktree-trash/', 'compile-cache/', 'cache/', '/logs/', 'load/',
 ];
 
 /** The backup's config.json: what goes in, where it goes, and what a restore clones first. */
