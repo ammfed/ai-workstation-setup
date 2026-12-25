@@ -341,7 +341,11 @@ function walk(config, log) {
     }
   };
 
-  const visit = (abs, src, st, inWordFolder = false) => {
+  // `only`: inside a checkout that is cloned again, the paths git lists as changed or untracked,
+  // as a tree of folder name to the names under it (null for a listed file). The walk goes down
+  // through each folder on their way, so folder rules (secret names, word folders, excludes) apply
+  // to them as anywhere else.
+  const visit = (abs, src, st, inWordFolder = false, only = null) => {
     const r = rel(abs);
     const name = path.basename(abs);
     const isDir = st.isDirectory();
@@ -363,29 +367,22 @@ function walk(config, log) {
     entries.set(r, { p: r, t: 'd', m: st.mode & 0o7777, mt: Math.floor(st.mtimeMs) });
     const nextInWordFolder = inWordFolder || nameFilter.wordFolder(name);
     let names;
-    try {
-      names = fs.readdirSync(abs);
-    } catch (err) {
-      log(`cannot read ${tilde(abs)}: ${err.code}`);
-      return;
-    }
-    if (names.includes('.git') && config.checkouts === 'reclone') {
-      const co = checkoutOf(abs, r);
-      if (co) {
-        checkouts.push(co);
-        for (const f of co.changed) {
-          const fabs = path.join(abs, f);
-          let fst;
-          try {
-            fst = fs.lstatSync(fabs);
-          } catch {
-            continue;
-          }
-          if (fst.isDirectory()) continue;
-          addDirChain(path.dirname(fabs));
-          visit(fabs, src, fst, nextInWordFolder);
-        }
+    if (only) {
+      names = [...only.keys()];
+    } else {
+      try {
+        names = fs.readdirSync(abs);
+      } catch (err) {
+        log(`cannot read ${tilde(abs)}: ${err.code}`);
         return;
+      }
+      if (names.includes('.git') && config.checkouts === 'reclone') {
+        const co = checkoutOf(abs, r);
+        if (co) {
+          checkouts.push(co);
+          only = changedTree(co.changed);
+          names = [...only.keys()];
+        }
       }
     }
     for (const n of names.sort()) {
@@ -395,7 +392,12 @@ function walk(config, log) {
       } catch {
         continue; // removed while walking
       }
-      visit(path.join(abs, n), src, cst, nextInWordFolder);
+      const below = only ? only.get(n) : null;
+      // A listed folder is a nested repository or submodule, which git lists whole and the walk
+      // does not copy; a folder on the way to a listed file that is no longer one changed while
+      // walking.
+      if (only && (below ? !cst.isDirectory() : cst.isDirectory())) continue;
+      visit(path.join(abs, n), src, cst, nextInWordFolder, below);
     }
   };
 
@@ -429,6 +431,24 @@ function onRemote(abs, head) {
     if (git(abs, ['cat-file', '-e', `${tip}^{commit}`]).code !== 0) return true;
     return git(abs, ['merge-base', '--is-ancestor', head, tip]).code === 0;
   });
+}
+
+/** Paths relative to a checkout as a tree: folder name to the names under it, null for a file. */
+function changedTree(files) {
+  const root = new Map();
+  for (const f of files) {
+    const parts = f.replace(/\/$/, '').split('/');
+    let node = root;
+    for (const [i, part] of parts.entries()) {
+      if (i === parts.length - 1) {
+        if (!node.has(part)) node.set(part, null);
+      } else {
+        if (!node.get(part)) node.set(part, new Map());
+        node = node.get(part);
+      }
+    }
+  }
+  return root;
 }
 
 /**
