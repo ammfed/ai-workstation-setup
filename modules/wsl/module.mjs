@@ -189,7 +189,7 @@ export default {
     });
     if (ok === undefined) return;
 
-    // WSL 2 runs the services and timers (daily-sync, ledger, vault timers) with systemd.
+    // WSL 2 runs the services and timers (daily-sync, vault timers) with systemd.
     await ctx.step('systemd', () => {
       const kernel = ctx.capture('wsl.exe -e cat /proc/version');
       if (probing && detectWsl({ env: {}, procVersion: kernel }).version === 1) {

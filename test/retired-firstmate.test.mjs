@@ -87,3 +87,25 @@ test('saved answers that name the retired Firstmate choices drop them with a not
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+// Intent: the captain's ruling to retire the ledger and the voice lookout (AIWS-94 review, medium):
+// a rerun with a saved ledger module leaves the same kind of note, and the saved lookout and task
+// sync answers are dropped with a note rather than read as live choices.
+test('a rerun with a saved ledger module leaves a note, and the retired lookout and task sync answers are dropped', { skip: process.platform === 'win32' }, () => {
+  const { home, answers } = fixtureHome();
+  fs.writeFileSync(answers, ['MODULES=ledger,preferences,daily-sync', 'PREFS_TARGETS=claude', 'DAILY_SYNC_SURFACES=sync,clickup', 'VOICE_LOOKOUT=yes', ''].join('\n'));
+  try {
+    const r = spawnSync(process.execPath, [path.join(repoRoot, 'lib/installer.mjs'), '--dry-run', '--yes', '--platform', 'linux', '--answers', answers], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: home, USERPROFILE: home, NO_COLOR: '1', VAULT_PATH: '', FM_HOME: '', CLAUDE_CONFIG_DIR: '' },
+      stdin: 'ignore',
+    });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /ledger: The ledger was retired/);
+    assert.match(r.stdout, /DAILY_SYNC_SURFACES: sync is retired and no longer offered; it was dropped/);
+    assert.match(r.stdout, /ignoring VOICE_LOOKOUT \(no question uses it any more\)/);
+    assert.doesNotMatch(r.stdout, /ledger.*will be installed|\[x\] A running record/);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});

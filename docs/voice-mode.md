@@ -72,7 +72,6 @@ points at another one). Everything not in the file takes the defaults in `bin/co
 | `persona` / `personaFile` | Who the voice is. The shipped default is neutral and brief; put your own in a file. |
 | `sources` | What it may read: `{ "name", "path", "about"?, "show"? }` for a file or folder (a `*` in a path segment makes one source per match), or `{ "name", "command": [..., "{query}"], "timeoutSec"? }` for a read-only search command (`{regex}` gives the keywords as `a\|b`; 6 s unless `timeoutSec` says otherwise). A command with neither runs only when the voice names its source. `about` tells the model what the source holds; `show: true` lets its top-level notes be shown on screen by voice. |
 | `exclude` | Name patterns (`*` and `?`, any case) of files and folders that are never listed, searched, read, offered to the decision model or opened, in the documents folder and every source. Empty unless you fill it in; see Keeping files out. |
-| `lookout` | `enabled`, `url` (the ledger board's `/api/board`; loopback only), `command` (`ledger board --json`, used when the board is off), `everySec` (5), `batchSec` (30), `gapSec` (120), `stateFile`. See The lookout. |
 | `notes` | `enabled`, `vault` (a git repository), `agy` (the agy command), `rawDir` (raw material agy is told never to read), `waitSec` (30). See Answers from your notes. |
 | `tasks` | `command` (default `ticktick-cli task filter --status 0 --json`), `timeoutSec` (5): what `voice-mode tasks` runs. |
 | `queue` | `{ "command": [...], "env": {} }`: how a hand-off reaches your assistant; the note is added as the last argument. Never run through a shell. Without it there is no hand-off. |
@@ -380,46 +379,6 @@ The run log records `handoff` (id, sent), `handoff-answer` with `round_trip_ms` 
 your question to the first sound of the answer) and `speak_ms` (answer queued to heard), and
 `handoff-unheard` when an answer was not heard.
 
-## The lookout: speaking up on its own
-
-With `lookout.enabled`, a running conversation also keeps an eye on your assistant's work and
-says, without being asked, when something new **waits on you** or a **worker stopped or
-failed**. It reads the [ledger](ledger.md) module's live board (`/api/board` on 127.0.0.1, or
-`ledger board --json` when the board is off) every 5 seconds, so "waits on you" is the board's
-own rule, the one Firstmate's `/bearings` uses. It never reads the Firstmate homes itself and
-never steers anything: running the work stays with your assistant.
-
-| It might say | When the board shows |
-| --- | --- |
-| "In the demo app, the header colour needs your call: blue logo or grey?" | a new item in *Needs you now* |
-| "The docs for the new search have a question for you: which page first?" | a worker's open question that is not a hold yet |
-| "The faster parser failed; the tests are failing." | a task whose last status is `failed` (or `blocked`: it is stuck) |
-| "The nightly import stopped halfway through." | a task whose agent was working and is gone, with no `done` or `paused` |
-
-It does not announce pull requests, landings or anything else.
-
-**Talking like a colleague.** The lookout does not hand the voice a sentence to read out. For
-each event it gives the facts: the project in plain words, what the work is about (its title
-on the board), what happened, what was said, and what you need to do. The voice then says it
-in its own words, by project and topic, the way a colleague catching you up would. Task names,
-ids, codes and links are never read aloud: links become "a link", file paths "a file", status
-tags go, and an encoded hold reason is decoded first. Work with no title is described in a few
-words from what was said. Only when two items in the same line share a project and a title
-does the voice get each one's name, to say naturally ("the one called parser b") so you can
-tell them apart.
-
-- **No nagging.** The first read ever is a silent baseline: what is already on the board is
-  never announced. Each event is said once. Events found within `batchSec` (30 s) become one
-  line, at most one line is spoken every `gapSec` (2 minutes), and more roll into "and 3 more".
-  A line waits for a quiet moment, like a hand-off's answer.
-- **With no conversation running, nothing is read, shown or said.** What is seen and what is
-  not said yet live in `lookout.json` next to the config (mode 600). The next conversation
-  compares the board with it and says, once, what is new and still true: a question answered
-  meanwhile is not said late.
-- **What leaves the machine**: only those facts, redacted, to the realtime voice provider, through the
-  conversation that is running. Inside a conversation each line is one more model turn, billed
-  for the whole context (see What a big briefing costs).
-
 ## Computer status and today's tasks
 
 Two read-only command sources the installer can add, read only when you ask ("how is my
@@ -676,7 +635,7 @@ outside any repository:
 **What a rehearsal sends.** Only the rehearsal rules, that file (redacted like the briefing) and
 the conversation itself go to the realtime provider in `provider`. Everything else a normal
 conversation carries is off for the run: no record sources, no briefing, no hand-off and no
-answers or messages from your assistant's session, no notes vault, no lookout, and no desktop or
+answers or messages from your assistant's session, no notes vault, and no desktop or
 browser actions, so your words do not go to the decision model either. Write nothing into the
 material file that you would not send to that provider.
 

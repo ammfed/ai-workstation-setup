@@ -95,11 +95,6 @@ export const DEFAULTS = {
   // offered to the decision model or opened, in the documents folder and every source. Yours
   // alone: they live in this local file only.
   exclude: [],
-  // The lookout (lookout.mjs): while a conversation runs, speak up when something new waits on
-  // you or a worker stopped or failed, read from the ledger's live board (url, else command).
-  // everySec: how often the board is read; batchSec: events this close together are one line;
-  // gapSec: at most one line this often.
-  lookout: { enabled: false, url: 'http://127.0.0.1:4391/api/board', command: ['ledger', 'board', '--json'], everySec: 5, batchSec: 30, gapSec: 120, stateFile: '' },
   // Questions about the notes vault go to agy (notes.mjs), which reads the vault and answers in
   // a few sentences; the voice never reads the vault itself. vault: the vault folder (a git
   // repository, so a run that changed a file can be caught); rawDir: raw material agy is told

@@ -78,11 +78,6 @@ export function buildConfig(ctx, base) {
       timeoutMin: 120,
     };
   }
-  if (surfaces.includes('sync')) {
-    // The ledger module's task sync: a full pass with its settled fixes, then its one status line.
-    const script = path.join(ctx.home, '.config', 'ai-workstation-setup', 'ledger', 'sync.mjs');
-    (config.commands ??= []).push({ name: 'task sync', run: `"${process.execPath}" "${script}" check`, timeoutSec: 600 });
-  }
   if (surfaces.includes('clickup')) {
     config.clickup = {
       workspace: ctx.get('DAILY_SYNC_CLICKUP_WORKSPACE'),
@@ -377,15 +372,14 @@ export default {
     {
       key: 'DAILY_SYNC_SURFACES',
       type: 'multi',
-      message: 'What else to check (all read-only, except the task sync, which fixes settled drift)',
+      message: 'What else to check (all read-only)',
       default: () => [],
       choices: [
-        { value: 'sync', label: "sync - the task sync's daily check (ledger module): fixes settled drift, reports one line" },
         { value: 'clickup', label: 'clickup - the lists you expect in a ClickUp space, read with clickup-axi' },
         { value: 'ticktick', label: 'ticktick - the lists you expect in TickTick, read with a command you give' },
       ],
-      // tool-updates was Firstmate's watched-tools check; a saved choice of it is dropped.
-      retired: { 'tool-updates': '' },
+      // Choices retired with Firstmate and the ledger are dropped when saved.
+      retired: { 'tool-updates': '', sync: '' },
     },
     {
       key: 'DAILY_SYNC_CLICKUP_WORKSPACE',

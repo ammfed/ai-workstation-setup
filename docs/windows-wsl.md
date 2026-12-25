@@ -21,7 +21,7 @@ packages their publishers ship.
 | --- | --- | --- |
 | `core` | inside WSL | git, gh, jq in Linux, plus the WSL checks below |
 | `claude-code` | both, with a bridge | Claude Code runs in WSL; the Claude desktop app runs on Windows (`wsl` module) |
-| `agent-clis` | inside WSL | review pages and the live board open in the Windows browser over localhost; the research browser is Linux Chrome through WSLg |
+| `agent-clis` | inside WSL | review pages open in the Windows browser over localhost; the research browser is Linux Chrome through WSLg |
 | `mcp-servers` | inside WSL | registered with the Claude Code in WSL |
 | `skills` | inside WSL | `~/.claude/skills` in WSL |
 | `backpass` | inside WSL | its schedule uses cron in WSL |
@@ -31,7 +31,6 @@ packages their publishers ship.
 | `extras` | both, with a bridge | docling, markitdown and llama.cpp in WSL; OpenWhispr on Windows (`wsl` module) |
 | `daily-sync` | inside WSL | systemd user timer, cron when systemd stays off |
 | `voice-mode` | not under WSL | see [Voice and audio](#voice-and-audio) |
-| `ledger` | inside WSL | systemd user service, cron `@reboot` when systemd stays off |
 | `news-digest` | inside WSL | systemd user timer, cron when systemd stays off |
 | `openrouter` | inside WSL | the key file stays in WSL |
 | `dotfiles` | inside WSL | the links and the agent tools that read them live in WSL |
@@ -96,7 +95,7 @@ Run `./install.sh` again inside Ubuntu at any time to add modules or change answ
 | --- | --- | --- |
 | Clone on a Windows drive (`/mnt/c/...`) | the clone's path | `install.sh` and the installer stop with the `git clone ... ~/ai-workstation-setup` line. Files on `/mnt` are slow, lose Linux permissions and can get CRLF line endings. |
 | Windows programs on PATH | `command -v` of node, npm, npx, git, gh, jq, claude | WSL appends the Windows PATH. The installer never takes a tool under `/mnt/<drive>` for the Linux one, and `install.sh` never runs a Windows `node.exe`. A leak is named with its path. If one still wins in a new shell, add `[interop]` `appendWindowsPath=false` to `/etc/wsl.conf` (Windows programs then need their full `/mnt/c/...` path). |
-| systemd off | PID 1, `/etc/wsl.conf` | Asks once (`WSL_SYSTEMD`, default yes), sets `systemd=true` with sudo, and tells you to run `wsl.exe --shutdown` from Windows and re-run. Answered no, or WSL 1: the timers and the ledger use cron instead (below). |
+| systemd off | PID 1, `/etc/wsl.conf` | Asks once (`WSL_SYSTEMD`, default yes), sets `systemd=true` with sudo, and tells you to run `wsl.exe --shutdown` from Windows and re-run. Answered no, or WSL 1: the timers use cron instead (below). |
 | Line endings | `git config core.autocrlf` | `true` breaks shell scripts: `git config --global core.autocrlf input`. This repository's `.gitattributes` keeps its own files LF either way. |
 | DNS or VPN | `getent hosts github.com` | Fails with the fix: on Windows 11, `dnsTunneling=true` (the default on 22H2 and later) and `networkingMode=mirrored` under `[wsl2]` in `%UserProfile%\.wslconfig`, then `wsl.exe --shutdown`. |
 | Memory | `MemTotal` below about 4 GB | WSL 2 gives Linux half of Windows' memory by default. The hint: `memory=8GB` under `[wsl2]` in `.wslconfig` (or the WSL Settings app), then `wsl.exe --shutdown`. |
@@ -105,19 +104,17 @@ Run `./install.sh` again inside Ubuntu at any time to add modules or change answ
 
 ### systemd and the cron fallback
 
-daily-sync, news-digest, the vault timers, the ledger and the task sync run as systemd user
+daily-sync, news-digest and the vault timers run as systemd user
 units. Microsoft documents systemd for WSL 2 (WSL 0.67.6 or later), turned on by
 `[boot]` `systemd=true` in `/etc/wsl.conf` and a `wsl.exe --shutdown`.
 
-When systemd stays off, the same jobs go into your crontab (timers as times, the ledger as
-`@reboot`). Without systemd, cron itself does not start on its own: run
+When systemd stays off, the same jobs go into your crontab (timers as times). Without systemd, cron itself does not start on its own: run
 `sudo service cron start` after Ubuntu starts, or on Windows 11 add
 `command=service cron start` under `[boot]` in `/etc/wsl.conf`.
 
 WSL also stops Linux a little while after the last Linux program ends, and systemd services
 do not keep it running. So timers fire while Ubuntu runs, and `Persistent=true` timers
-(daily-sync, the vault timers) catch up on a missed run when it next starts. Keep a WezTerm
-tab or Ubuntu window open for the ledger to stay live.
+(daily-sync, the vault timers) catch up on a missed run when it next starts.
 
 ### Clock after sleep
 
@@ -131,7 +128,7 @@ is cheap and exact enough.
 | Need | Choice | Why |
 | --- | --- | --- |
 | Open links and review pages | `~/.local/bin/open-in-windows`, set as `BROWSER` | Hands a link (or a Linux file, by its `\\wsl.localhost` path) to `explorer.exe`, which opens the Windows default browser. Needs nothing installed. `wslu`/`wslview` is archived upstream, so it is not used. |
-| Windows browser to servers in WSL (review pages, live board) | WSL's localhost forwarding | On by default (`localhostForwarding`): a server on 127.0.0.1 in WSL 2 opens at `http://127.0.0.1:<port>` in the Windows browser. Nothing to set. |
+| Windows browser to servers in WSL (review pages) | WSL's localhost forwarding | On by default (`localhostForwarding`): a server on 127.0.0.1 in WSL 2 opens at `http://127.0.0.1:<port>` in the Windows browser. Nothing to set. |
 | Browser tools (chrome-devtools-axi, research-browser) | Linux Chrome through WSLg (`WSL_LINUX_CHROME`) | Google's `.deb`, as Microsoft's GUI apps tutorial installs it. The browser, its debugging port and the tools all stay on 127.0.0.1 inside Linux. Driving Windows Chrome instead needs its debugging port reachable from WSL, which NAT networking does not give. WSL 1 has no WSLg: Chrome runs headless there. |
 | Git credentials | `gh auth login` and `gh auth setup-git` inside WSL | gh is already part of the setup. Git Credential Manager from Git for Windows also works, but needs Git for Windows and keeps WSL tied to it. |
 | Clipboard | nothing to install | WSLg shares the clipboard with Linux windows; in a terminal, pipe to `clip.exe` to copy. |

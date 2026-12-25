@@ -46,7 +46,6 @@ import { PROVIDERS, createProvider, synthesize } from './providers.mjs';
 import { orbRunner, startOrb, toLevel } from './orb.mjs';
 import { briefingChanges, briefingStamp, buildBriefing, redact } from './briefing.mjs';
 import { Deliveries, handoffDir, newId, noteText, saveMessage, savePending, saveReply } from './handoff.mjs';
-import { Lookout, readBoard, stateFile as lookoutStateFile } from './lookout.mjs';
 import { agyMayRead, askNotes, busyReason, disabledFile, vaultState, BUSY_ANSWER } from './notes.mjs';
 import { gather, summary } from './pc.mjs';
 import { readTasks } from './tasks.mjs';
@@ -819,15 +818,12 @@ export class Session {
 
   /**
    * Speak an answer that came back from a hand-off, a message from the assistant's own
-   * session (`voice-mode say`), which is said word for word, or the lookout's facts, which are
-   * said in the voice's own words. False when the provider is busy.
+   * session (`voice-mode say`), which is said word for word. False when the provider is busy.
    */
   speakAnswer(entry) {
     const q = entry.question?.request;
     const text =
-      entry.from === 'lookout'
-        ? `A heads-up from watching the work, to tell the user now.\n${redact(entry.text)}`
-        : entry.verbatim
+      entry.verbatim
           ? `A message from your working session, to say out loud now. Say exactly these words, and nothing before or after them: "${redact(entry.text)}"`
           : redact(`Answer arrived${q ? ` to what the user asked earlier ("${q}")` : ''}: ${entry.text}`) + `\nTell the user now, briefly, in your own words, as your own answer, naming work by its project and topic rather than by an id or slug.`;
     if (!this.provider.say?.(text)) return false;
@@ -965,8 +961,6 @@ export class Live {
     }, 1000);
     // Answers to hand-offs (including ones that came back while no session ran) are spoken
     // in the first quiet moment; the briefing is refreshed when its sources change.
-    // The lookout reads the board while the conversation runs and queues its lines to be said.
-    this.lookout = c.lookout.enabled ? new Lookout(c, { log: this.log }) : null;
     this.watch = setInterval(() => this.tick(), 250);
     this.server = net.createServer((sock) => {
       sock.setEncoding('utf8');
@@ -1059,10 +1053,9 @@ export class Live {
     });
   }
 
-  /** Every quarter second. A rehearsal hears nothing but the user: no answers, messages, lookout lines or briefing. */
+  /** Every quarter second. A rehearsal hears nothing but the user: no answers, messages or briefing. */
   tick() {
     if (this.rehearsal) return;
-    this.watchBoard();
     this.deliverAnswers();
     this.stillComing();
     this.refreshBriefing();
@@ -1125,13 +1118,6 @@ export class Live {
     if (!s.provider.say?.(redact(`${who} ${what}. Tell the user in one short sentence that the answer is still coming and that you will say it here as soon as it lands.`))) return;
     for (const w of due) w.nudged = true;
     this.log({ event: 'still-coming', ids: due.map((w) => w.id) });
-  }
-
-  /** A lookout line that is due goes into the answer queue, to be said in the voice's own words in a quiet moment. */
-  watchBoard() {
-    if (!this.lookout || !this.mic) return;
-    const line = this.lookout.tick();
-    if (line) saveMessage(this.config, line, { from: 'lookout' });
   }
 
   deliverAnswers() {
@@ -1367,10 +1353,6 @@ function check(config) {
   if (config.exclude.length) {
     const docs = config.actions.documents && fs.existsSync(config.actions.documents) ? fs.readdirSync(config.actions.documents, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('.')).length - documentFolders(config.actions.documents, config.exclude).length + 1 : 0;
     rows.push(`     exclude: ${config.exclude.length} pattern${config.exclude.length === 1 ? '' : 's'}; ${docs + records.excludedCount()} files and folders left out`);
-  }
-  if (config.lookout.enabled) {
-    const up = spawnSync(process.execPath, ['--input-type=module', '-e', `import(${JSON.stringify(path.join(path.dirname(SELF), 'lookout.mjs'))}).then((m) => m.readBoard(${JSON.stringify(config.lookout)})).then((b) => process.exit(Array.isArray(b.rows) ? 0 : 1), () => process.exit(1))`], { timeout: 15000 });
-    add(up.status === 0, `lookout: the board (${config.lookout.url || config.lookout.command.join(' ')}); state in ${lookoutStateFile(config)}`);
   }
   if (config.notes.enabled) {
     const off = fs.existsSync(disabledFile(config));

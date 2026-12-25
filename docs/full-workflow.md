@@ -3,8 +3,7 @@
 `answers.full-workflow.env` installs the setup the way the template's author runs it every day:
 every module they use and every choice they made, with nothing of theirs in it. The recommended
 set (`MODULES=default`) is a good start for most people. Pick this preset when you want the
-whole fleet workflow: several workers at once in Herdr panes, Gemini helpers, the daily sync, the
-ledger, voice mode, ClickUp and TickTick, the backup and the taste preset.
+whole fleet workflow: several workers at once in Herdr panes, Gemini helpers, the daily sync, voice mode, ClickUp and TickTick, the backup and the taste preset.
 
 ```sh
 cp answers.full-workflow.env answers.env       # answers.env is gitignored
@@ -24,7 +23,6 @@ want. Every line in the preset is a normal answer, explained in `answers.example
 | MCP servers | Context7, Chrome DevTools, REA | `MCP_SERVERS=` |
 | ClickUp | The ClickUp skill and session hook | drop `clickup` from `MODULES` |
 | Daily sync | A morning check of tools, the vault ingest, ClickUp and TickTick, plus the encrypted backup | drop `daily-sync` |
-| Ledger | A running record of what you decide, with a live page | drop `ledger` |
 | Voice mode | Talk to your assistant with a hotkey | drop `voice-mode` |
 | OpenRouter | The decision model voice actions use | drop `openrouter` |
 | News digest, terminal, extras, backpass | A news digest every few hours, WezTerm with a Nerd Font, extra desktop tools, fixes learned from past sessions | drop each from `MODULES` |
