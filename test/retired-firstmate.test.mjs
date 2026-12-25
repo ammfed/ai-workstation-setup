@@ -45,13 +45,15 @@ function fixtureHome() {
   return { home, answers };
 }
 
-test('a rerun with a saved firstmate module leaves a note and removes nothing the person made', () => {
+// A real run, so the Firstmate folders are checked as they stand. Skipped on Windows, where the
+// HOME override does not hold for the installer.
+test('a rerun with a saved firstmate module leaves a note and removes nothing the person made', { skip: process.platform === 'win32' }, () => {
   const { home, answers } = fixtureHome();
   try {
     const before = snapshot(home);
-    const r = spawnSync(process.execPath, [path.join(repoRoot, 'lib/installer.mjs'), '--yes', '--platform', 'linux', '--answers', answers], {
+    const r = spawnSync(process.execPath, [path.join(repoRoot, 'lib/installer.mjs'), '--yes', '--answers', answers], {
       encoding: 'utf8',
-      env: { ...process.env, HOME: home, USERPROFILE: home, NO_COLOR: '1', VAULT_PATH: '', FM_HOME: '' },
+      env: { ...process.env, HOME: home, USERPROFILE: home, NO_COLOR: '1', VAULT_PATH: '', FM_HOME: '', CLAUDE_CONFIG_DIR: '' },
       stdin: 'ignore',
     });
     assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -69,13 +71,13 @@ test('a rerun with a saved firstmate module leaves a note and removes nothing th
 
 // Intent: the same rerun, where the saved answers still name the Firstmate target and the
 // Firstmate check; those choices are dropped with a note rather than refusing the whole run.
-test('saved answers that name the retired Firstmate choices drop them with a note, and the run goes on', () => {
+test('saved answers that name the retired Firstmate choices drop them with a note, and the run goes on', { skip: process.platform === 'win32' }, () => {
   const { home, answers } = fixtureHome();
   fs.writeFileSync(answers, ['MODULES=preferences,daily-sync', 'PREFS_TARGETS=claude,firstmate', 'DAILY_SYNC_SURFACES=tool-updates,clickup', ''].join('\n'));
   try {
     const r = spawnSync(process.execPath, [path.join(repoRoot, 'lib/installer.mjs'), '--dry-run', '--yes', '--platform', 'linux', '--answers', answers], {
       encoding: 'utf8',
-      env: { ...process.env, HOME: home, USERPROFILE: home, NO_COLOR: '1', VAULT_PATH: '', FM_HOME: '' },
+      env: { ...process.env, HOME: home, USERPROFILE: home, NO_COLOR: '1', VAULT_PATH: '', FM_HOME: '', CLAUDE_CONFIG_DIR: '' },
       stdin: 'ignore',
     });
     assert.equal(r.status, 0, r.stdout + r.stderr);
