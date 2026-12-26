@@ -27,7 +27,7 @@ import { MARKITDOWN_SPEC, findOpenWhisprAppImage, installMarkitdown, openGuardSe
 import openrouter, { MODEL_CHOICES, withEnv } from '../modules/openrouter/module.mjs';
 import dotfiles, { parseLinks } from '../modules/dotfiles/module.mjs';
 import preferences from '../modules/preferences/module.mjs';
-import skills, { KUN_REF, KUN_REPO, removeRetiredPlaybooks, writeBundledSkill } from '../modules/skills/module.mjs';
+import skills, { KUN_REF, KUN_REPO, removeRetiredPlaybooks, removeRetiredSkill, writeBundledSkill } from '../modules/skills/module.mjs';
 import { cursorBlinkMs } from '../modules/terminal/module.mjs';
 import { officeNames } from '../templates/pixel-agents/bin/pixel-office-names.mjs';
 
@@ -659,6 +659,33 @@ test('the vision skill comes from its own upstream repository', () => {
   assert.equal(vision?.repo, 'kunchenguid/vision');
 });
 
+// Source: review finding F1 on the government-build-style removal, which follows the captain's words to remove that file: a machine that took the default copy keeps it until a run removes it.
+test('a shipped government-build-style copy is backed up and removed on the next run, and an edited copy stays with a to-do', async () => {
+  const home = tempHome();
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const file = path.join(home, '.claude', 'skills', 'government-build-style', 'SKILL.md');
+    const shipped = '# Government build style\n';
+    await capture(() => context(home).writeFile(file, shipped));
+    const previewed = await capture(() => removeRetiredSkill(context(home, { dryRun: true })));
+    assert.match(previewed, /would remove .*government-build-style[\\/]SKILL\.md \(the setup no longer ships it\)/);
+    assert.ok(fs.existsSync(file), 'a dry run removes nothing');
+    const out = await capture(() => removeRetiredSkill(context(home)));
+    assert.equal(fs.existsSync(file), false, 'the unedited copy is gone');
+    assert.match(out, /removed .*government-build-style[\\/]SKILL\.md \(the setup no longer ships it\)/);
+    const backups = fs.readdirSync(path.join(home, '.config'), { recursive: true }).map(String);
+    assert.ok(backups.some((n) => /SKILL\.md\.bak-/.test(n)), 'the copy is backed up');
+    await capture(() => context(home).writeFile(file, shipped));
+    fs.writeFileSync(file, '# My own edit\n');
+    const edited = context(home);
+    await capture(() => removeRetiredSkill(edited));
+    assert.equal(fs.readFileSync(file, 'utf8'), '# My own edit\n', 'an edited copy is kept');
+    assert.ok(edited.record.todos.some((t) => t.includes(file) && t.includes('has local edits')));
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  }
+});
+
 // Source: the captain's choice (AIWS-90): remove an old playbook copy from computers that have it, on the next run, with a backup.
 test('an old workflow-playbook 6.0.a folder is backed up file by file, removed, and one line says so', async () => {
   const home = tempHome();
@@ -731,12 +758,12 @@ test('an old 6.0.b playbook the skills CLI installed is backed up and handed to 
   }
 });
 
-test('the bundled shot-prompts and government-build-style skills are written from their templates, and a local edit is kept', async () => {
+test('the bundled shot-prompts skill is written from its template, and a local edit is kept', async () => {
   const home = tempHome();
   process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
   try {
     const dir = path.join(home, '.claude', 'skills');
-    for (const name of ['shot-prompts', 'government-build-style']) {
+    for (const name of ['shot-prompts']) {
       const choice = skills.questions.find((q) => q.key === 'SKILLS').choices.find((c) => c.value === name);
       assert.ok(choice.install, `${name} is installed from its own template`);
       await capture(() => choice.install(context(home)));
@@ -824,7 +851,7 @@ test('the video and image skills are installed only when a person picks them', (
   assert.equal(picked.code, 0, picked.out);
   const listed = [...picked.out.matchAll(/would install skill (\S+) from (\S+) at /g)].map((m) => `${m[2]} ${m[1]}`);
   assert.deepEqual(listed, [
-    ...['generate', 'brandkit', 'faceless-video', 'marketplace-cards', 'product-photoshoot', 'soul-id', 'video-explainer', 'websites', 'youtube-thumbnail']
+    ...['generate', 'brandkit', 'faceless-video', 'marketplace-cards', 'product-photoshoot', 'soul-id', 'video-explainer', 'youtube-thumbnail']
       .map((name) => `higgsfield-ai/skills higgsfield-${name}`),
     ...['hyperframes', 'hyperframes-cli', 'hyperframes-registry', 'media-use'].map((name) => `heygen-com/hyperframes ${name}`),
   ]);
@@ -940,7 +967,7 @@ test('the end of the install lists the skills installed and skipped, then says t
   const { code, out } = skillsDryRun();
   assert.equal(code, 0, out);
   const tail = out.slice(out.indexOf('\nSummary'));
-  assert.match(tail, /would install: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, setup-matt-pocock-skills, triage, diagnosing-bugs, wayfinder, domain-modeling \(for wayfinder\), research \(for wayfinder\), prototype \(for wayfinder\), find-docs, stow, retro, writing-for-agents \(for retro\), ask-matt, matt-code-review, improve-codebase-architecture, implement, pr, wizard, emil-skills, pstack-skills, shot-prompts, government-build-style, motion-designer\n/);
+  assert.match(tail, /would install: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, setup-matt-pocock-skills, triage, diagnosing-bugs, wayfinder, domain-modeling \(for wayfinder\), research \(for wayfinder\), prototype \(for wayfinder\), find-docs, stow, retro, writing-for-agents \(for retro\), ask-matt, matt-code-review, improve-codebase-architecture, implement, pr, wizard, emil-skills, pstack-skills, shot-prompts, motion-designer\n/);
   assert.match(tail, /skipped: no-mistakes: the no-mistakes CLI is not installed/);
   assert.match(tail, /skipped: composio-cli: the composio CLI is not installed/);
   assert.doesNotMatch(tail, /failed:/);

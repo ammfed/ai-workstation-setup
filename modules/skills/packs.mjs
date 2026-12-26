@@ -63,7 +63,7 @@ export const PACKS = {
     // Each skill is a folder at the root of the repository.
     dir: '',
     rename: {},
-    skills: ['generate', 'brandkit', 'faceless-video', 'marketplace-cards', 'product-photoshoot', 'soul-id', 'video-explainer', 'websites', 'youtube-thumbnail']
+    skills: ['generate', 'brandkit', 'faceless-video', 'marketplace-cards', 'product-photoshoot', 'soul-id', 'video-explainer', 'youtube-thumbnail']
       .map((name) => `higgsfield-${name}`),
   },
   hyperframes: {
