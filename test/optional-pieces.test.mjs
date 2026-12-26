@@ -668,11 +668,11 @@ test('a shipped government-build-style copy is backed up and removed on the next
     const shipped = '# Government build style\n';
     await capture(() => context(home).writeFile(file, shipped));
     const previewed = await capture(() => removeRetiredSkill(context(home, { dryRun: true })));
-    assert.match(previewed, /would remove .*government-build-style\/SKILL\.md \(the setup no longer ships it\)/);
+    assert.match(previewed, /would remove .*government-build-style[\\/]SKILL\.md \(the setup no longer ships it\)/);
     assert.ok(fs.existsSync(file), 'a dry run removes nothing');
     const out = await capture(() => removeRetiredSkill(context(home)));
     assert.equal(fs.existsSync(file), false, 'the unedited copy is gone');
-    assert.match(out, /removed .*government-build-style\/SKILL\.md \(the setup no longer ships it\)/);
+    assert.match(out, /removed .*government-build-style[\\/]SKILL\.md \(the setup no longer ships it\)/);
     const backups = fs.readdirSync(path.join(home, '.config'), { recursive: true }).map(String);
     assert.ok(backups.some((n) => /SKILL\.md\.bak-/.test(n)), 'the copy is backed up');
     await capture(() => context(home).writeFile(file, shipped));
