@@ -31,6 +31,13 @@ export async function removeRetiredPlaybooks(ctx) {
   for (const name of RETIRED_PLAYBOOKS) await removeRetiredPlaybook(ctx, name);
 }
 
+// government-build-style was a default skill until the setup stopped shipping it, so a machine that took
+// it still has the copy. removeShipped removes it with a backup when it is unedited, and leaves an edited copy with a to-do.
+export const RETIRED_SKILL = 'government-build-style';
+export function removeRetiredSkill(ctx) {
+  ctx.removeShipped(path.join(claudeDir(ctx), 'skills', RETIRED_SKILL, 'SKILL.md'), 'the setup no longer ships it');
+}
+
 /**
  * Write a skill this repo ships in templates/skills/<name> to ~/.claude/skills/<name>.
  * A copy this setup shipped earlier is refreshed; a local edit is left alone.
@@ -246,6 +253,7 @@ export default {
 
   async install(ctx) {
     await ctx.step('remove the old workflow playbook', () => removeRetiredPlaybooks(ctx));
+    await ctx.step('remove the government build style skill', () => removeRetiredSkill(ctx));
     const chosen = chosenSkills(ctx);
     if (!chosen.length) ctx.ok('no skills selected');
     const opts = { update: Boolean(ctx.get('SKILLS_UPDATE')) };

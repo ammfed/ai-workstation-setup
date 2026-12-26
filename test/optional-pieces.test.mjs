@@ -27,7 +27,7 @@ import { MARKITDOWN_SPEC, findOpenWhisprAppImage, installMarkitdown, openGuardSe
 import openrouter, { MODEL_CHOICES, withEnv } from '../modules/openrouter/module.mjs';
 import dotfiles, { parseLinks } from '../modules/dotfiles/module.mjs';
 import preferences from '../modules/preferences/module.mjs';
-import skills, { KUN_REF, KUN_REPO, removeRetiredPlaybooks, writeBundledSkill } from '../modules/skills/module.mjs';
+import skills, { KUN_REF, KUN_REPO, removeRetiredPlaybooks, removeRetiredSkill, writeBundledSkill } from '../modules/skills/module.mjs';
 import { cursorBlinkMs } from '../modules/terminal/module.mjs';
 import { officeNames } from '../templates/pixel-agents/bin/pixel-office-names.mjs';
 
@@ -657,6 +657,33 @@ test('the vision skill comes from its own upstream repository', () => {
   const q = skills.questions.find((x) => x.key === 'SKILLS');
   const vision = q.choices.find((c) => c.value === 'vision');
   assert.equal(vision?.repo, 'kunchenguid/vision');
+});
+
+// Source: review finding F1 on the government-build-style removal, which follows the captain's words to remove that file: a machine that took the default copy keeps it until a run removes it.
+test('a shipped government-build-style copy is backed up and removed on the next run, and an edited copy stays with a to-do', async () => {
+  const home = tempHome();
+  process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
+  try {
+    const file = path.join(home, '.claude', 'skills', 'government-build-style', 'SKILL.md');
+    const shipped = '# Government build style\n';
+    await capture(() => context(home).writeFile(file, shipped));
+    const previewed = await capture(() => removeRetiredSkill(context(home, { dryRun: true })));
+    assert.match(previewed, /would remove .*government-build-style\/SKILL\.md \(the setup no longer ships it\)/);
+    assert.ok(fs.existsSync(file), 'a dry run removes nothing');
+    const out = await capture(() => removeRetiredSkill(context(home)));
+    assert.equal(fs.existsSync(file), false, 'the unedited copy is gone');
+    assert.match(out, /removed .*government-build-style\/SKILL\.md \(the setup no longer ships it\)/);
+    const backups = fs.readdirSync(path.join(home, '.config'), { recursive: true }).map(String);
+    assert.ok(backups.some((n) => /SKILL\.md\.bak-/.test(n)), 'the copy is backed up');
+    await capture(() => context(home).writeFile(file, shipped));
+    fs.writeFileSync(file, '# My own edit\n');
+    const edited = context(home);
+    await capture(() => removeRetiredSkill(edited));
+    assert.equal(fs.readFileSync(file, 'utf8'), '# My own edit\n', 'an edited copy is kept');
+    assert.ok(edited.record.todos.some((t) => t.includes(file) && t.includes('has local edits')));
+  } finally {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  }
 });
 
 // Source: the captain's choice (AIWS-90): remove an old playbook copy from computers that have it, on the next run, with a backup.
