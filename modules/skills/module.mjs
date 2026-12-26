@@ -129,7 +129,7 @@ const SKILLS = [
     'pstack-skills - the pstack engineering skills and principles, poteto-help first; its tdd and teach are installed as pstack-tdd and pstack-teach'),
   {
     ...packChoice('higgsfield-skills', PACKS.higgsfield, PACKS.higgsfield.skills,
-      "higgsfield-skills - Higgsfield's 9 image and video skills; they need a Higgsfield account"),
+      "higgsfield-skills - Higgsfield's 8 image and video skills; they need a Higgsfield account"),
     optIn: true,
   },
   {
@@ -141,11 +141,6 @@ const SKILLS = [
     value: 'shot-prompts',
     label: 'shot-prompts - write cinematic prompts for AI video models (Wan, MiniMax H3, Seedance and others), split a scene into generations and repair a failed one',
     install: (ctx) => writeBundledSkill(ctx, 'shot-prompts'),
-  },
-  {
-    value: 'government-build-style',
-    label: 'government-build-style - a build style for digital services built for a government body or public institution, loaded only when you ask for it by name',
-    install: (ctx) => writeBundledSkill(ctx, 'government-build-style'),
   },
   { value: 'motion-designer', repo: 'dylantarre/animation-principles', label: 'motion-designer - plan and review the motion in any video: timing, easing, staging and follow-through' },
   {
@@ -162,7 +157,8 @@ const DEFAULTS = SKILLS.filter((s) => !s.optIn).map((s) => s.value);
 // Choices no longer offered, and the choice that covers each, so a saved answer naming one still runs.
 // grill-me and grill-with-docs only called grilling (and domain-modeling, which wayfinder installs).
 // The workflow playbook is no longer installed by this setup, so its choices (6.0.a and 6.0.b) are dropped.
-const RETIRED = { 'grill-me': 'grilling', 'grill-with-docs': 'grilling', 'workflow-playbook': '', 'workflow-playbook-6-0-b': '' };
+// government-build-style was removed from the setup, so a saved answer naming it is dropped too.
+const RETIRED = { 'grill-me': 'grilling', 'grill-with-docs': 'grilling', 'workflow-playbook': '', 'workflow-playbook-6-0-b': '', 'government-build-style': '' };
 
 // Every skill a choice installs, helpers included.
 const skillNames = (s) => (s.repo ? [s.value, ...(s.helpers ?? [])] : []);
@@ -214,7 +210,7 @@ async function tallied(ctx, tally, label, fn) {
 export default {
   name: 'skills',
   title: 'Agent skills',
-  description: 'Claude Code skills, downloaded from their upstreams: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, setup-matt-pocock-skills, triage, diagnosing-bugs, wayfinder, find-docs, no-mistakes, stow, retro, ask-matt, matt-code-review, improve-codebase-architecture, implement, pr, wizard, the Emil Kowalski and pstack packs, shot-prompts, government-build-style, motion-designer, composio-cli, and on request the Higgsfield and HyperFrames packs',
+  description: 'Claude Code skills, downloaded from their upstreams: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, setup-matt-pocock-skills, triage, diagnosing-bugs, wayfinder, find-docs, no-mistakes, stow, retro, ask-matt, matt-code-review, improve-codebase-architecture, implement, pr, wizard, the Emil Kowalski and pstack packs, shot-prompts, motion-designer, composio-cli, and on request the Higgsfield and HyperFrames packs',
   order: 50,
   group: 'assistant',
   summary: 'skills for planning and test-first coding',

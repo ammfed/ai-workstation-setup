@@ -731,12 +731,12 @@ test('an old 6.0.b playbook the skills CLI installed is backed up and handed to 
   }
 });
 
-test('the bundled shot-prompts and government-build-style skills are written from their templates, and a local edit is kept', async () => {
+test('the bundled shot-prompts skill is written from its template, and a local edit is kept', async () => {
   const home = tempHome();
   process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude');
   try {
     const dir = path.join(home, '.claude', 'skills');
-    for (const name of ['shot-prompts', 'government-build-style']) {
+    for (const name of ['shot-prompts']) {
       const choice = skills.questions.find((q) => q.key === 'SKILLS').choices.find((c) => c.value === name);
       assert.ok(choice.install, `${name} is installed from its own template`);
       await capture(() => choice.install(context(home)));
@@ -824,7 +824,7 @@ test('the video and image skills are installed only when a person picks them', (
   assert.equal(picked.code, 0, picked.out);
   const listed = [...picked.out.matchAll(/would install skill (\S+) from (\S+) at /g)].map((m) => `${m[2]} ${m[1]}`);
   assert.deepEqual(listed, [
-    ...['generate', 'brandkit', 'faceless-video', 'marketplace-cards', 'product-photoshoot', 'soul-id', 'video-explainer', 'websites', 'youtube-thumbnail']
+    ...['generate', 'brandkit', 'faceless-video', 'marketplace-cards', 'product-photoshoot', 'soul-id', 'video-explainer', 'youtube-thumbnail']
       .map((name) => `higgsfield-ai/skills higgsfield-${name}`),
     ...['hyperframes', 'hyperframes-cli', 'hyperframes-registry', 'media-use'].map((name) => `heygen-com/hyperframes ${name}`),
   ]);
@@ -940,7 +940,7 @@ test('the end of the install lists the skills installed and skipped, then says t
   const { code, out } = skillsDryRun();
   assert.equal(code, 0, out);
   const tail = out.slice(out.indexOf('\nSummary'));
-  assert.match(tail, /would install: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, setup-matt-pocock-skills, triage, diagnosing-bugs, wayfinder, domain-modeling \(for wayfinder\), research \(for wayfinder\), prototype \(for wayfinder\), find-docs, stow, retro, writing-for-agents \(for retro\), ask-matt, matt-code-review, improve-codebase-architecture, implement, pr, wizard, emil-skills, pstack-skills, shot-prompts, government-build-style, motion-designer\n/);
+  assert.match(tail, /would install: kun, vision, grilling, teach, tdd, codebase-design, to-spec, to-tickets, to-questionnaire, setup-matt-pocock-skills, triage, diagnosing-bugs, wayfinder, domain-modeling \(for wayfinder\), research \(for wayfinder\), prototype \(for wayfinder\), find-docs, stow, retro, writing-for-agents \(for retro\), ask-matt, matt-code-review, improve-codebase-architecture, implement, pr, wizard, emil-skills, pstack-skills, shot-prompts, motion-designer\n/);
   assert.match(tail, /skipped: no-mistakes: the no-mistakes CLI is not installed/);
   assert.match(tail, /skipped: composio-cli: the composio CLI is not installed/);
   assert.doesNotMatch(tail, /failed:/);
