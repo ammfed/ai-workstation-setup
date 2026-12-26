@@ -229,8 +229,11 @@ node scripts/restore-proof.mjs --backup ~/.local/share/ai-workstation-setup/back
 
 It needs Node 22.13 or newer, git and age. It makes a scratch home under
 `~/.cache/ai-workstation-setup/` (or `--home <new folder>`), clones your repositories into it and
-runs the records step: no installer, no apt, no sign-ins. A private repository needs a token in
-the environment, such as `GH_TOKEN`. Then it compares that home with yours:
+runs the records step. Then it runs your dotfiles' `relink` command there, with the scratch home
+as its home, so the links your dotfiles make (such as `~/.claude/settings.json` through
+`~/.dotfiles`) lead somewhere. It runs no installer, no apt, no sign-ins and no other part of the
+dotfiles setup. A private repository needs a token in the environment, such as `GH_TOKEN`. Then it
+compares that home with yours:
 
 - projects and their settings and tags, automations, app settings, which runbooks are on, panels
   and directions, row by row;
@@ -262,4 +265,4 @@ your data, your keyring or the internet. `--app <command>` names the app when it
   `*.infinitary-recovery` file, or one older than the last change to your Secrets. After a restore
   it asks too, because restoring your Secrets writes them anew.
 - Do one test restore into a throwaway virtual machine before you need it for real; `restore-proof` does
-  not run the dotfiles setup, the installer or the sign-ins.
+  not run the dotfiles setup beyond its `relink` command, the installer or the sign-ins.

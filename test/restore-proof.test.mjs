@@ -246,4 +246,64 @@ test('a file the backup held back as a possible secret is named with that reason
   assert.match(r.stdout, /^ {2}skills: ~\/\.claude\/skills\/pruning\/SettingsScreen\.jsx missing from the restore \(the backup held it back as a possible secret\)$/m);
 });
 
+/**
+ * A dotfiles repository whose links-only command links ~/.claude/settings.json, ~/.claude/CLAUDE.md
+ * and a skill through ~/.dotfiles, as the dotfiles setup script does, run in the live home before
+ * the backup. The backup takes the links but not ~/.dotfiles, and not CLAUDE.md.
+ */
+function withDotfiles(name, relink = './bin/links-only.sh') {
+  const remote = path.join(tmp, 'remotes', `${name}-dotfiles.git`);
+  return world(name, { repos: [{ name: 'dotfiles', path: '~/repos/dotfiles', relink }] }, () => {
+    const home = path.join(tmp, name, 'home');
+    const env = { ...process.env, HOME: home, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: gitconfig, GIT_AUTHOR_NAME: 'tester', GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: 'tester', GIT_COMMITTER_EMAIL: email };
+    const sh = (cmd, cwd) => assert.equal(spawnSync('sh', ['-c', cmd], { cwd, env }).status, 0, cmd);
+    const dotfiles = path.join(home, 'repos', 'dotfiles');
+    const put = (rel, text, mode) => {
+      fs.mkdirSync(path.dirname(path.join(dotfiles, rel)), { recursive: true });
+      fs.writeFileSync(path.join(dotfiles, rel), text, { mode });
+    };
+    sh(`git init -q --bare -b main "${remote}" && git init -q -b main "${dotfiles}"`, home);
+    put('home/.claude/settings.json', JSON.stringify({ env: { NOTE: MARK } }));
+    put('home/AGENTS.md', '# Rules for every agent\n');
+    put('home/.claude/skills/stow/SKILL.md', '# Stow\n');
+    put(
+      'bin/links-only.sh',
+      `#!/bin/sh
+set -e
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+ln -sfn "$root" "$HOME/.dotfiles"
+src="$HOME/.dotfiles/home"
+link() { [ -L "$2" ] || { mkdir -p "$(dirname "$2")"; ln -s "$src/$1" "$2"; }; }
+link .claude/settings.json "$HOME/.claude/settings.json"
+link AGENTS.md "$HOME/.claude/CLAUDE.md"
+link .claude/skills/stow "$HOME/.claude/skills/stow"
+`,
+      0o755,
+    );
+    sh(`git add . && git commit -qm "dotfiles" && git remote add origin https://git.example.invalid/${name}-dotfiles.git && git push -q origin main`, dotfiles);
+    fs.rmSync(path.join(home, '.claude', 'settings.json'));
+    sh('./bin/links-only.sh', dotfiles);
+  });
+}
+
+test('the dotfiles relink command runs in the scratch home, so the links it makes match', { skip }, () => {
+  // Intent (the restore proof links task): settings.json, CLAUDE.md and the personal skills that
+  // the dotfiles link through ~/.dotfiles no longer show as missing from the restore.
+  const w = withDotfiles('dotfiles-links');
+  const r = w.prove();
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+  assert.match(r.stdout, /^ {2}relinked: ran \.\/bin\/links-only\.sh in ~\/repos\/dotfiles$/m);
+  assert.match(r.stdout, /everything compared is the same/);
+  const live = path.join(tmp, 'dotfiles-links', 'home');
+  assert.equal(fs.readlinkSync(path.join(live, '.dotfiles')), path.join(live, 'repos', 'dotfiles'), 'the live ~/.dotfiles is not repointed');
+});
+
+test('a dotfiles relink command that fails is named as a restore failure', { skip }, () => {
+  // Intent (the restore-proof task): exit non-zero when something did not restore.
+  const w = withDotfiles('dotfiles-fails', './bin/links-only.sh && exit 3');
+  const r = w.prove();
+  assert.equal(r.status, 1, `${r.stdout}${r.stderr}`);
+  assert.match(r.stdout, /^ {2}restore: the dotfiles relink command \(\.\/bin\/links-only\.sh && exit 3\) failed \(see above\)$/m);
+});
+
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
