@@ -17,7 +17,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Context, Skip, c, detectPlatform, parseAnswersFile } from '../lib/context.mjs';
+import { Context, Skip, c, detectPlatform, parseAnswersFile, testHomeProblem } from '../lib/context.mjs';
 import { claudeDir, hasMarker, hookPlace, setHook, settingsPath, useClaudeDir } from '../lib/claude.mjs';
 import { Prompter } from '../lib/prompt.mjs';
 import { DEFAULTS as DEFAULT_TOOLS } from '../modules/agent-clis/module.mjs';
@@ -205,7 +205,13 @@ export async function main(argv) {
   try {
     reminders = savedReminders(answersFile);
     const answer = fs.existsSync(answersFile) && parseAnswersFile(answersFile).get('CLAUDE_DIR');
-    const passedOver = useClaudeDir(shim, answer && ctx.normalize({ key: 'CLAUDE_DIR', path: true }, answer));
+    const dir = answer && ctx.normalize({ key: 'CLAUDE_DIR', path: true }, answer);
+    const testHome = testHomeProblem({ dryRun, paths: [['CLAUDE_DIR', dir]] });
+    if (testHome) {
+      console.error(testHome);
+      return 2;
+    }
+    const passedOver = useClaudeDir(shim, dir);
     if (passedOver) ctx.info(`CLAUDE_CONFIG_DIR is ${passedOver}; this run uses ${claudeDir(shim)} instead (set CLAUDE_DIR in answers.env to choose a folder)`);
   } catch (err) {
     console.error(`${err.message}; fix answers.env by hand, nothing was changed`);

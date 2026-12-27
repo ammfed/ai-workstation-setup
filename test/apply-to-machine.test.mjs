@@ -183,6 +183,33 @@ test('apply-to-machine leaves a hook you edited and refuses settings it cannot r
   assert.equal(f.run('--sideways').status, 2);
 });
 
+// Intent: an update run from an app session plans for ~/.claude, not the app account's folder.
+test('an inherited CLAUDE_CONFIG_DIR does not choose the folder the update writes', { skip: !unix }, () => {
+  const f = fixture();
+  const account = path.join(f.home, '.claude-infinitary-0a1b2c3d');
+  const env = { ...process.env, HOME: f.home, CLAUDE_CONFIG_DIR: account };
+  const r = spawnSync('bash', [path.join(repoRoot, 'scripts', 'apply-to-machine.sh'), '--dry-run'], { encoding: 'utf8', env, input: '' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes(`CLAUDE_CONFIG_DIR is ${account}; this run uses ${f.claude} instead`), r.stdout);
+  assert.match(r.stdout, /would register the context reminder on PostToolUse/);
+  assert.ok(r.stdout.includes(path.join(f.claude, 'agents')), r.stdout);
+  assert.ok(!r.stdout.includes(path.join(account, path.sep)), r.stdout);
+});
+
+// Intent: a HOME set to a test folder never lets a saved CLAUDE_DIR reach the real files.
+test('a real update under a test HOME refuses a CLAUDE_DIR outside it', { skip: !unix }, () => {
+  const f = fixture();
+  const clone = fs.mkdtempSync(path.join(os.tmpdir(), 'apply-clone-'));
+  for (const part of ['lib', 'modules', 'scripts', 'templates']) fs.cpSync(path.join(repoRoot, part), path.join(clone, part), { recursive: true });
+  // Temporary too, so even a broken guard touches nothing real.
+  const outside = path.join(clone, '..', `${path.basename(clone)}-claude`);
+  fs.writeFileSync(path.join(clone, 'answers.env'), `CLAUDE_DIR=${outside}\n`);
+  const r = spawnSync('bash', [path.join(clone, 'scripts', 'apply-to-machine.sh')], { encoding: 'utf8', env: { ...process.env, HOME: f.home }, input: '' });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /CLAUDE_DIR points outside it/);
+  assert.equal(fs.existsSync(outside), false);
+});
+
 // The partial update keeps the person's private overlay on the files it writes, new or refreshed.
 test('a file the update writes carries the private overlay, and a past overlaid version is refreshed', { skip: !unix }, () => {
   const f = fixture();

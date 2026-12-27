@@ -12,9 +12,10 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Context, detectPlatform } from '../lib/context.mjs';
 import { useClaudeDir } from '../lib/claude.mjs';
-import { scheduleEvery } from '../lib/schedule.mjs';
+import { scheduleEvery, systemdUnits } from '../lib/schedule.mjs';
 import { cronLine, systemdTimer } from '../modules/daily-sync/module.mjs';
 import newsDigest from '../modules/news-digest/module.mjs';
+import { serviceUnit, writeUnit } from '../modules/second-brain/module.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'app-session-'));
@@ -116,6 +117,35 @@ test('no scheduled job keeps a folder of an app account on PATH', async () => {
         assert.ok(text.replaceAll('\\\\', '\\').includes(kept.join(path.delimiter)), `${name} keeps the other folders in order:\n${text}`);
       }
     }
+  } finally {
+    process.env.PATH = saved;
+  }
+});
+
+test('a rerun takes an app account folder out of a unit an earlier run wrote', async () => {
+  const own = fs.mkdtempSync(path.join(tmp, 'rerun-'));
+  const ctx = new Context({ platform: { ...detectPlatform(), os: 'linux', home: own }, dryRun: false, interactive: false, answers: new Map(), prompter: null, repoRoot });
+  ctx.beginModule('schedule');
+  ctx.capture = () => 'enabled';
+  ctx.run = () => {};
+  const saved = process.env.PATH;
+  const stale = path.join(account, 'rm-guard');
+  try {
+    process.env.PATH = path.resolve('/usr/bin');
+    const spec = { name: 'job', tag: 'tag', what: 'Job', script: '/x/job.mjs', minutes: 15 };
+    const unit = path.join(own, '.config', 'systemd', 'user', 'job.service');
+    await ctx.writeFile(unit, systemdUnits(spec).service.replace('PATH=', () => `PATH=${stale}${path.delimiter}`));
+    await scheduleEvery(ctx, spec);
+    assert.doesNotMatch(fs.readFileSync(unit, 'utf8'), /\.claude-infinitary-/);
+
+    // A second-brain unit is rewritten by ownership, without the record of shipped files.
+    const vault = { about: 'check the vault', vault: path.join(own, 'vault'), script: '/x/check.mjs' };
+    const before = serviceUnit({ ...vault, all: { PATH: `${stale}${path.delimiter}${process.env.PATH}` } });
+    const file = path.join(own, 'second-brain-check.service');
+    fs.writeFileSync(file, before);
+    const after = serviceUnit({ ...vault, all: { PATH: process.env.PATH } });
+    await writeUnit(ctx, file, after, [after]);
+    assert.equal(fs.readFileSync(file, 'utf8'), after);
   } finally {
     process.env.PATH = saved;
   }

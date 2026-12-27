@@ -122,7 +122,7 @@ export function launchAgent({ label, hours, vault, script, all, log }) {
  */
 export async function writeUnit(ctx, file, content, earlier) {
   const current = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
-  const ours = current !== null && earlier.some((text) => withoutPath(text) === withoutPath(current));
+  const ours = current !== null && earlier.some((text) => withoutPath(text, true) === withoutPath(current, true));
   return ctx.writeFile(file, content, { onConflict: ours ? 'replace' : 'ask' });
 }
 
