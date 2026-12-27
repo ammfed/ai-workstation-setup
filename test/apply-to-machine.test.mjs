@@ -197,6 +197,7 @@ test('an inherited CLAUDE_CONFIG_DIR does not choose the folder the update write
 });
 
 // Intent: a HOME set to a test folder never lets a saved CLAUDE_DIR reach the real files.
+// The clone is reached through a link, as under macOS temporary folders: the script must still run.
 test('a real update under a test HOME refuses a CLAUDE_DIR outside it', { skip: !unix }, () => {
   const f = fixture();
   const clone = fs.mkdtempSync(path.join(os.tmpdir(), 'apply-clone-'));
@@ -204,7 +205,9 @@ test('a real update under a test HOME refuses a CLAUDE_DIR outside it', { skip: 
   // Temporary too, so even a broken guard touches nothing real.
   const outside = path.join(clone, '..', `${path.basename(clone)}-claude`);
   fs.writeFileSync(path.join(clone, 'answers.env'), `CLAUDE_DIR=${outside}\n`);
-  const r = spawnSync('bash', [path.join(clone, 'scripts', 'apply-to-machine.sh')], { encoding: 'utf8', env: { ...process.env, HOME: f.home }, input: '' });
+  const link = `${clone}-link`;
+  fs.symlinkSync(clone, link);
+  const r = spawnSync('bash', [path.join(link, 'scripts', 'apply-to-machine.sh')], { encoding: 'utf8', env: { ...process.env, HOME: f.home }, input: '' });
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, /CLAUDE_DIR points outside it/);
   assert.equal(fs.existsSync(outside), false);
