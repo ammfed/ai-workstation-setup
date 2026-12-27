@@ -17,7 +17,9 @@ process.env.HOME = home;
 process.env.USERPROFILE = home;
 process.env.NO_COLOR = '1';
 // Keys come from the environment first; none may leak in from the machine running the tests.
-for (const k of ['CLICKUP_TOKEN', 'OPENROUTER_API_KEY', 'CONTEXT7_API_KEY']) delete process.env[k];
+// CLAUDE_CONFIG_DIR wins over HOME in lib/claude.mjs: an agent session that sets it would let its
+// own skills/find-docs mark Context7 as already set up.
+for (const k of ['CLICKUP_TOKEN', 'OPENROUTER_API_KEY', 'CONTEXT7_API_KEY', 'CLAUDE_CONFIG_DIR']) delete process.env[k];
 
 const { Context, detectPlatform } = await import('../lib/context.mjs');
 const { ENTER_CLAUDE, ENTER_OTHER, KEYS_HEAD, laterLines, runKeys, runSignIns, signInLines } = await import('../lib/signin.mjs');
