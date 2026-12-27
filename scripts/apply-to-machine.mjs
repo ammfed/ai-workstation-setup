@@ -17,8 +17,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Context, Skip, c, detectPlatform, parseAnswersFile } from '../lib/context.mjs';
-import { claudeDir, hasMarker, hookPlace, setHook, settingsPath } from '../lib/claude.mjs';
+import { Context, Skip, c, detectPlatform, parseAnswersFile, testHomeProblem } from '../lib/context.mjs';
+import { claudeDir, hasMarker, hookPlace, setHook, settingsPath, useClaudeDir } from '../lib/claude.mjs';
 import { Prompter } from '../lib/prompt.mjs';
 import { DEFAULTS as DEFAULT_TOOLS } from '../modules/agent-clis/module.mjs';
 import { TOOLS } from '../modules/agent-clis/tools.mjs';
@@ -56,12 +56,13 @@ export function savedReminders(file) {
  * may not know the --user flag; its registered command is then kept as it is.
  * `reminders`: the hooks your saved answers leave on (see savedReminders); one answered no is not registered.
  */
-export function planSettings(settings, { home, statusLine, gitClone, reminderCurrent = true, reminders = { context: true, compact: true, update: true } }) {
+export function planSettings(settings, { home, statusLine, gitClone, reminderCurrent = true, claudeHome, reminders = { context: true, compact: true, update: true } }) {
   const data = structuredClone(settings);
   const changes = [];
   // A stand-in for the installer's context: the lib/claude.mjs helpers edit `data` in memory.
   const shim = {
     home,
+    values: { CLAUDE_DIR: claudeHome },
     updateJson(_file, mutate) {
       const before = JSON.stringify(data);
       mutate(data);
@@ -198,7 +199,24 @@ export async function main(argv) {
     return prompter.confirm(question, false);
   };
 
-  const shim = { home };
+  const answersFile = path.join(repoRoot, 'answers.env');
+  let reminders;
+  const shim = { home, values: {} };
+  try {
+    reminders = savedReminders(answersFile);
+    const answer = fs.existsSync(answersFile) && parseAnswersFile(answersFile).get('CLAUDE_DIR');
+    const dir = answer && ctx.normalize({ key: 'CLAUDE_DIR', path: true }, answer);
+    const testHome = testHomeProblem({ dryRun, paths: [['CLAUDE_DIR', dir]] });
+    if (testHome) {
+      console.error(testHome);
+      return 2;
+    }
+    const passedOver = useClaudeDir(shim, dir);
+    if (passedOver) ctx.info(`CLAUDE_CONFIG_DIR is ${passedOver}; this run uses ${claudeDir(shim)} instead (set CLAUDE_DIR in answers.env to choose a folder)`);
+  } catch (err) {
+    console.error(`${err.message}; fix answers.env by hand, nothing was changed`);
+    return 2;
+  }
   const claude = claudeDir(shim);
   const file = settingsPath(shim);
   let settings = {};
@@ -211,13 +229,6 @@ export async function main(argv) {
     }
   }
   const gitClone = fs.existsSync(path.join(repoRoot, '.git'));
-  let reminders;
-  try {
-    reminders = savedReminders(path.join(repoRoot, 'answers.env'));
-  } catch (err) {
-    console.error(`${err.message}; fix answers.env by hand, nothing was changed`);
-    return 2;
-  }
 
   console.log(c.bold(`${dryRun ? 'Plan (dry run, nothing is written)' : 'Applying'}: Claude Code setup from ${repoRoot}`));
 
@@ -251,7 +262,7 @@ export async function main(argv) {
     } else if (rel.endsWith('context-reminder.mjs')) reminderCurrent = false;
   }
 
-  const { data, changes } = planSettings(settings, { home, statusLine, gitClone, reminderCurrent, reminders });
+  const { data, changes } = planSettings(settings, { home, statusLine, gitClone, reminderCurrent, claudeHome: shim.values.CLAUDE_DIR, reminders });
 
   const tools = [];
   for (const key of DEFAULT_TOOLS) {
@@ -312,7 +323,8 @@ export async function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Node names this module by its real path, while argv keeps a link in the path as typed.
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2)).then(
     (code) => process.exit(code),
     (err) => {

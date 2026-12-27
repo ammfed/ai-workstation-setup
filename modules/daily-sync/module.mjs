@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { Skip, withoutPath } from '../../lib/context.mjs';
+import { Skip, scheduledPath, withoutPath } from '../../lib/context.mjs';
 import { placeMarker, setHook } from '../../lib/claude.mjs';
 import { GITLEAKS } from '../claude-code/module.mjs';
 import { versionCheck } from '../agent-clis/tools.mjs';
@@ -232,7 +232,7 @@ export async function systemdTimer(ctx, script, time, every = 0) {
       'Type=oneshot',
       'Nice=10',
       'TimeoutStartSec=3h',
-      `Environment=${unitQuote(`PATH=${process.env.PATH}`)}`,
+      `Environment=${unitQuote(`PATH=${scheduledPath()}`)}`,
       `ExecStart=${unitQuote(process.execPath)} ${unitQuote(script)}${u.args}`,
       '',
     ].join('\n');
@@ -263,7 +263,7 @@ export async function systemdTimer(ctx, script, time, every = 0) {
 }
 
 export function cronLine(ctx, script, time, every = 0) {
-  const entry = (t, args) => `${t.minute} ${t.hour} * * * PATH=${sq(process.env.PATH)} ${sq(process.execPath)} ${sq(script)}${args} >/dev/null 2>&1 # ${TAG}`;
+  const entry = (t, args) => `${t.minute} ${t.hour} * * * PATH=${sq(scheduledPath())} ${sq(process.execPath)} ${sq(script)}${args} >/dev/null 2>&1 # ${TAG}`;
   const wanted = [entry(time, '')];
   if (beforeCatchUp(time)) wanted.push(entry(parseTime(CATCHUP_TIME), ' --catch-up'));
   const hours = backupHours(time, every);
@@ -293,7 +293,7 @@ async function launchdAgent(ctx, script, time, every) {
   <key>ProgramArguments</key>
   <array><string>${xml(process.execPath)}</string><string>${xml(script)}</string><string>--backup</string></array>
   <key>EnvironmentVariables</key>
-  <dict><key>PATH</key><string>${xml(process.env.PATH)}</string></dict>
+  <dict><key>PATH</key><string>${xml(scheduledPath())}</string></dict>
   <key>StartCalendarInterval</key>
   <array>${at}</array>
 </dict>
@@ -313,7 +313,7 @@ async function launchdAgent(ctx, script, time, every) {
   <key>ProgramArguments</key>
   <array><string>${xml(process.execPath)}</string><string>${xml(script)}</string></array>
   <key>EnvironmentVariables</key>
-  <dict><key>PATH</key><string>${xml(process.env.PATH)}</string></dict>
+  <dict><key>PATH</key><string>${xml(scheduledPath())}</string></dict>
   <key>StartCalendarInterval</key>
   <dict><key>Hour</key><integer>${time.hour}</integer><key>Minute</key><integer>${time.minute}</integer></dict>
 </dict>

@@ -38,6 +38,11 @@ the installer lists modules you have not selected, and you add one by putting it
 (`DAILY_SYNC_*` for daily sync) is selected with the recommended set, which is what a restore
 relies on. A `--modules` run adds its modules to the saved selection unless `--save-answers` is given.
 
+The installer writes to `~/.claude`, or to the folder `CLAUDE_DIR` names in `answers.env`.
+It does not follow `CLAUDE_CONFIG_DIR`, because apps that run sessions under their own accounts
+set it. If you keep your Claude folder elsewhere with that variable, add `CLAUDE_DIR` once.
+Scheduled jobs get your `PATH` without the folders under `~/.claude-infinitary-*`.
+
 To update only the Claude Code part (shipped hooks, status line, reader subagent, hook
 registrations and the default agent tools), run `scripts/apply-to-machine.sh --dry-run` to
 see the plan, then `scripts/apply-to-machine.sh` yourself (Linux, macOS, WSL). It sets the

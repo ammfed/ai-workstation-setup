@@ -17,14 +17,15 @@
 #
 # Usage: scripts/apply-to-machine.sh [--dry-run | --undo]
 #   --dry-run           print every change, ask nothing, write nothing
-#   CLAUDE_CONFIG_DIR   your Claude folder, if it is not $HOME/.claude
+# Your Claude folder is $HOME/.claude, or CLAUDE_DIR in answers.env; CLAUDE_CONFIG_DIR does not
+# choose it.
 # Exit status: 0 ok, 1 a step failed or no backup to undo, 2 usage error or an unreadable answers.env.
 
 set -euo pipefail
 
 case "${1:-}" in
   -h | --help)
-    sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
     exit 0
     ;;
 esac

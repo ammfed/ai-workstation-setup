@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { Skip, withoutPath } from '../../lib/context.mjs';
+import { Skip, scheduledPath, withoutPath } from '../../lib/context.mjs';
 
 // A scheduled collector: every few hours it reads the sources you list (feeds and pages), keeps
 // the items it has not seen, and writes one Markdown digest. The work is plain scripting in
@@ -40,7 +40,7 @@ async function systemdTimer(ctx, script, hours) {
     '[Service]',
     'Type=oneshot',
     'Nice=10',
-    `Environment=${unitQuote(`PATH=${process.env.PATH}`)}`,
+    `Environment=${unitQuote(`PATH=${scheduledPath()}`)}`,
     `ExecStart=${unitQuote(process.execPath)} ${unitQuote(script)}`,
     '',
   ].join('\n');
@@ -65,7 +65,7 @@ async function systemdTimer(ctx, script, hours) {
 }
 
 function cronLine(ctx, script, hours) {
-  const line = `17 */${hours} * * * PATH=${sq(process.env.PATH)} ${sq(process.execPath)} ${sq(script)} >/dev/null 2>&1 # ${TAG}`;
+  const line = `17 */${hours} * * * PATH=${sq(scheduledPath())} ${sq(process.execPath)} ${sq(script)} >/dev/null 2>&1 # ${TAG}`;
   const current = ctx.capture('crontab -l 2>/dev/null') || '';
   if (current.split('\n').includes(line)) return ctx.ok('news-digest is already in your crontab');
   const kept = current.split('\n').filter((l) => l && !l.includes(`# ${TAG}`));
@@ -83,7 +83,7 @@ async function launchdAgent(ctx, script, hours) {
   <key>ProgramArguments</key>
   <array><string>${xml(process.execPath)}</string><string>${xml(script)}</string></array>
   <key>EnvironmentVariables</key>
-  <dict><key>PATH</key><string>${xml(process.env.PATH)}</string></dict>
+  <dict><key>PATH</key><string>${xml(scheduledPath())}</string></dict>
   <key>StartInterval</key><integer>${hours * 3600}</integer>
 </dict>
 </plist>
