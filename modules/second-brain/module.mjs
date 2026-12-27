@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { cronCommand, ensureCronLine, shellQuote } from '../../lib/cron.mjs';
-import { Skip, withoutPath } from '../../lib/context.mjs';
+import { Skip, withoutPath, scheduledPath } from '../../lib/context.mjs';
 import { windowsPathOf } from '../../lib/wsl.mjs';
 import { addSessionStartHook, claudeDir, setClaudeEnv } from '../../lib/claude.mjs';
 import { versionCheck } from '../agent-clis/tools.mjs';
@@ -133,7 +133,7 @@ export async function writeUnit(ctx, file, content, earlier) {
 async function scheduleVaultJob(ctx, vault, name, script, env = {}, previous = script) {
   const { hours, about, earlier = about } = TIMERS[name];
   const unit = `second-brain-${name}`;
-  const all = { PATH: process.env.PATH, VAULT_PATH: vault, ...env };
+  const all = { PATH: scheduledPath(), VAULT_PATH: vault, ...env };
   if (ctx.os === 'windows') {
     return ctx.todo(`schedule \`node "${script}"\` every ${hours} hours in Task Scheduler (${about})${env.AGENT_CLI ? ', with AGENT_CLI and AGENT_CLI_ARGS set' : ''}`);
   }
