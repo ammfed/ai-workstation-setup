@@ -14,12 +14,19 @@ import { cloneUrl, linuxUserName, resumeCommand } from '../modules/wsl/module.mj
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const skip = process.platform === 'win32' && 'simulates Windows from another system';
+// An empty home, as in CI: the real one would lay the person's private overlay (written for their
+// own answers) over the example answers, and the run would exit 1 there and pass in CI.
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'windows-test-home-'));
+const env = { ...process.env, HOME: home, USERPROFILE: home, NO_COLOR: '1' };
+delete env.CLAUDE_CONFIG_DIR;
+delete env.CODEX_HOME;
+test.after(() => fs.rmSync(home, { recursive: true, force: true }));
 
 function install(platform, ...args) {
   const r = spawnSync(
     process.execPath,
     [path.join(repoRoot, 'lib/installer.mjs'), '--dry-run', '--yes', '--platform', platform, '--answers', path.join(repoRoot, 'answers.example.env'), ...args],
-    { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' }, stdin: 'ignore' },
+    { encoding: 'utf8', env, stdin: 'ignore' },
   );
   return { code: r.status, out: r.stdout + r.stderr };
 }
@@ -90,7 +97,7 @@ test('the wsl module installs only the Windows apps chosen, and none for "none"'
   fs.writeFileSync(answers, 'WSL_WINDOWS_APPS=none\n');
   const r = spawnSync(process.execPath, [path.join(repoRoot, 'lib/installer.mjs'), '--dry-run', '--yes', '--platform', 'windows', '--answers', answers, '--modules', 'wsl'], {
     encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1' },
+    env,
   });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.doesNotMatch(r.stdout, /winget install|JetBrainsMono\.zip|\.wezterm\.lua/);

@@ -14,11 +14,18 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'answers-test-'));
 const vault = path.join(tmp, 'kept-vault');
+// An empty home, as in CI: the real one would lay the person's private overlay (written for their
+// own answers) over these test answers, and the run would exit 1 there and pass in CI.
+const home = path.join(tmp, 'home');
+fs.mkdirSync(home);
+const env = { ...process.env, HOME: home, USERPROFILE: home, NO_COLOR: '1' };
+delete env.CLAUDE_CONFIG_DIR;
+delete env.CODEX_HOME;
 
 function install(...args) {
   const r = spawnSync(process.execPath, [path.join(repoRoot, 'lib/installer.mjs'), '--dry-run', '--yes', '--platform', 'linux', ...args], {
     encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1' },
+    env,
     stdin: 'ignore',
   });
   return { code: r.status, out: r.stdout + r.stderr };
